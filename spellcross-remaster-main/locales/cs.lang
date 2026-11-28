@@ -304,6 +304,10 @@ screen.scale.smooth=125 % – zvětšené, vyhlazené
 screen.brightness=Jas (%)
 screen.gamma=Gama (×100)
 screen.temperature=Teplota barev (K)
+screen.tactical_filter=Filtr zvětšení bojiště
+screen.filter.legacy=Stávající renderer (výchozí)
+screen.tactical_dedither=Potlačení ditheringu palety
+screen.tactical_sharpen=Adaptivní doostření (%)
 
 # About window and optional updates
 about.title=O programu Spellcross Reloaded
@@ -431,3 +435,91 @@ tactical_info.move_steps=Dojezd (zákl. kroky)
 tactical_info.attack_types=Útok L / T / V
 tactical_info.heal=Léčit / opravit (všechny AB)
 tactical_info.heal_unavailable=Léčení: vyber oddíl s plnými AB
+
+help.key.performance=Ctrl+Shift+F10
+help.action.performance=Zapnout nebo vypnout diagnostický panel FPS, časů vykreslení, CPU a RAM.
+
+screen.perf.toggle=Diagnostika výkonu a debug log (Ctrl+Shift+F10)
+
+
+screen.group.display=Obrazovka a měřítko
+
+screen.group.colour=Barvy obrazu
+
+screen.group.renderer=Vykreslování a terén
+
+screen.group.filters=Obrazové filtry
+
+screen.group.diagnostics=Diagnostika
+
+screen.filter.hint=Zvolený filtr nahrazuje rekonstrukci spritů.
+
+screen.gpu_acceleration=GPU akcelerace (Direct3D 11)
+
+screen.advanced_rendering=Pokročilé osvětlení
+
+screen.procedural_materials=Procedurální materiály terénu
+
+screen.procedural_upscaling=Procedurální rekonstrukce spritů
+
+screen.lighting_intensity=Intenzita osvětlení (%)
+screen.shadow_strength=Síla směrových stínů (%)
+screen.directional_shadows=Směrové stíny (den)
+
+screen.original_shadows=Původní stíny jednotek
+
+screen.group.terrain=Terén a voda
+screen.material_v2=Víceúrovňové materiály V2
+screen.material_intensity=Intenzita materiálů (%)
+screen.animated_water=Vykreslení vody
+screen.water.original=Původní
+screen.water.enhanced=Vylepšené
+screen.water.advanced=Pokročilé V2
+screen.water_intensity=Intenzita vlnění (%)
+
+screen.group.shadows=Projekce stínů
+screen.shadow_direction=Směr zdroje světla
+screen.shadow.nw=Zleva shora
+screen.shadow.ne=Zprava shora
+screen.shadow.se=Zprava zdola
+screen.shadow.sw=Zleva zdola
+screen.shadow_length=Délka stínů (%)
+screen.shadow_softness=Měkkost stínů (%)
+screen.contact_shadows=Kontaktní stíny (pokročilé osvětlení)
+
+screen.tab.display=Obrazovka
+screen.tab.lighting=Osvětlení
+screen.tab.terrain=Terén a voda
+screen.tab.atmosphere=Atmosféra
+screen.tab.filters=Filtry
+screen.tab.performance=Výkon
+screen.group.atmosphere=Atmosféra bojiště
+screen.atmosphere.mode=Efekt počasí
+screen.atmosphere.off=Vypnuto
+screen.atmosphere.mist=Plovoucí mlha
+screen.atmosphere.dust=Prašný opar
+screen.atmosphere.rain=Déšť
+screen.atmosphere.snow=Sněžení
+screen.atmosphere.intensity=Intenzita efektu (%)
+screen.atmosphere.hint=Pouze grafický efekt. Vrstvené počasí pokrývá i viditelné jednotky a objekty; HUD a válečná mlha jsou chráněny.
+
+screen.group.backend=Vykreslovací rozhraní
+screen.group.lighting=Osvětlení a stíny
+
+screen.group.ambient=Ambient occlusion
+screen.ambient.enable=Ambient occlusion (prostorová hloubka)
+screen.ambient.intensity=Intenzita zastínění (%)
+screen.ambient.radius=Dosah zastínění (pixely)
+screen.atmosphere.v2=Vrstvené počasí přes jednotky a objekty
+
+screen.tab.post=Postprocessing
+screen.group.presets=Grafické předvolby
+screen.preset.original=Původní grafika
+screen.preset.balanced=Vyvážená
+screen.preset.maximum=Maximální kvalita
+screen.preset.defaults=Obnovit výchozí
+screen.post.bloom=Záře světlých míst (%)
+screen.post.contrast=Kontrastní křivka (%)
+screen.post.vignette=Vinětace (%)
+screen.post.grain=Filmové zrno (%)
+screen.post.hint=Hodnota 0 efekt vypne. Úpravy pouze na viditelném bojišti.

@@ -20,6 +20,11 @@
 #include "predator_blast_rules.h"
 #include "strategic_formation_bonus_rules.h"
 #include "display_settings.h"
+#include "advanced_rendering.h"
+#include "render_perf.h"
+#include "render_rows.h"
+#include "legacy_rgb.h"
+#include "gpu_postprocess.h"
 #include "spellcross.h"
 #include "native_pak/campaign.hpp"
 #include <memory>
@@ -5863,6 +5868,9 @@ double SpellMap::GetGamma()
 // render frame
 int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::function<void(void)> hud_buttons_cb, int zoom_percent, int display_scale_percent)
 {
+    auto& perf=spellcross_perf::Current();
+    const bool profiling=perf.enabled && !scroll;
+    const auto perfStart=profiling?spellcross_perf::Clock::now():spellcross_perf::Stamp{};
 	if (!bmp.IsOk() || bmp.GetWidth() <= 0 || bmp.GetHeight() <= 0)
 		return 1;
 	int i;
@@ -6017,6 +6025,85 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
 
 	MapUnit* unit = GetSelectedUnit();
 
+    // Experimental lighting is strictly presentation-only. Never inspect a
+    // hidden neighbour or company for visual lighting. Deployment, editor,
+    // range filters and dialog dimming keep the original rendering.
+    const auto& renderSettings = spellcross_display::Current();
+    const bool normalTactical = !editorPreview && wL1 && !render_filter && !default_filter &&
+        !viewingUnitMoveRange() && !viewingUnitAttackRange() &&
+        (use_view_mask || show_map_cheat || deployment_mode);
+    const bool baseLighting = normalTactical && renderSettings.advanced_rendering && renderSettings.lighting_intensity>0;
+    const bool directionalShadows = normalTactical && !params.is_night &&
+        renderSettings.directional_shadows && renderSettings.shadow_strength>0;
+    const int lightingGrade=baseLighting?renderSettings.lighting_intensity:0;
+    const int ambientStrength=normalTactical&&renderSettings.ambient_occlusion?renderSettings.ambient_intensity:0;
+    const bool rgbLighting = baseLighting || directionalShadows || ambientStrength;
+    const int materialStrength=spellcross_enhanced::TextureStrength(zoom_percent,display_scale_percent)*
+        renderSettings.material_intensity/100;
+    const bool materialDetail = normalTactical && renderSettings.procedural_materials && materialStrength>0;
+    const bool animatedWater=normalTactical&&renderSettings.animated_water&&renderSettings.water_intensity>0;
+    const int waterStrength=animatedWater?renderSettings.water_intensity:0;
+    const bool stockWaterPalette=spellcross_enhanced::StockWaterPalette(terrain->pal);
+    const int waterPhase=animatedWater?static_cast<int>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            spellcross_perf::Clock::now().time_since_epoch()).count()/35%128):0;
+    const int atmosphere=normalTactical&&renderSettings.atmosphere_intensity>0?renderSettings.atmosphere:0;
+    const int atmosphereIntensity=atmosphere?renderSettings.atmosphere_intensity:0;
+    const bool weatherV2=atmosphere&&renderSettings.atmosphere_v2;
+    const bool postprocess=normalTactical&&(renderSettings.post_bloom||renderSettings.post_contrast||renderSettings.post_vignette||renderSettings.post_grain);
+    const bool foregroundMask=weatherV2||postprocess;
+    const bool visibleCasters=directionalShadows||ambientStrength||foregroundMask;
+    const int atmospherePhase=atmosphere?static_cast<int>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(
+            spellcross_perf::Clock::now().time_since_epoch()).count()/35%65536):0;
+    const bool enhancedGround = rgbLighting || materialDetail || animatedWater || atmosphere || postprocess;
+    const bool explicitFilter = normalTactical && renderSettings.tactical_filter!=spellcross_filters::Legacy;
+    const bool newFilters = normalTactical && (explicitFilter ||
+        renderSettings.tactical_dedither || renderSettings.tactical_sharpen>0);
+    // The selected scaling kernel replaces (rather than stacks with) the
+    // old procedural edge reconstruction. Legacy mode keeps that option.
+    const bool spriteUpscale = normalTactical && !explicitFilter &&
+        renderSettings.procedural_upscaling && zoom_percent * display_scale_percent > 10000;
+    bool gpuCandidate=false;
+#ifdef _WIN32
+    gpuCandidate=renderSettings.gpu_acceleration && normalTactical &&
+        (enhancedGround||spriteUpscale||newFilters) && spellcross_gpu::Supports(renderSettings.tactical_filter);
+#endif
+    if(profiling)
+    {
+        perf.pendingProfile={physical_width,physical_height,zoom_percent,display_scale_percent,
+            int(renderSettings.smooth_scaling),renderSettings.tactical_filter,
+            int(renderSettings.tactical_dedither),renderSettings.tactical_sharpen,
+            int(renderSettings.advanced_rendering),int(renderSettings.procedural_materials),
+            int(renderSettings.procedural_upscaling),int(rgbLighting),int(materialDetail),
+            int(spriteUpscale),int(newFilters),int(normalTactical),int(params.is_night),
+            int(renderSettings.gpu_acceleration),0,renderSettings.lighting_intensity,
+            int(renderSettings.directional_shadows),renderSettings.shadow_strength,int(directionalShadows),
+            int(renderSettings.original_shadows),int(renderSettings.material_v2),renderSettings.material_intensity,
+            int(renderSettings.animated_water),renderSettings.water_intensity,
+            renderSettings.shadow_direction,renderSettings.shadow_length,renderSettings.shadow_softness,
+            int(renderSettings.contact_shadows),renderSettings.atmosphere,renderSettings.atmosphere_intensity,
+            int(renderSettings.ambient_occlusion),renderSettings.ambient_intensity,renderSettings.ambient_radius,
+            int(renderSettings.atmosphere_v2),renderSettings.post_bloom,renderSettings.post_contrast,
+            renderSettings.post_vignette,renderSettings.post_grain};
+        perf.pendingReadback=0;
+    }
+    static thread_local spellcross_enhanced::GroundSurface groundLight;
+    static thread_local spellcross_enhanced::SurfaceCache surfaceCache;
+    // The projected world origin, not the scratch-buffer origin, anchors HD detail.
+    const auto [textureWorldX, textureWorldY] = scroll->GetScroll();
+    if (enhancedGround)
+        groundLight.Reset(surf_x, surf_y, surf_x_origin, surf_y_origin,foregroundMask);
+    const auto litTile = [&](int index) {
+        if (deployment_mode) return !deployment_tile_hidden(index);
+        return !use_view_mask || unit_view->view[index] >= 2;
+    };
+    const auto visibleElevation = [&](int x, int y, int fallback) {
+        if (x < 0 || x >= x_size || y < 0 || y >= y_size) return fallback;
+        const int index = ConvXY(x, y);
+        return litTile(index) ? static_cast<int>(tiles[index].elev) : fallback;
+    };
+
 	// --- Render Layer 1 - ground sprites ---
 	for (m = 0; m < ys_size; m++)
 	{
@@ -6061,7 +6148,63 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
 			// render sprite
 			int mxx = n * 80 + (((m & 1) != 0) ? 0 : 40);
 			int myy = m * 24 - sof * 18 + MSYOFS + 50;
-			sid->Render(pic, pic_end, mxx, myy, pic_x_size, fil);
+            // Always retain the exact original indexed ground for compositing.
+            sid->Render(pic, pic_end, mxx, myy, pic_x_size, fil);
+            if (enhancedGround && !fil && litTile(mxy))
+            {
+                const int tx = n + xs_ofs, ty = m + ys_ofs * 2;
+                spellcross_enhanced::GroundLight light;
+                if(baseLighting)
+                {
+                light.relief = spellcross_enhanced::Relief(
+                    visibleElevation(tx - 1, ty, sof), visibleElevation(tx + 1, ty, sof),
+                    visibleElevation(tx, ty - 2, sof), visibleElevation(tx, ty + 2, sof), sof);
+                light.worldX = tx * 80 + ((ty & 1) ? 0 : 40);
+                light.worldY = ty * 24 - sof * 18;
+                light.object = renderSettings.contact_shadows && wL2 && tiles[mxy].L2 != nullptr;
+                if (renderSettings.contact_shadows && wUnits)
+                    for (MapUnit* visible = Lunit[mxy]; visible; visible = visible->next)
+                    {
+                        if ((deployment_mode && visible->is_enemy) ||
+                            (use_view_mask && visible->is_visible < 2) ||
+                            visible->hide || visible->isMoving() || !visible->unit)
+                            continue;
+                        if (visible->unit->isAir()) light.air = true;
+                        else light.company = true;
+                    }
+                }
+                const auto flags = sid->GetFlags();
+                const bool flaggedWater=(flags&(Sprite::IS_WATER|Sprite::IS_FORD))!=0;
+                // Retail game assets do not necessarily include editor context
+                // flags. Actual T11/DEVAST water art is in MT/RK families;
+                // require cycling pixels to distinguish dry variants.
+                const bool stockWater=(animatedWater||foregroundMask)&&stockWaterPalette&&sid->land_type==1&&
+                    spellcross_enhanced::StockWaterFamily(sid->name)&&
+                    spellcross_enhanced::ContainsWaterCycle(sid->data,sid->y_size);
+                const bool waterTile=flaggedWater||stockWater;
+                using Material = spellcross_enhanced::Material;
+                Material material = Material::Earth;
+                if (flags & Sprite::IS_WOOD_BRIDGE) material = Material::Wood;
+                else if (flags & (Sprite::IS_ROAD | Sprite::IS_BRIDGE)) material = Material::Road;
+                else if (flags & (Sprite::IS_WATER | Sprite::IS_FORD | Sprite::IS_SWAPM | Sprite::IS_MUD))
+                    material = Material::Wet;
+                else if (flags & (Sprite::IS_CLIFF | Sprite::IS_RIDGE | Sprite::IS_HIGHLAND | Sprite::IS_BROKEN))
+                    material = Material::Stone;
+                else if (flags & Sprite::IS_SAND) material = Material::Sand;
+                else if (flags & (Sprite::IS_GRASS | Sprite::IS_DGRASS)) material = Material::Grass;
+                // Retain V2's original lighting even when the new materials
+                // are switched off (or on): separate options are independent.
+                const bool smoothMaterial = (flags &
+                    (Sprite::IS_WATER | Sprite::IS_ROAD | Sprite::IS_BRIDGE |
+                     Sprite::IS_WOOD_BRIDGE | Sprite::IS_FORD)) != 0;
+                groundLight.Mark(sid->data, sid->y_size, sid->y_ofs,
+                    mxx, myy, &light, smoothMaterial, material,baseLighting,&surfaceCache,lightingGrade,
+                    (animatedWater||foregroundMask) && waterTile,
+                    animatedWater&&renderSettings.water_v2&&stockWater);
+            }
+            else if (enhancedGround)
+                groundLight.Mark(sid->data, sid->y_size, sid->y_ofs,
+                    mxx, myy, nullptr, false);
 		}
 	}
 
@@ -6086,6 +6229,17 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
 		}
 	}*/
 
+
+    // All subsequent opaque indexed writes remove ground ownership at the
+    // original rasterizer, even for an identical palette index. Keep the
+    // existing depth order, fog checks and original bitmap unchanged.
+    // Collect projected silhouettes during the same visible foreground draws.
+    const spellcross_enhanced::GroundOcclusionScope groundCoverage(
+        enhancedGround ? &groundLight : nullptr, pic, pic_x_size,
+        editorPreview || renderSettings.original_shadows,
+        directionalShadows?renderSettings.shadow_strength:0,
+        renderSettings.shadow_direction,renderSettings.shadow_length,renderSettings.shadow_softness,
+        ambientStrength,renderSettings.ambient_radius,foregroundMask);
 
 	// --- Render Layer 3 - ANM animations ---
 	if (wL3)
@@ -6168,7 +6322,8 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
 				// render sprite
 				int mxx = (pos->x - xs_ofs) * 80 + ((((pos->y - ys_ofs * 2) & 1) != 0) ? 0 : 40);
 				int myy = (pos->y - ys_ofs * 2) * 24 - y_elev * 18 + MSYOFS + 50;
-				spec_sprite[sid]->Render(pic, pic_end, mxx, myy, pic_x_size, fil);
+				const spellcross_enhanced::ForegroundLayerScope overlay(spellcross_enhanced::PixelLayer::Overlay);
+			spec_sprite[sid]->Render(pic, pic_end, mxx, myy, pic_x_size, fil);
 
 			}
 		}
@@ -6208,6 +6363,7 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
 			// render sprite
 			int mxx = n * 80 + (((m & 1) != 0) ? 0 : 40);
 			int myy = m * 24 - sof * 18 + MSYOFS + 50;
+			const spellcross_enhanced::ForegroundLayerScope overlay(spellcross_enhanced::PixelLayer::Overlay);
 			spr->Render(pic, pic_end, mxx, myy, pic_x_size, fil);
 		}
 	}
@@ -6246,6 +6402,7 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
 			// draw selection sprite
 			int mxx = n * 80 + (((m & 1) != 0) ? 0 : 40);
 			int myy = m * 24 - sof * 18 + MSYOFS + 50;
+			const spellcross_enhanced::ForegroundLayerScope overlay(spellcross_enhanced::PixelLayer::Overlay);
 			sid->Render(pic, pic_end, mxx, myy, pic_x_size, fil);
 		}
 	}
@@ -6368,7 +6525,13 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
 						uint8_t* filter_unit = render_filter;
 						if (cursor_unit == unit && !use_view_mask)
 							filter_unit = terrain->filter.goldpal;
-						int top_y_ofs = unit->Render(terrain, pic, pic_end, mxx, myy, pic_x_size, filter_unit, filter, sid, w_unit_hud);
+                        int top_y_ofs;
+                        {
+                            const spellcross_enhanced::ShadowCasterScope caster(
+                                myy+sid->y_ofs+sid->y_size/2,
+                                visibleCasters&&litTile(mxy)&&!filter&&!filter_unit,!unit->unit->isAir());
+                            top_y_ofs = unit->Render(terrain, pic, pic_end, mxx, myy, pic_x_size, filter_unit, filter, sid, w_unit_hud);
+                        }
 
 						// store attack-target positions in buffer (for projectile trajectory calculation)
 						if (unit->isAttacker())
@@ -6404,7 +6567,10 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
 						{
 							Sprite* frame = pnm_sipka.anim ? pnm_frame_rules::get(pnm_sipka.anim->frames, pnm_sipka.frame_ofs) : nullptr;
 							if (frame)
+                            {
+                                const spellcross_enhanced::ForegroundLayerScope overlay(spellcross_enhanced::PixelLayer::Overlay);
 								frame->Render(pic, pic_end, mxx, myy + top_y_ofs - pnm_sipka.anim->y_max - 8, pic_x_size, filter);
+                            }
 						}
 					}
 					else
@@ -6419,6 +6585,10 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
 					auto filt = filter;
 					if (!use_view_mask && cursor == pos && wHighlight_obj)
 						filt = terrain->filter.goldpal;
+					const spellcross_enhanced::ForegroundLayerScope scenery(spellcross_enhanced::PixelLayer::Scenery);
+                    const spellcross_enhanced::ShadowCasterScope caster(
+                        myy+sid->y_ofs+sid->y_size/2,
+                        visibleCasters&&litTile(mxy)&&!filt);
 					sid2->Render(pic, pic_end, mxx, myy + sid->y_ofs, pic_x_size, filt);
 				}
 
@@ -6848,6 +7018,32 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
 		surf_modified = true;
 	const int hud_buffer_height = (std::max)(screen_height, 480);
 	screen_pixels.resize(static_cast<size_t>(screen_width) * hud_buffer_height);
+    // Snapshot the composited native battlefield before the HUD and before
+    // releasing the map lock. Upscale original sprites, not zoom-repeated pixels.
+    static thread_local std::vector<uint8_t> nativeArtStorage;
+    auto& nativeArt=nativeArtStorage;
+    nativeArt.clear();
+    if (spriteUpscale || newFilters || gpuCandidate)
+    {
+        nativeArt.resize(static_cast<size_t>(surf_x)*surf_y);
+        for (int y=0;y<surf_y;++y)
+            std::memcpy(nativeArt.data()+static_cast<size_t>(y)*surf_x,
+                pic+static_cast<size_t>(surf_y_origin+y)*pic_x_size+surf_x_origin,surf_x);
+    }
+    const int nativeWidth=surf_x, nativeHeight=surf_y;
+    static thread_local std::vector<spellcross_enhanced::Tag> screenLightStorage;
+    auto& screenLight=screenLightStorage;
+    screenLight.clear();
+    // Only the final visible ground receives the projected shade. Foreground
+    // sprites, overlays, fog and protected palette indices have no tags.
+    if(directionalShadows||ambientStrength) groundLight.ApplyShadows();
+    const bool validateNative=enhancedGround && zoom_percent>=100;
+    if (enhancedGround)
+    {
+        screenLight.resize(static_cast<size_t>(screen_width) * screen_height);
+        if(validateNative) groundLight.Validate(pic,static_cast<size_t>(pic_end-pic),pic_x_size);
+    }
+    int previousLightRow=-1;
 	std::vector<int> columns(screen_width);
 	for (int x = 0; x < screen_width; ++x)
 		columns[x] = spellcross_tactical::MapPixel(x, zoom_percent);
@@ -6861,6 +7057,29 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
 		else
 			for (int x = 0; x < screen_width; ++x)
 				target[x] = source[columns[x]];
+        if (enhancedGround)
+        {
+            const int sy=spellcross_tactical::MapPixel(y,zoom_percent);
+            auto* dst=screenLight.data()+static_cast<size_t>(y)*screen_width;
+            if(y>0 && sy==previousLightRow)
+                std::copy_n(dst-screen_width,screen_width,dst);
+            else if(validateNative)
+            {
+                const auto* src=groundLight.MatchedRow(sy);
+                if(!src) std::fill_n(dst,screen_width,0);
+                else if(zoom_percent==100) std::copy_n(src,screen_width,dst);
+                else for(int x=0;x<screen_width;++x) dst[x]=src[columns[x]];
+            }
+            else
+                for(int x=0;x<screen_width;++x)
+                    dst[x]=groundLight.Match(pic,static_cast<size_t>(pic_end-pic),pic_x_size,
+                        surf_x_origin+columns[x],surf_y_origin+sy);
+            if(foregroundMask)
+                for(int x=0;x<screen_width;++x)
+                    if(groundLight.WeatherAt(surf_x_origin+columns[x],surf_y_origin+sy,target[x]))
+                        dst[x]|=spellcross_enhanced::WeatherBit;
+            previousLightRow=sy;
+        }
 	}
 	hud_surface_height = screen_height;
 	screen_surface_width = screen_width;
@@ -6878,6 +7097,7 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
 
 	// --- translate indexed image buffer to RGB bitmap scanline by scanline:
 
+    const auto perfRGB=profiling?spellcross_perf::Clock::now():spellcross_perf::Stamp{};
     // Rebuild the palette when gamma, brightness or color temperature changes.
     // This modifies only presentation RGB, never the original indexed assets.
     const auto& settings = spellcross_display::Current();
@@ -6897,10 +7117,335 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
     spellcross_night::Palette night_palette;
     const auto* output_pal = spellcross_night::SelectPalette(pal, night_palette, is_night);
 
+#ifdef _WIN32
+    // Compute the existing visual effects on hardware, retaining the wx bitmap
+    // presentation path. If creation, shader compilation, or readback fails,
+    // execute the unmodified CPU renderer with the same options.
+    if(gpuCandidate && !nativeArt.empty())
+    {
+        static thread_local spellcross_gpu::Backend gpu;
+        static thread_local std::vector<int> gpuHud;
+        static thread_local bool reported=false,reportedFailure=false;
+        gpuHud.resize(screen_width);
+        for(int x=0;x<screen_width;++x) gpuHud[x]=GetHUDtop(x);
+        const spellcross_gpu::Frame frame{
+            physical_width,physical_height,screen_width,screen_height,nativeWidth,nativeHeight,
+            zoom_percent,display_scale_percent,int(settings.smooth_scaling),settings.tactical_filter,
+            int(settings.tactical_dedither),settings.tactical_sharpen,int(rgbLighting),int(materialDetail),
+            int(spriteUpscale),int(is_night),textureWorldX,textureWorldY,
+            materialStrength,lightingGrade,int(settings.material_v2),waterStrength,waterPhase,
+            settings.water_v2?1:0,
+            atmosphere,atmosphereIntensity,atmospherePhase,int(weatherV2),
+            postprocess?settings.post_bloom:0,postprocess?settings.post_contrast:0,
+            postprocess?settings.post_vignette:0,postprocess?settings.post_grain:0};
+        bool completed=false;
+        {
+            wxNativePixelData pixels(bmp);
+            if(pixels)
+            {
+                wxNativePixelData::Iterator row(pixels);
+                completed=gpu.Run(frame,nativeArt.data(),screen_pixels.data(),output_pal,
+                    screenLight.empty()?nullptr:screenLight.data(),gpuHud.data(),
+                    [&](int,const uint32_t* source) {
+                        auto* dest=row.m_ptr;
+                        for(int x=0;x<physical_width;++x)
+                        {
+                            const auto c=source[x];
+                            *dest++=static_cast<uint8_t>(c>>16);
+                            *dest++=static_cast<uint8_t>(c>>8);
+                            *dest++=static_cast<uint8_t>(c);
+                        }
+                        row.OffsetY(pixels,1);
+                    });
+            }
+        }
+        if(completed)
+        {
+            if(!reported)
+            {
+                const auto adapter=wxString(gpu.Adapter()).utf8_str();
+                spellcross_diag::Log(spellcross_diag::Level::Info,"RENDER_GPU","D3D11 hardware compute active adapter=%s",adapter.data());
+                reported=true;
+            }
+            if(profiling)
+            {
+                perf.pendingProfile.gpuActive=1;
+                perf.pendingReadback=gpu.readbackMs;
+                perf.pendingMap=spellcross_perf::Millis(perfStart,perfRGB);
+                perf.pendingRGB=spellcross_perf::Millis(perfRGB,spellcross_perf::Clock::now());
+            }
+            CommitRenderSurfModified();
+            return 0;
+        }
+        if(!reportedFailure)
+        {
+            spellcross_diag::Log(spellcross_diag::Level::Warning,"RENDER_GPU","CPU fallback: %s",gpu.Error().c_str());
+            reportedFailure=true;
+        }
+    }
+#endif
+
+    // The normal renderer must not run through the experimental RGB path.
+    // In particular, do not prepare HUD guards, row workers, filter objects,
+    // texture maps or per-pixel feature checks when no effect is active.
+    if(!enhancedGround && !spriteUpscale && !newFilters)
+    {
+        {
+            wxNativePixelData data(bmp);
+            if(!data) return 1;
+            wxNativePixelData::Iterator pixel(data);
+            static thread_local spellcross_legacy_rgb::Scaler legacy;
+            legacy.Prepare(screen_pixels.data(),output_pal,screen_width,screen_height,
+                physical_width,physical_height,display_scale_percent,
+                display_scale_percent==125 && settings.smooth_scaling);
+            for(int y=0;y<physical_height;++y)
+            {
+                legacy.Write(y,pixel.m_ptr);
+                pixel.OffsetY(data,1);
+            }
+        }
+        if(profiling)
+        {
+            perf.pendingMap=spellcross_perf::Millis(perfStart,perfRGB);
+            perf.pendingRGB=spellcross_perf::Millis(perfRGB,spellcross_perf::Clock::now());
+        }
+        CommitRenderSurfModified();
+        return 0;
+    }
+
+    // Use the full 24-bit RGB output for terrain material variation. The
+    // original palette remains authoritative for all untagged pixels.
+    static thread_local std::vector<spellcross_enhanced::RGB> enhancedRGBStorage;
+    auto& enhancedRGB=enhancedRGBStorage;
+    enhancedRGB.clear();
+    static thread_local std::vector<int> hudTopsStorage;
+    auto& hudTops=hudTopsStorage;
+    hudTops.resize(screen_width);
+    for(int x=0;x<screen_width;++x) hudTops[x]=GetHUDtop(x);
+    if (enhancedGround)
+    {
+        static thread_local spellcross_enhanced::RGBTable rgbTableStorage;
+        auto& rgbTable=rgbTableStorage;
+        if(rgbLighting)
+        {
+            rgbTable.Prepare(output_pal, is_night,lightingGrade);
+            enhancedRGB.resize(screenLight.size());
+        }
+        spellcross_render_rows::Run(screen_height,static_cast<size_t>(screen_width)*screen_height>=262144,
+            [&](int first,int last) {
+        for (int y=first;y<last;++y)
+            for(int x=0;x<screen_width;++x)
+            {
+                const auto i=static_cast<size_t>(y)*screen_width+x;
+                const auto packed=screenLight[i];
+                const auto tag=packed&spellcross_enhanced::TerrainTagMask;
+                const auto index=screen_pixels[i];
+                // HUD is never enhanced, even if an indexed colour coincides.
+                const bool valid=tag && spellcross_enhanced::TagIndex(tag)==index &&
+                    y<hudTops[x];
+                const auto* color=valid && rgbLighting ? rgbTable.Color(tag) : output_pal[index];
+                screenLight[i]=(valid?tag:0)|((foregroundMask&&y<hudTops[x])?(packed&spellcross_enhanced::WeatherBit):0);
+                if(rgbLighting) std::copy_n(color,3,enhancedRGB[i].begin());
+            }
+        });
+    }
+    const auto rgbAt = [&](int x,int y) -> const uint8_t* {
+        const auto i=static_cast<size_t>(y)*screen_width+x;
+        return enhancedRGB.empty() ? output_pal[screen_pixels[i]] : enhancedRGB[i].data();
+    };
+
+    // Generate each required texture only once. The cache is immutable
+    // after creation and independent of original game data or camera motion.
+    using namespace spellcross_enhanced;
+    static TextureBank textureBank;
+    constexpr auto materialCount=static_cast<size_t>(Material::Count);
+    std::array<const std::vector<MicroDetail>*,materialCount> textureMaps{};
+    const int microStrength=materialDetail ? materialStrength : 0;
+    const bool surfaceEffects=microStrength||waterStrength||atmosphere;
+    std::vector<int> textureX,textureY;
+    if(surfaceEffects)
+    {
+        size_t remainingMaterials=materialCount;
+        for(const auto packed:screenLight)
+        {
+            const auto tag=packed&TerrainTagMask;
+            if(!tag||!microStrength||TagMaterial(tag)==Material::Water) continue;
+            const auto material=TagMaterial(tag);
+            const auto index=static_cast<size_t>(material);
+            if(!textureMaps[index])
+            {
+                textureMaps[index]=&textureBank.Get(material);
+                if(--remainingMaterials==0) break;
+            }
+        }
+        textureX.resize(physical_width);
+        textureY.resize(physical_height);
+        for(int x=0;x<physical_width;++x)
+            textureX[x]=TextureCoordinate(textureWorldX,x,zoom_percent,display_scale_percent);
+        for(int y=0;y<physical_height;++y)
+            textureY[y]=TextureCoordinate(textureWorldY,y,zoom_percent,display_scale_percent);
+    }
+    const auto tagAt=[&](int x,int y)->Tag {
+        return screenLight.empty()?0:(screenLight[static_cast<size_t>(y)*screen_width+x]&TerrainTagMask);
+    };
+    const auto detailAt=[&](RGB color,Tag tag,int x,int y)->RGB {
+        if(!tag) return color;
+        const auto material=TagMaterial(tag);
+        const int u=textureX[x],v=textureY[y];
+        if(material==Material::Water)
+        {
+            if(settings.water_v2&&waterStrength)
+                color=ApplyWaterV2(color,u,v,waterPhase,waterStrength,
+                    WaterIndex(TagIndex(tag)),is_night);
+            else color=ApplyWater(color,u,v,waterPhase,waterStrength,is_night);
+        }
+        else if(const auto* texture=textureMaps[static_cast<size_t>(material)];texture&&microStrength)
+        {
+            auto detail=TextureBank::Sample(*texture,u,v);
+            if(settings.material_v2)
+                detail=BlendMaterialDetail(detail,TextureBank::Sample(*texture,u/3+v/7+173,v/5-u/11+89),material);
+            color=ApplyMicroDetail(color,detail,material,microStrength,is_night);
+        }
+        return weatherV2?color:ApplyAtmosphere(color,atmosphere,atmosphereIntensity,u,v,atmospherePhase,is_night);
+    };
+
+    const auto weatherAt=[&](RGB color,int x,int y,int lx,int ly)->RGB {
+        if(!weatherV2||ly>=hudTops[lx]) return color;
+        const auto i=static_cast<size_t>(ly)*screen_width+lx;
+        if(!screenLight[i]) return color;
+        // Ground tags or explicitly visible foreground writes only.
+        return ApplyAtmosphereV2(color,atmosphere,atmosphereIntensity,textureX[x],textureY[y],atmospherePhase,is_night);
+    };
+
+    // Share the conservative ownership mask with the weather layer. Bloom
+    // samples only visible, eligible neighbours in the logical framebuffer.
+    const auto postAt=[&](RGB color,int x,int y,int lx,int ly)->RGB {
+        if(!postprocess||ly>=hudTops[lx]) return color;
+        const auto eligible=[&](int sx,int sy) {
+            return sx>=0&&sy>=0&&sx<screen_width&&sy<screen_height&&sy<hudTops[sx]&&
+                screenLight[static_cast<size_t>(sy)*screen_width+sx]!=0;
+        };
+        if(!eligible(lx,ly)) return color;
+        std::array<int,3> glow{};
+        if(settings.post_bloom)
+        {
+            constexpr int dx[]={-2,2,0,0},dy[]={0,0,-2,2};
+            for(int i=0;i<4;++i)
+            {
+                const int sx=lx+dx[i],sy=ly+dy[i];
+                if(!eligible(sx,sy)) continue;
+                const auto* rgb=rgbAt(sx,sy);
+                const auto bright=BloomSource({rgb[0],rgb[1],rgb[2]});
+                for(int c=0;c<3;++c) glow[c]+=bright[c];
+            }
+            // Sum of four taps is consumed by ApplyPostprocess directly.
+            for(auto& c:glow) c/=4;
+        }
+        return ApplyPostprocess(color,glow,x,y,physical_width,physical_height,
+            settings.post_bloom,settings.post_contrast,settings.post_vignette,settings.post_grain,is_night);
+    };
+
+    // Original artwork reconstruction is independent of both terrain effects.
+    static thread_local EdgePalette edgePaletteStorage;
+    auto& edgePalette=edgePaletteStorage;
+    std::vector<Subpixel> nativeX,nativeY;
+    if(spriteUpscale && nativeWidth>0 && nativeHeight>0)
+    {
+        edgePalette.Prepare(output_pal);
+        nativeX.resize(physical_width);
+        nativeY.resize(physical_height);
+        for(int x=0;x<physical_width;++x)
+            nativeX[x]=NativeSample(x,zoom_percent,display_scale_percent,nativeWidth);
+        for(int y=0;y<physical_height;++y)
+            nativeY[y]=NativeSample(y,zoom_percent,display_scale_percent,nativeHeight);
+    }
+    const auto rawAt=[&](int x,int y)->const uint8_t* {
+        return output_pal[screen_pixels[static_cast<size_t>(y)*screen_width+x]];
+    };
+    const auto upscaleAt=[&](RGB color,RGB original,int x,int y,int lx,int ly)->RGB {
+        if(nativeX.empty() || nativeY.empty()) return color;
+        // A conservative HUD guard also covers its interpolated edge.
+        if(ly+2>=hudTops[lx] || ly+2>=hudTops[(std::max)(0,lx-1)] ||
+           ly+2>=hudTops[(std::min)(screen_width-1,lx+1)]) return color;
+        const auto sx=nativeX[x],sy=nativeY[y];
+        const auto index=nativeArt[static_cast<size_t>(sy.index)*nativeWidth+sx.index];
+        const auto logicalIndex=screen_pixels[static_cast<size_t>(ly)*screen_width+lx];
+        // Coordinate changes may not shift hard markers or black borders.
+        if(Reserved(index)||Reserved(logicalIndex)) return color;
+        const auto rebuilt=Reconstruct(nativeArt.data(),nativeWidth,nativeHeight,
+            sx,sy,output_pal,edgePalette);
+        return PreserveLighting(rebuilt,color,original);
+    };
+
+    // Shader-style CPU filters operate on the native indexed battlefield
+    // converted to RGB, not on the already enlarged HUD/bitmap. The
+    // existing lighting contribution is preserved as an independent delta.
+    static thread_local spellcross_filters::Image filteredArtStorage;
+    auto& filteredArt=filteredArtStorage;
+    static thread_local spellcross_filters::AxisCache axes;
+    static thread_local spellcross_filters::Scanline filteredRowsStorage;
+    auto& filteredRows=filteredRowsStorage;
+    const auto& filterX=axes.x;
+    const auto& filterY=axes.y;
+    std::vector<int> hudGuard;
+    const bool filtersReady=newFilters && nativeWidth>0 && nativeHeight>0 && !nativeArt.empty();
+    if(filtersReady)
+    {
+        filteredArt.Prepare(nativeArt.data(),nativeWidth,nativeHeight,output_pal,
+            settings.tactical_dedither,settings.tactical_sharpen);
+        axes.Prepare(physical_width,physical_height,nativeWidth,nativeHeight,
+            zoom_percent,display_scale_percent,settings.tactical_filter);
+        if(spellcross_filters::FourTap(settings.tactical_filter))
+            filteredRows.Reset(filteredArt,filterX);
+        hudGuard.resize(screen_width);
+        // Keep the entire HUD and its interpolation fringe unfiltered.
+        for(int x=0;x<screen_width;++x)
+        {
+            int top=GetHUDtop(x);
+            for(int dx=-2;dx<=2;++dx)
+                top=(std::min)(top,GetHUDtop(std::clamp(x+dx,0,screen_width-1)));
+            hudGuard[x]=top-2;
+        }
+    }
+    const bool useRowCache=filtersReady && spellcross_filters::FourTap(settings.tactical_filter);
+    const auto filterAt=[&](RGB color,RGB original,int x,int y,int lx,int ly)->RGB {
+        if(!filtersReady || ly>=hudGuard[lx]) return color;
+        const auto i=static_cast<size_t>(ly)*screen_width+lx;
+        if(spellcross_filters::Protected(screen_pixels[i])) return color;
+        const auto& ax=filterX[x]; const auto& ay=filterY[y];
+        if(!filteredArt.Filterable(ax.nearest,ay.nearest)) return color;
+        const bool enlarged=zoom_percent*display_scale_percent>10000;
+        const auto result=useRowCache ? filteredRows.Sample(x,ay) :
+            settings.tactical_filter==spellcross_filters::Scale2x && enlarged ? filteredArt.SampleScale2x(ax,ay) :
+            settings.tactical_filter==spellcross_filters::SoftEPX && enlarged ? filteredArt.SampleSoftEPX(ax,ay) :
+            settings.tactical_filter==spellcross_filters::Triangular ? filteredArt.SampleTriangle(ax,ay) :
+            settings.tactical_filter==spellcross_filters::CRTScanline ?
+                filteredArt.SampleCRT(ax,ay,zoom_percent*display_scale_percent>=20000) :
+            settings.tactical_filter==spellcross_filters::EdgeAdaptive ? filteredArt.SampleEdgeAdaptive(ax,ay) :
+            filteredArt.Sample(ax,ay);
+        if(explicitFilter)
+            return PreserveLighting(result,color,original);
+        // With the legacy scaling kernel selected, add only the native
+        // dedither/sharpen correction. Keep the existing zoom/edge rendering.
+        const auto index=nativeArt[static_cast<size_t>(ay.nearest)*nativeWidth+ax.nearest];
+        const auto raw=spellcross_filters::PaletteRGB(output_pal,index);
+        return PreserveLighting(color,result,raw);
+    };
+
     wxNativePixelData data(bmp);
     if (!data)
         return 1;
     wxNativePixelData::Iterator p(data);
+    // Acquire all row addresses on the GUI thread. Workers only write
+    // disjoint raw bitmap rows while the bitmap lock remains held.
+    std::vector<uint8_t*> outputRows(physical_height);
+    for(int y=0;y<physical_height;++y)
+    {
+        outputRows[y]=p.m_ptr;
+        p.OffsetY(data,1);
+    }
+    const bool parallelRGB=(enhancedGround||spriteUpscale||filtersReady) && !useRowCache &&
+        static_cast<size_t>(physical_width)*physical_height>=262144;
     if (display_scale_percent == 125 && spellcross_display::UseSmoothScaling())
     {
         // Interpolate palette-corrected RGB, not indexed palette IDs. Keep
@@ -6911,46 +7456,113 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
         for (int x = 0; x < physical_width; ++x)
             horizontal.push_back(spellcross_display::BilinearSample(x, 125, screen_width));
 
-        for (int y = 0; y < physical_height; ++y)
+        spellcross_render_rows::Run(physical_height,parallelRGB,[&](int first,int last) {
+        for (int y = first; y < last; ++y)
         {
-            uint8_t* scan = p.m_ptr;
+            uint8_t* scan = outputRows[y];
             const auto vertical = spellcross_display::BilinearSample(y, 125, screen_height);
-            const uint8_t* row0 = screen_pixels.data() + static_cast<size_t>(vertical.first) * screen_width;
-            const uint8_t* row1 = screen_pixels.data() + static_cast<size_t>(vertical.second) * screen_width;
+            if(useRowCache) filteredRows.Begin(filterY[y]);
             for (int x = 0; x < physical_width; ++x)
             {
                 const auto& sample = horizontal[x];
-                const auto* p00 = output_pal[row0[sample.first]];
-                const auto* p10 = output_pal[row0[sample.second]];
-                const auto* p01 = output_pal[row1[sample.first]];
-                const auto* p11 = output_pal[row1[sample.second]];
-                for (int channel = 2; channel >= 0; --channel)
-                    *scan++ = spellcross_display::BlendBilinear(
-                        p00[channel], p10[channel], p01[channel], p11[channel],
-                        sample.weight, vertical.weight);
+                const auto* p00 = rgbAt(sample.first,vertical.first);
+                const auto* p10 = rgbAt(sample.second,vertical.first);
+                const auto* p01 = rgbAt(sample.first,vertical.second);
+                const auto* p11 = rgbAt(sample.second,vertical.second);
+                if (!surfaceEffects && !spriteUpscale && !filtersReady && !postprocess)
+                {
+                    for (int channel = 2; channel >= 0; --channel)
+                        *scan++ = spellcross_display::BlendBilinear(
+                            p00[channel], p10[channel], p01[channel], p11[channel],
+                            sample.weight, vertical.weight);
+                }
+                else
+                {
+                    RGB color{};
+                    for (int channel=0;channel<3;++channel)
+                        color[channel]=spellcross_display::BlendBilinear(
+                            p00[channel],p10[channel],p01[channel],p11[channel],
+                            sample.weight,vertical.weight);
+                    if(spriteUpscale || filtersReady)
+                    {
+                        RGB raw=color;
+                        // Without lighting, the base already is the raw RGB.
+                        if(rgbLighting)
+                        {
+                            const auto* r00=rawAt(sample.first,vertical.first);
+                            const auto* r10=rawAt(sample.second,vertical.first);
+                            const auto* r01=rawAt(sample.first,vertical.second);
+                            const auto* r11=rawAt(sample.second,vertical.second);
+                            for(int c=0;c<3;++c)
+                                raw[c]=spellcross_display::BlendBilinear(r00[c],r10[c],r01[c],r11[c],
+                                    sample.weight,vertical.weight);
+                        }
+                        if(spriteUpscale)
+                            color=upscaleAt(color,raw,x,y,(x*100)/display_scale_percent,
+                                (y*100)/display_scale_percent);
+                        color=filterAt(color,raw,x,y,(x*100)/display_scale_percent,
+                            (y*100)/display_scale_percent);
+                    }
+                    const auto tag=tagAt(sample.first,vertical.first);
+                    // Never cross a material, sprite or HUD edge when
+                    // synthesising detail after interpolation.
+                    const bool detailEligible=surfaceEffects && SameMaterial(tag,tagAt(sample.second,vertical.first)) &&
+                        SameMaterial(tag,tagAt(sample.first,vertical.second)) &&
+                        SameMaterial(tag,tagAt(sample.second,vertical.second));
+                    if(detailEligible) color=detailAt(color,tag,x,y);
+                    if(weatherV2) color=weatherAt(color,x,y,(x*100)/display_scale_percent,(y*100)/display_scale_percent);
+                    if(postprocess) color=postAt(color,x,y,(x*100)/display_scale_percent,(y*100)/display_scale_percent);
+                    *scan++=color[2]; *scan++=color[1]; *scan++=color[0];
+                }
             }
-            p.OffsetY(data, 1);
         }
+        });
     }
     else
     {
         // Original 100% and sharp 125% output stay byte-for-byte unchanged.
-        for (int y = 0; y < physical_height; ++y)
+        spellcross_render_rows::Run(physical_height,parallelRGB,[&](int first,int last) {
+        for (int y = first; y < last; ++y)
         {
-            uint8_t* scan = p.m_ptr;
+            uint8_t* scan = outputRows[y];
             const int sourceY = (y * 100) / display_scale_percent;
-            const uint8_t* source = &screen_pixels[static_cast<size_t>(sourceY) * screen_width];
+            if(useRowCache) filteredRows.Begin(filterY[y]);
             for (int x = 0; x < physical_width; ++x)
             {
-                const auto* rgb = output_pal[source[(x * 100) / display_scale_percent]];
-                *scan++ = rgb[2];
-                *scan++ = rgb[1];
-                *scan++ = rgb[0];
+                const int sourceX=(x * 100) / display_scale_percent;
+                const auto* rgb = rgbAt(sourceX,sourceY);
+                if(surfaceEffects || spriteUpscale || filtersReady || postprocess)
+                {
+                    RGB color={rgb[0],rgb[1],rgb[2]};
+                    if(spriteUpscale || filtersReady)
+                    {
+                        const auto* raw=rawAt(sourceX,sourceY);
+                        if(spriteUpscale)
+                            color=upscaleAt(color,{raw[0],raw[1],raw[2]},x,y,sourceX,sourceY);
+                        color=filterAt(color,{raw[0],raw[1],raw[2]},x,y,sourceX,sourceY);
+                    }
+                    if(surfaceEffects) color=detailAt(color,tagAt(sourceX,sourceY),x,y);
+                    if(weatherV2) color=weatherAt(color,x,y,sourceX,sourceY);
+                    if(postprocess) color=postAt(color,x,y,sourceX,sourceY);
+                    *scan++=color[2]; *scan++=color[1]; *scan++=color[0];
+                }
+                else
+                {
+                    *scan++ = rgb[2];
+                    *scan++ = rgb[1];
+                    *scan++ = rgb[0];
+                }
             }
-            p.OffsetY(data, 1);
         }
+        });
     }
 
+
+    if(profiling)
+    {
+        perf.pendingMap=spellcross_perf::Millis(perfStart,perfRGB);
+        perf.pendingRGB=spellcross_perf::Millis(perfRGB,spellcross_perf::Clock::now());
+    }
 
 	// render surface changes processed
 	CommitRenderSurfModified();
