@@ -304,6 +304,10 @@ screen.scale.smooth=125% – enlarged, smoothed
 screen.brightness=Brightness (%)
 screen.gamma=Gamma (×100)
 screen.temperature=Color temperature (K)
+screen.tactical_filter=Battlefield scaling filter
+screen.filter.legacy=Existing renderer (default)
+screen.tactical_dedither=Reduce palette dithering
+screen.tactical_sharpen=Adaptive sharpening (%)
 
 # About window and optional updates
 about.title=About Spellcross Reloaded
@@ -431,3 +435,91 @@ tactical_info.move_steps=Move (base steps)
 tactical_info.attack_types=Attack L / H / A
 tactical_info.heal=Heal / repair (all AP)
 tactical_info.heal_unavailable=Heal: select unit with full AP
+
+help.key.performance=Ctrl+Shift+F10
+help.action.performance=Toggle the experimental FPS, renderer timing, CPU and RAM overlay.
+
+screen.perf.toggle=Performance diagnostics + debug log (Ctrl+Shift+F10)
+
+
+screen.group.display=Display and scale
+
+screen.group.colour=Colour correction
+
+screen.group.renderer=Rendering and terrain
+
+screen.group.filters=Image filters
+
+screen.group.diagnostics=Diagnostics
+
+screen.filter.hint=Selected filter replaces sprite reconstruction.
+
+screen.gpu_acceleration=GPU acceleration (Direct3D 11)
+
+screen.advanced_rendering=Advanced lighting
+
+screen.procedural_materials=Procedural terrain materials
+
+screen.procedural_upscaling=Procedural sprite reconstruction
+
+screen.lighting_intensity=Lighting intensity (%)
+screen.shadow_strength=Directional shadow strength (%)
+screen.directional_shadows=Directional shadows (daylight)
+
+screen.original_shadows=Original unit shadows
+
+screen.group.terrain=Terrain and water
+screen.material_v2=Multi-scale terrain materials V2
+screen.material_intensity=Material intensity (%)
+screen.animated_water=Water rendering
+screen.water.original=Original
+screen.water.enhanced=Enhanced
+screen.water.advanced=Advanced V2
+screen.water_intensity=Water effect intensity (%)
+
+screen.group.shadows=Shadow projection
+screen.shadow_direction=Light source direction
+screen.shadow.nw=Upper left
+screen.shadow.ne=Upper right
+screen.shadow.se=Lower right
+screen.shadow.sw=Lower left
+screen.shadow_length=Shadow length (%)
+screen.shadow_softness=Shadow softness (%)
+screen.contact_shadows=Contact shadows (advanced lighting)
+
+screen.tab.display=Display
+screen.tab.lighting=Lighting
+screen.tab.terrain=Terrain and water
+screen.tab.atmosphere=Atmosphere
+screen.tab.filters=Filters
+screen.tab.performance=Performance
+screen.group.atmosphere=Battlefield atmosphere
+screen.atmosphere.mode=Weather effect
+screen.atmosphere.off=Off
+screen.atmosphere.mist=Drifting mist
+screen.atmosphere.dust=Dust haze
+screen.atmosphere.rain=Rain
+screen.atmosphere.snow=Snow
+screen.atmosphere.intensity=Effect intensity (%)
+screen.atmosphere.hint=Visual only. Layered weather also covers visible units and scenery; HUD and fog remain protected.
+
+screen.group.backend=Rendering backend
+screen.group.lighting=Lighting and shadows
+
+screen.group.ambient=Ambient occlusion
+screen.ambient.enable=Ambient occlusion (contact depth)
+screen.ambient.intensity=Occlusion intensity (%)
+screen.ambient.radius=Occlusion radius (pixels)
+screen.atmosphere.v2=Layered weather over units and objects
+
+screen.tab.post=Postprocessing
+screen.group.presets=Graphics presets
+screen.preset.original=Original graphics
+screen.preset.balanced=Balanced
+screen.preset.maximum=Maximum quality
+screen.preset.defaults=Reset all defaults
+screen.post.bloom=Highlight glow (bloom, %)
+screen.post.contrast=Contrast curve (%)
+screen.post.vignette=Vignette (%)
+screen.post.grain=Film grain (%)
+screen.post.hint=0 disables an effect. Only visible battlefield pixels are processed.

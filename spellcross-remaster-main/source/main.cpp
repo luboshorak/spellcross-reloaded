@@ -69,6 +69,7 @@
 #include "spellcross.h"
 #include "spell_ui_locale.h"
 #include "display_settings.h"
+#include "render_perf.h"
 #include "map.h"
 #include "runtime_diagnostics.h"
 #include "strategic_generated_spawn_rules.h"
@@ -96,6 +97,66 @@
 
 namespace
 {
+
+    // Keep the already-painted fullscreen menu above the destination while
+    // Win32 creates/resizes its native child HWNDs. Merely keeping the menu
+    // alive is insufficient: Show()/Raise() expose the destination over it.
+    class ContinuePresentationCover
+    {
+#ifdef _WIN32
+        HWND window = nullptr;
+        bool promoted = false;
+#endif
+    public:
+        explicit ContinuePresentationCover(wxFrame* frame)
+        {
+#ifdef _WIN32
+            if (frame && frame->IsShown() && frame->IsFullScreen())
+            {
+                window = reinterpret_cast<HWND>(frame->GetHandle());
+                if (window && !(::GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST))
+                    promoted = ::SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER) != FALSE;
+            }
+#else
+            (void)frame;
+#endif
+        }
+        ~ContinuePresentationCover()
+        {
+#ifdef _WIN32
+            if (promoted && ::IsWindow(window))
+                ::SetWindowPos(window, HWND_NOTOPMOST, 0, 0, 0, 0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+#endif
+        }
+        ContinuePresentationCover(const ContinuePresentationCover&) = delete;
+        ContinuePresentationCover& operator=(const ContinuePresentationCover&) = delete;
+    };
+
+    // Prepare the actual destination once, at its first show, while the
+    // old menu still covers it. Do not recursively repaint unrelated native
+    // children or re-apply window mode after the transition has completed.
+    static void ShowGameDestination(wxFrame* destination,wxFrame* menu)
+    {
+        ContinuePresentationCover cover(menu);
+        destination->Show();
+        if (menu)
+        {
+            spellcross_window::Apply(destination);
+            destination->Layout();
+            destination->Refresh(false);
+            destination->Update();
+#ifdef _WIN32
+            ::RedrawWindow(reinterpret_cast<HWND>(destination->GetHandle()),
+                nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN|RDW_UPDATENOW);
+#endif
+        }
+        destination->Raise();
+        spellcross_diag::Log(spellcross_diag::Level::Info,"WINDOW",
+            "Game destination shown fullscreen=%d menu_cover=%d",
+            int(destination->IsFullScreen()),int(menu!=nullptr));
+    }
 
     struct TacticalCampaignContext
     {
@@ -1807,17 +1868,18 @@ static std::filesystem::path ResolveStrategicLevelDefForSave(
     return {};
 }
 
-static bool OpenStrategicSaveFromPath(MainFrame* main, const std::filesystem::path& savePath)
+static bool OpenStrategicSaveFromPath(MainFrame* main, const std::filesystem::path& savePath, wxWindow* dialogOwner = nullptr,wxFrame* menu = nullptr)
 {
     if (!main)
         return false;
 
+    if (!dialogOwner) dialogOwner = main;
     namespace fs = std::filesystem;
     std::error_code ec;
     if (!fs::exists(savePath, ec) || !fs::is_regular_file(savePath, ec))
     {
         wxMessageBox("The selected strategic save does not exist.", "Load game",
-            wxOK | wxICON_ERROR, main);
+            wxOK | wxICON_ERROR, dialogOwner);
         return false;
     }
 
@@ -1834,7 +1896,7 @@ static bool OpenStrategicSaveFromPath(MainFrame* main, const std::filesystem::pa
             wxMessageBox(
                 "The selected file is not a valid original BIG_MAP.SAV.\n\n" +
                 wxString::FromUTF8(importError),
-                "Load original strategic game", wxOK | wxICON_ERROR, main);
+                "Load original strategic game", wxOK | wxICON_ERROR, dialogOwner);
             return false;
         }
 
@@ -1849,7 +1911,7 @@ static bool OpenStrategicSaveFromPath(MainFrame* main, const std::filesystem::pa
                 wxString::Format(
                     "BIG_MAP.SAV is from strategic level %d, but %s could not be located in the configured Spellcross data.",
                     levelNumber, wxString::FromUTF8(levelDefName).c_str()),
-                "Load original strategic game", wxOK | wxICON_ERROR, main);
+                "Load original strategic game", wxOK | wxICON_ERROR, dialogOwner);
             return false;
         }
     }
@@ -1862,7 +1924,7 @@ static bool OpenStrategicSaveFromPath(MainFrame* main, const std::filesystem::pa
                 "The strategic save was found, but its LEVEL_XX.DEF could not be located.\n\n"
                 "The loader checked the level_def stored in the save, the configured Spellcross data, "
                 "the save/strategic/level_XX directory name and the save folder itself.",
-                "Load strategic game", wxOK | wxICON_ERROR, main);
+                "Load strategic game", wxOK | wxICON_ERROR, dialogOwner);
             return false;
         }
     }
@@ -1873,7 +1935,7 @@ static bool OpenStrategicSaveFromPath(MainFrame* main, const std::filesystem::pa
     if (!loader.LoadLevelDef(defPath.string(), lvl, &err))
     {
         wxMessageBox("Failed to load strategic LEVEL DEF:\n" + err,
-            "Load strategic game", wxOK | wxICON_ERROR, main);
+            "Load strategic game", wxOK | wxICON_ERROR, dialogOwner);
         return false;
     }
 
@@ -1892,7 +1954,7 @@ static bool OpenStrategicSaveFromPath(MainFrame* main, const std::filesystem::pa
             originalBigMap
                 ? "The selected BIG_MAP.SAV could not be imported for the resolved LEVEL DEF."
                 : "The selected file is not a valid strategic save for the resolved LEVEL DEF.",
-            "Load strategic game", wxOK | wxICON_ERROR, main);
+            "Load strategic game", wxOK | wxICON_ERROR, dialogOwner);
         return false;
     }
 
@@ -1907,8 +1969,7 @@ static bool OpenStrategicSaveFromPath(MainFrame* main, const std::filesystem::pa
         old->Destroy();
 
     main->HideTacticalWindow();
-    win->Show();
-    win->Raise();
+    ShowGameDestination(win,menu);
 
     if (originalBigMap && !importWarning.empty())
     {
@@ -2821,6 +2882,36 @@ bool MyApp::OnInit()
         settings.brightness = static_cast<int>(ini.GetLongValue("STATE", "display_brightness", 100));
         settings.gamma = ini.GetDoubleValue("STATE", "display_gamma", 1.3);
         settings.temperature = static_cast<int>(ini.GetLongValue("STATE", "display_temperature", 6500));
+        settings.advanced_rendering = ini.GetBoolValue("STATE", "advanced_rendering", false);
+        settings.lighting_intensity = static_cast<int>(ini.GetLongValue("STATE","lighting_intensity",100));
+        settings.directional_shadows = ini.GetBoolValue("STATE","directional_shadows",false);
+        settings.original_shadows = ini.GetBoolValue("STATE","original_shadows",true);
+        settings.shadow_strength = static_cast<int>(ini.GetLongValue("STATE","shadow_strength",60));
+        settings.shadow_direction=static_cast<int>(ini.GetLongValue("STATE","shadow_direction",0));
+        settings.shadow_length=static_cast<int>(ini.GetLongValue("STATE","shadow_length",100));
+        settings.shadow_softness=static_cast<int>(ini.GetLongValue("STATE","shadow_softness",33));
+        settings.contact_shadows=ini.GetBoolValue("STATE","contact_shadows",true);
+        settings.atmosphere=static_cast<int>(ini.GetLongValue("STATE","atmosphere",0));
+        settings.atmosphere_intensity=static_cast<int>(ini.GetLongValue("STATE","atmosphere_intensity",45));
+        settings.atmosphere_v2=ini.GetBoolValue("STATE","atmosphere_v2",false);
+        settings.ambient_occlusion=ini.GetBoolValue("STATE","ambient_occlusion",false);
+        settings.ambient_intensity=static_cast<int>(ini.GetLongValue("STATE","ambient_intensity",55));
+        settings.ambient_radius=static_cast<int>(ini.GetLongValue("STATE","ambient_radius",8));
+        settings.post_bloom=static_cast<int>(ini.GetLongValue("STATE","post_bloom",0));
+        settings.post_contrast=static_cast<int>(ini.GetLongValue("STATE","post_contrast",0));
+        settings.post_vignette=static_cast<int>(ini.GetLongValue("STATE","post_vignette",0));
+        settings.post_grain=static_cast<int>(ini.GetLongValue("STATE","post_grain",0));
+        settings.procedural_materials = ini.GetBoolValue("STATE", "procedural_materials", false);
+        settings.material_v2=ini.GetBoolValue("STATE","material_v2",false);
+        settings.material_intensity=static_cast<int>(ini.GetLongValue("STATE","material_intensity",100));
+        settings.animated_water=ini.GetBoolValue("STATE","animated_water",false);
+        settings.water_v2=ini.GetBoolValue("STATE","water_v2",false);
+        settings.water_intensity=static_cast<int>(ini.GetLongValue("STATE","water_intensity",60));
+        settings.procedural_upscaling = ini.GetBoolValue("STATE", "procedural_upscaling", false);
+        settings.gpu_acceleration = ini.GetBoolValue("STATE","gpu_acceleration",false);
+        settings.tactical_filter = static_cast<int>(ini.GetLongValue("STATE", "tactical_filter", 0));
+        settings.tactical_dedither = ini.GetBoolValue("STATE", "tactical_dedither", false);
+        settings.tactical_sharpen = static_cast<int>(ini.GetLongValue("STATE", "tactical_sharpen", 0));
         spellcross_display::Set(settings);
     }
 
@@ -3025,6 +3116,36 @@ int MyApp::OnExit()
     ini.SetLongValue("STATE", "display_brightness", screen.brightness);
     ini.SetDoubleValue("STATE", "display_gamma", screen.gamma);
     ini.SetLongValue("STATE", "display_temperature", screen.temperature);
+    ini.SetBoolValue("STATE", "advanced_rendering", screen.advanced_rendering);
+    ini.SetLongValue("STATE","lighting_intensity",screen.lighting_intensity);
+    ini.SetBoolValue("STATE","directional_shadows",screen.directional_shadows);
+    ini.SetBoolValue("STATE","original_shadows",screen.original_shadows);
+    ini.SetLongValue("STATE","shadow_strength",screen.shadow_strength);
+    ini.SetLongValue("STATE","shadow_direction",screen.shadow_direction);
+    ini.SetLongValue("STATE","shadow_length",screen.shadow_length);
+    ini.SetLongValue("STATE","shadow_softness",screen.shadow_softness);
+    ini.SetBoolValue("STATE","contact_shadows",screen.contact_shadows);
+    ini.SetLongValue("STATE","atmosphere",screen.atmosphere);
+    ini.SetLongValue("STATE","atmosphere_intensity",screen.atmosphere_intensity);
+    ini.SetBoolValue("STATE","atmosphere_v2",screen.atmosphere_v2);
+    ini.SetBoolValue("STATE","ambient_occlusion",screen.ambient_occlusion);
+    ini.SetLongValue("STATE","ambient_intensity",screen.ambient_intensity);
+    ini.SetLongValue("STATE","ambient_radius",screen.ambient_radius);
+    ini.SetLongValue("STATE","post_bloom",screen.post_bloom);
+    ini.SetLongValue("STATE","post_contrast",screen.post_contrast);
+    ini.SetLongValue("STATE","post_vignette",screen.post_vignette);
+    ini.SetLongValue("STATE","post_grain",screen.post_grain);
+    ini.SetBoolValue("STATE", "procedural_materials", screen.procedural_materials);
+    ini.SetBoolValue("STATE","material_v2",screen.material_v2);
+    ini.SetLongValue("STATE","material_intensity",screen.material_intensity);
+    ini.SetBoolValue("STATE","animated_water",screen.animated_water);
+    ini.SetBoolValue("STATE","water_v2",screen.water_v2);
+    ini.SetLongValue("STATE","water_intensity",screen.water_intensity);
+    ini.SetBoolValue("STATE", "procedural_upscaling", screen.procedural_upscaling);
+    ini.SetBoolValue("STATE","gpu_acceleration",screen.gpu_acceleration);
+    ini.SetLongValue("STATE", "tactical_filter", screen.tactical_filter);
+    ini.SetBoolValue("STATE", "tactical_dedither", screen.tactical_dedither);
+    ini.SetLongValue("STATE", "tactical_sharpen", screen.tactical_sharpen);
 
     // save INI
     if (!config_path.empty())
@@ -3342,6 +3463,16 @@ Bind(wxEVT_MENU, [this](wxCommandEvent&)
         // Fullscreen/menu controls can own focus instead of the canvas. Handle
         // the console before dispatching focus-dependent child key events.
         const int consoleKey = event.GetKeyCode();
+        if(consoleKey==WXK_F10 && event.ControlDown() && event.ShiftDown() && !event.AltDown() &&
+            spell_map && spell_map->IsLoaded() && spell_map->isGameMode() && !inSubForm())
+        {
+            if(!event.IsAutoRepeat())
+            {
+                spellcross_perf::Current().Toggle();
+                if(canvas) canvas->Refresh(false);
+            }
+            return;
+        }
         if (!inSubForm() && (consoleKey == '`' || consoleKey == '~' ||
             event.GetRawKeyCode() == 0xC0))
         {
@@ -4039,7 +4170,8 @@ bool MainFrame::ShowUnifiedSaveGameDialog(wxWindow* owner)
 
 bool MainFrame::OpenStrategicSaveGame(const std::filesystem::path& path)
 {
-    return OpenStrategicSaveFromPath(this, path);
+    auto* menu=form_mmenu?form_mmenu->GetWindow():nullptr;
+    return OpenStrategicSaveFromPath(this,path,menu,menu);
 }
 
 bool MainFrame::ShowUnifiedLoadGameDialog(wxWindow* owner)
@@ -4052,9 +4184,11 @@ bool MainFrame::ShowUnifiedLoadGameDialog(wxWindow* owner)
         loadStart = fs::current_path() / "temp";
 
     wxWindow* dialogOwner = owner ? owner : static_cast<wxWindow*>(this);
-    wxFileDialog dlg(
-        dialogOwner,
-        "Load game",
+    fs::path loadPath;
+    {
+        wxFileDialog dlg(
+            dialogOwner,
+            "Load game",
         wxString::FromUTF8(loadStart.string()),
         "",
         "All saves (*.scsave;*.json;*.sav)|*.scsave;*.json;*.sav|Tactical save (*.scsave)|*.scsave|Remake strategic state (*.json)|*.json|Original BIG_MAP.SAV (*.sav)|*.sav",
@@ -4064,11 +4198,14 @@ bool MainFrame::ShowUnifiedLoadGameDialog(wxWindow* owner)
     if (dlg.ShowModal() != wxID_OK)
         return false;
 
-    const fs::path loadPath(dlg.GetPath().ToStdWstring());
+        loadPath = fs::path(dlg.GetPath().ToStdWstring());
+    } // Destroy the native picker before changing fullscreen windows.
+
     const std::string extLower = to_lower(loadPath.extension().string());
 
     if (extLower == ".json" || extLower == ".sav")
-        return OpenStrategicSaveFromPath(this, loadPath);
+        return OpenStrategicSaveFromPath(this,loadPath,dialogOwner,
+            form_mmenu && dialogOwner==form_mmenu->GetWindow()?form_mmenu->GetWindow():nullptr);
 
     if (!LoadTacticalGameWithCampaignContext(loadPath.wstring()))
     {
@@ -4175,8 +4312,7 @@ void MainFrame::CenterDeploymentOnStartSquares()
 
 void MainFrame::ShowTacticalWindow()
 {
-    Show(true);
-    Raise();
+    ShowGameDestination(this,form_mmenu?form_mmenu->GetWindow():nullptr);
     if (auto* menu = spellcross_menu::Model(this))
         menu->Check(ID_OptionsAutoDeploy, spellcross_autodeploy::Enabled());
     if (m_deployment_camera_pending || m_autoDeploymentCameraPending)
@@ -4790,15 +4926,32 @@ void MainFrame::OnMainMenuAction(FormMainMenuAction action)
             return;
         }
 
-        // Close the menu first (triggers ID_MMENU_WIN close handler which does delete).
-        if(form_mmenu)
+        // Continue and Load keep the painted menu alive until a successful
+        // destination is ready. Native modal pickers must have a visible owner.
+        if (!form_mmenu || m_applicationExitInProgress)
+            return;
+        const bool keepMenu = action == FormMainMenuAction::Continue ||
+                              action == FormMainMenuAction::LoadGame ||
+                              action == FormMainMenuAction::Tutorial;
+        const auto finishMenuTransition = [this]() {
+            wxFrame* destination = IsShown() ? static_cast<wxFrame*>(this)
+                : static_cast<wxFrame*>(m_strategicLevel);
+            if (!destination || destination->IsBeingDeleted() || !destination->IsShown())
+                return;
+            // The destination was already prepared during its first show.
+            delete form_mmenu;
+            form_mmenu = nullptr;
+            m_mainMenuReturnToTactical = false;
+            destination->Raise();
+        };
+        if(!keepMenu && form_mmenu)
         {
             delete form_mmenu;
             form_mmenu = NULL;
         }
 
         if (action != FormMainMenuAction::Tutorial &&
-            action != FormMainMenuAction::Continue)
+            action != FormMainMenuAction::Continue && action != FormMainMenuAction::LoadGame)
             m_tutorial_stage = 0;
         switch(action)
         {
@@ -4823,11 +4976,15 @@ void MainFrame::OnMainMenuAction(FormMainMenuAction action)
                 lessons.Add("FIRST CONTACT (TUT02)");
                 lessons.Add("MISSION 1 (TUT03)");
                 lessons.Add("MISSION 2 (TUT04)");
-                wxSingleChoiceDialog choose(this, "Select a tutorial mission",
-                                            "Original Spellcross Tutorial", lessons);
-                if (choose.ShowModal() != wxID_OK ||
-                    !StartTutorialStage(choose.GetSelection() + 1))
-                    ShowMainMenuWindow();
+                int stage = 0;
+                {
+                    wxSingleChoiceDialog choose(form_mmenu->GetWindow(), "Select a tutorial mission",
+                                                "Original Spellcross Tutorial", lessons);
+                    if (choose.ShowModal() == wxID_OK)
+                        stage = choose.GetSelection() + 1;
+                }
+                if (stage && StartTutorialStage(stage))
+                    finishMenuTransition();
                 break;
             }
             case FormMainMenuAction::NewGame:
@@ -4907,20 +5064,28 @@ void MainFrame::OnMainMenuAction(FormMainMenuAction action)
                 // battle (ESC), Continue must resume that exact in-memory state.
                 // Reloading GetTopPath()/DEF here restarts the mission and loses
                 // the current turn/unit/event state.
-                if (m_mainMenuReturnToTactical && spell_map && spell_map->IsLoaded() && spell_map->isGameMode())
+                if (!form_mmenu)
+                    break; // an already queued second click must not reload the game
+                const bool resumeInMemory = m_mainMenuReturnToTactical &&
+                    spell_map && spell_map->IsLoaded() && spell_map->isGameMode();
+                bool loaded = false;
+                if (resumeInMemory)
                 {
                     m_mainMenuReturnToTactical = false;
                     ShowTacticalWindow();
-                    break;
+                    loaded = true;
                 }
+                else
+                    loaded = LoadContinueGame();
 
-                if (!LoadContinueGame())
+                if (!loaded)
                 {
                     wxMessageBox(spellcross_ui_locale::Tr("resume.load_failed",
                         "No saved game could be resumed."), "Spellcross",
-                        wxOK | wxICON_INFORMATION, this);
-                    ShowMainMenuWindow();
+                        wxOK | wxICON_INFORMATION, form_mmenu->GetWindow());
+                    break;
                 }
+                finishMenuTransition();
                 break;
             }
             case FormMainMenuAction::LoadGame:
@@ -4928,8 +5093,13 @@ void MainFrame::OnMainMenuAction(FormMainMenuAction action)
                 // Use the exact same picker/dispatch path as Strategic -> File
                 // -> Load game, so tactical, remake strategic and original DOS
                 // saves behave identically from either screen.
-                if (!ShowUnifiedLoadGameDialog(this))
-                    ShowMainMenuWindow();
+                // The picker is modal to the actual visible menu, not the
+                // hidden tactical frame. Cancel leaves the same menu intact.
+                if (ShowUnifiedLoadGameDialog(form_mmenu->GetWindow()))
+                {
+                    m_tutorial_stage = 0;
+                    finishMenuTransition();
+                }
                 break;
             }
             case FormMainMenuAction::Credits:
@@ -4977,8 +5147,13 @@ void MainFrame::OnMainMenuAction(FormMainMenuAction action)
                 break;
         }
 
-        // Return focus to canvas so ESC and other keys work
-        if(canvas)
+        // Never activate a hidden tactical canvas after a cancelled picker.
+        if (form_mmenu && form_mmenu->GetWindow()->IsShown())
+        {
+            form_mmenu->GetWindow()->Raise();
+            form_mmenu->GetWindow()->SetFocus();
+        }
+        else if(canvas && IsShown())
             canvas->SetFocus();
     });
 }
@@ -6860,16 +7035,22 @@ void MainFrame::OnPaintCanvas(wxPaintEvent& event)
         canvas->ClearBackground();
     else
     {
-        /*int frames = 100;
-        std::chrono::steady_clock::time_point begin = std::chrono::steady_clock::now();        
-        for(int k = 0; k < frames; k++)*/
-            spell_map->Render(m_buffer, nullptr, nullptr,
-                bind(&MainFrame::CreateHUDbuttons, this), TacticalZoomPercent(),
-                spellcross_display::Current().scale_percent);
-        /*std::chrono::steady_clock::time_point end = std::chrono::steady_clock::now();
-        float time = 1e-6*std::chrono::duration_cast<std::chrono::microseconds>(end - begin).count();
-        SetStatusText(wxString::Format(wxT("%.0f fps"),frames/time),7);*/
-        pdc.DrawBitmap(m_buffer,wxPoint(0,0));
+        auto& perf=spellcross_perf::Current();
+        const bool profiling=perf.enabled && spell_map->isGameMode();
+        const auto start=profiling?spellcross_perf::Clock::now():spellcross_perf::Stamp{};
+        if(profiling) perf.pendingMap=perf.pendingRGB=0;
+        const int renderResult=spell_map->Render(m_buffer, nullptr, nullptr,
+            bind(&MainFrame::CreateHUDbuttons, this), TacticalZoomPercent(),
+            spellcross_display::Current().scale_percent);
+        if(profiling && renderResult==0) perf.Record(start,spellcross_perf::Clock::now());
+        if (renderResult == 0)
+            pdc.DrawBitmap(m_buffer,wxPoint(0,0));
+        else
+        {
+            // A resized, newly allocated bitmap has no valid frame yet.
+            pdc.SetBackground(*wxBLACK_BRUSH);
+            pdc.Clear();
+        }
 		if (m_boxSelecting)
 		{
 			const wxRect rect = CurrentBoxSelectionRect();
@@ -6882,6 +7063,8 @@ void MainFrame::OnPaintCanvas(wxPaintEvent& event)
             DrawTacticalInfoPanel(pdc);
         if (m_mission_result_visible)
             DrawMissionResultOverlay(pdc);
+        else if(profiling && !inSubForm())
+            spellcross_perf::Draw(pdc,canvas);
     }
        
 

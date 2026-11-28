@@ -11,6 +11,7 @@
 #define _HAS_STD_BYTE 0
 
 #include "spell_units.h"
+#include "advanced_rendering.h"
 #include "unit_health_display.h"
 #include "destructible_health.h"
 #include "spellcross.h"
@@ -878,6 +879,12 @@ tuple<int,int> SpellUnitRec::Render(uint8_t* buffer, uint8_t* buf_end, int buf_x
 			y_status_bar = (std::min)(y_pos + (spr->y_ofs - 128) - buf_y_pos,y_status_bar);
 
 			// render man of unit			
+            // Use each soldier's projected ground position and the actual
+            // animated body/turret frame. Flight altitude changes the projection.
+            const int groundY=y_pos+(isAir()?flight_alt:0)+sprt->y_size/2+
+                (isWalk()?sprt->y_ofs:0);
+            const spellcross_enhanced::ShadowCasterScope caster(groundY,
+                spellcross_enhanced::activeGroundOcclusion.castingShadow);
 			spr->Render(buffer, buf_end, x_pos, y_pos, buf_x_size, shadow_filter, filter);
 
 			// this should prevent rendering turret when animating
@@ -1620,6 +1627,11 @@ int MapUnit::Render(Terrain* data,uint8_t* buffer,uint8_t* buf_end,int buf_x_pos
 	if(psb < buffer || psb_end >= buf_end)
 		return(0);
 
+	// The entire status-bar background is a palette write, including
+	// pixels whose shadow filter happens to leave the index unchanged.
+	if (const auto* coverage = spellcross_enhanced::ObserveGround(buffer, buf_x_size))
+		for(int y = 0; y < bar_h; ++y) coverage->Span(psb + y * buf_x_size, bar_w, nullptr, 1,
+            spellcross_enhanced::PixelLayer::Overlay);
 	// render shadow background
 	for(int y = 0; y < bar_h; y++)
 	{
