@@ -425,7 +425,7 @@ void Render(uint3 id:SV_DispatchThreadID)
  if(p.x>=width||p.y>=height) return;
  uint tag; int3 color=LogicalColor(p,true,tag);
   // Same final tag as the real water effect, including smooth-DPI guards.
-  if(waterModeDirection==5&&tag!=0&&((tag>>14)&7)==7&&(tag&255)>=240&&(tag&255)<=249)
+  if(waterModeDirection==5&&tag!=0&&((tag>>14)&7)==7)
   {
    outputTex[p]=Pack(int3(255,0,255));
    return;

@@ -8,6 +8,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <vector>
+#include <string_view>
 
 namespace spellcross_enhanced
 {
@@ -222,6 +223,46 @@ namespace spellcross_enhanced
         }
     };
     constexpr bool WaterIndex(int index) { return index>=240&&index<=249; }
+    // Original T11.FS and DEVAST.FS have the same fixed water palette.
+    // PUST.FS reuses these indices for unrelated terrain: never apply this
+    // extension to it. Check the original palette, not display-calibrated RGB.
+    inline bool StockWaterPalette(const std::uint8_t (*pal)[3])
+    {
+        return pal && pal[114][0]==0&&pal[114][1]==82&&pal[114][2]==115&&
+            pal[118][0]==16&&pal[118][1]==74&&pal[118][2]==107&&
+            pal[119][0]==0&&pal[119][1]==66&&pal[119][2]==107;
+    }
+    inline bool StockWaterFamily(std::string_view name)
+    {
+        return name.size()>=2 && ((name[0]=='M'&&name[1]=='T')||
+            (name[0]=='R'&&name[1]=='K')||(name[0]=='m'&&name[1]=='t')||
+            (name[0]=='r'&&name[1]=='k'));
+    }
+    constexpr bool StockWaterSurfaceIndex(int index)
+    {
+        return index==105||index==106||index==109||index==110||index==111||
+            index==112||index==114||index==116||index==117||
+            index==118||index==119||index==120||index==121;
+    }
+    // Inspect only the decoded pixel runs, not scanline headers. This makes
+    // the fallback independent of optional editor context flags and avoids
+    // classifying dry variants of the same sprite family as water.
+    inline bool ContainsWaterCycle(const std::vector<std::uint8_t>& sprite,int rows)
+    {
+        std::size_t cursor=0;
+        for(int y=0;y<rows;++y)
+        {
+            if(sprite.size()-cursor<2*sizeof(int)) return false;
+            int count;
+            std::memcpy(&count,sprite.data()+cursor+sizeof(int),sizeof(int));
+            cursor+=2*sizeof(int);
+            if(count<0||static_cast<std::size_t>(count)>sprite.size()-cursor) return false;
+            for(int x=0;x<count;++x)
+                if(WaterIndex(sprite[cursor+x])) return true;
+            cursor+=static_cast<std::size_t>(count);
+        }
+        return false;
+    }
     inline Tag MakeTag(std::uint8_t index, int shade, Material material=Material::Earth)
     {
         if (Reserved(index) && !(material==Material::Water&&WaterIndex(index))) return 0;
@@ -233,7 +274,7 @@ namespace spellcross_enhanced
     inline Material TagMaterial(Tag tag) { return static_cast<Material>((tag>>14)&7u); }
     inline bool IsWaterTag(Tag tag)
     {
-        return tag && TagMaterial(tag)==Material::Water && WaterIndex(TagIndex(tag));
+        return tag && TagMaterial(tag)==Material::Water;
     }
     inline bool SameMaterial(Tag a, Tag b)
     {
@@ -530,7 +571,8 @@ namespace spellcross_enhanced
         void Mark(const std::vector<std::uint8_t>& sprite,int rows,int yOffset,
                   int originX,int originY,const GroundLight* light,bool smooth,
                   Material material=Material::Earth,bool calculateShade=true,
-                  SurfaceCache* cache=nullptr,int lightingPercent=100,bool animateWater=false)
+                  SurfaceCache* cache=nullptr,int lightingPercent=100,bool animateWater=false,
+                  bool staticWater=false)
         {
             static const ContactRows contactRows;
             const unsigned casterMask=light&&calculateShade?
@@ -561,7 +603,7 @@ namespace spellcross_enhanced
                         if(!index) continue;
                         const int lx=offset+x,sx=originX+lx;
                         Tag tag=0;
-                        if(light&&animateWater&&WaterIndex(index))
+                        if(light&&animateWater&&(WaterIndex(index)||(staticWater&&StockWaterSurfaceIndex(index))))
                             tag=MakeTag(index,0,Material::Water);
                         else if(light&&!Reserved(index) && !calculateShade)
                             tag=MakeTag(index,0,material);

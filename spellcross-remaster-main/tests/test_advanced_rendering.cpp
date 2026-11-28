@@ -135,7 +135,15 @@ int main()
         assert(changed==(mode!=0)&&animated==(mode!=0));
     }
     assert(IsWaterTag(MakeTag(245,0,Material::Water)));
-    assert(!IsWaterTag(0)&&!IsWaterTag(MakeTag(100,0,Material::Water)));
+    assert(!IsWaterTag(0)&&IsWaterTag(MakeTag(118,0,Material::Water)));
+    assert(StockWaterFamily("MTA0B_07")&&StockWaterFamily("RKA1_044")&&!StockWaterFamily("DMA0_049"));
+    assert(StockWaterSurfaceIndex(118)&&StockWaterSurfaceIndex(114)&&!StockWaterSurfaceIndex(49)&&!StockWaterSurfaceIndex(250));
+    std::uint8_t waterPal[256][3]{};
+    assert(!StockWaterPalette(waterPal));
+    waterPal[114][1]=82;waterPal[114][2]=115;
+    waterPal[118][0]=16;waterPal[118][1]=74;waterPal[118][2]=107;
+    waterPal[119][1]=66;waterPal[119][2]=107;
+    assert(StockWaterPalette(waterPal));
     assert(!IsWaterTag(MakeTag(100,0,Material::Wet)));
     assert(ApplyWater(waterColour,21,35,0,0,false)==waterColour);
     assert(ApplyWater(RGB{},21,35,30,100,false)==RGB{});
@@ -168,9 +176,12 @@ int main()
         std::memcpy(row.data(),&off,sizeof(int));
         std::memcpy(row.data()+sizeof(int),&count,sizeof(int));
         row[2*sizeof(int)]=245;row[2*sizeof(int)+1]=250;row[2*sizeof(int)+2]=120;
+        assert(ContainsWaterCycle(row,1));
         surface.Mark(row,1,0,0,0,&light,false,Material::Wet,false,nullptr,100,true);
         assert(TagMaterial(surface.At(0,0))==Material::Water);
         assert(!surface.At(1,0)&&TagMaterial(surface.At(2,0))==Material::Wet);
+        surface.Mark(row,1,0,0,0,&light,false,Material::Wet,false,nullptr,100,true,true);
+        assert(IsWaterTag(surface.At(0,0))&&!surface.At(1,0)&&IsWaterTag(surface.At(2,0)));
         surface.OccludeSpan(0,4,1);
         assert(!surface.At(0,0));
         surface.Mark(row,1,0,0,0,&light,false,Material::Wet,false);

@@ -5936,7 +5936,8 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
         (lastWaterDiagnostic==spellcross_perf::Stamp{}||
          spellcross_perf::Millis(lastWaterDiagnostic,waterDiagnosticNow)>=1000);
     if(sampleWater) lastWaterDiagnostic=waterDiagnosticNow;
-    unsigned visibleWaterTiles=0;
+    unsigned visibleWaterTiles=0,flaggedWaterTiles=0,fallbackWaterTiles=0;
+    const bool stockWaterPalette=spellcross_enhanced::StockWaterPalette(terrain->pal);
     const int waterPhase=animatedWater?static_cast<int>(
         std::chrono::duration_cast<std::chrono::milliseconds>(
             spellcross_perf::Clock::now().time_since_epoch()).count()/35%128):0;
@@ -6067,7 +6068,20 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
                     }
                 }
                 const auto flags = sid->GetFlags();
-                if(sampleWater&&(flags&(Sprite::IS_WATER|Sprite::IS_FORD))) ++visibleWaterTiles;
+                const bool flaggedWater=(flags&(Sprite::IS_WATER|Sprite::IS_FORD))!=0;
+                // Retail game assets do not necessarily include editor context
+                // flags. Actual T11/DEVAST water art is in MT/RK families;
+                // require cycling pixels to distinguish dry variants.
+                const bool stockWater=(animatedWater||foregroundMask)&&stockWaterPalette&&sid->land_type==1&&
+                    spellcross_enhanced::StockWaterFamily(sid->name)&&
+                    spellcross_enhanced::ContainsWaterCycle(sid->data,sid->y_size);
+                const bool waterTile=flaggedWater||stockWater;
+                if(sampleWater)
+                {
+                    if(flaggedWater) ++flaggedWaterTiles;
+                    if(stockWater&&!flaggedWater) ++fallbackWaterTiles;
+                    if(waterTile) ++visibleWaterTiles;
+                }
                 using Material = spellcross_enhanced::Material;
                 Material material = Material::Earth;
                 if (flags & Sprite::IS_WOOD_BRIDGE) material = Material::Wood;
@@ -6085,7 +6099,8 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
                      Sprite::IS_WOOD_BRIDGE | Sprite::IS_FORD)) != 0;
                 groundLight.Mark(sid->data, sid->y_size, sid->y_ofs,
                     mxx, myy, &light, smoothMaterial, material,baseLighting,&surfaceCache,lightingGrade,
-                    (animatedWater||foregroundMask) && (flags & (Sprite::IS_WATER | Sprite::IS_FORD)) != 0);
+                    (animatedWater||foregroundMask) && waterTile,
+                    animatedWater&&(renderSettings.water_v2||waterDebug)&&stockWater);
             }
             else if (enhancedGround)
                 groundLight.Mark(sid->data, sid->y_size, sid->y_ofs,
@@ -6984,8 +6999,7 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
                 ++groundPixels;
                 const auto i=static_cast<size_t>(y)*screen_width+x;
                 const auto index=screen_pixels[i];
-                if(!WaterIndex(index)) continue;
-                ++palettePixels;
+                if(WaterIndex(index)) ++palettePixels;
                 if(enhancedGround)
                 {
                     const auto raw=groundLight.At(surf_x_origin+columns[x],
@@ -6998,10 +7012,10 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
         }
         spellcross_diag::Log(spellcross_diag::Level::Info,"RENDER_WATER",
             "debug=%d active=%d normal=%d mode=%d intensity=%d zoom=%d dpi=%d visible_water_tiles=%u "
-            "logical_pixels=%u palette_pixels=%u tagged_pixels=%u matched_pixels=%u gpu_candidate=%d",
+            "flagged_tiles=%u fallback_tiles=%u logical_pixels=%u palette_pixels=%u tagged_pixels=%u matched_pixels=%u gpu_candidate=%d",
             int(renderSettings.water_debug),int(waterDebug),int(normalTactical),
             renderSettings.animated_water?(renderSettings.water_v2?2:1):0,waterStrength,
-            zoom_percent,display_scale_percent,visibleWaterTiles,groundPixels,palettePixels,
+            zoom_percent,display_scale_percent,visibleWaterTiles,flaggedWaterTiles,fallbackWaterTiles,groundPixels,palettePixels,
             taggedPixels,matchedPixels,int(gpuCandidate));
     }
 

@@ -105,6 +105,7 @@ int main()
     // foreground pixel or HUD pixel; post effects cannot alter magenta.
     frame.waterModeDirection=5;
     frame.bloom=100;frame.contrastCurve=100;
+    art.fill(118);tags.fill(spellcross_enhanced::MakeTag(118,0,spellcross_enhanced::Material::Water));
     tags[0]=0;hud[1]=0;
     bool maskMatch=true;
     if(!gpu.Run(frame,art.data(),art.data(),pal,tags.data(),hud.data(),[&](int y,const uint32_t* row){
