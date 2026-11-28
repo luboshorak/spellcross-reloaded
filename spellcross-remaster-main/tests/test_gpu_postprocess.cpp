@@ -90,7 +90,7 @@ int main()
         }
     },true)) {std::cerr<<gpu.Error()<<'\n';return 1;}
     assert(waterMatch);
-    frame.waterModeDirection=1;
+    frame.waterV2=1;
     for(int waterIndex : {245,118})
     {
     art.fill(static_cast<uint8_t>(waterIndex));
@@ -106,22 +106,23 @@ int main()
     },true)) {std::cerr<<gpu.Error()<<'\n';return 1;}
     assert(waterMatch);
     }
-    // Debug must highlight only eligible water and never a same-index
-    // foreground pixel or HUD pixel; post effects cannot alter magenta.
-    frame.waterModeDirection=5;
-    frame.bloom=100;frame.contrastCurve=100;
+    // Real advanced water must preserve untagged foreground and HUD even
+    // when they share the original water palette index.
     art.fill(118);tags.fill(spellcross_enhanced::MakeTag(118,0,spellcross_enhanced::Material::Water));
     tags[0]=0;hud[1]=0;
-    bool maskMatch=true;
+    bool guardedWater=true;
     if(!gpu.Run(frame,art.data(),art.data(),pal,tags.data(),hud.data(),[&](int y,const uint32_t* row){
+        using namespace spellcross_enhanced;
         for(int x=0;x<4;++x) {
-            const bool expected=(x!=1&&(x!=0||y!=0));
-            maskMatch &= ((row[x]&0xffffffu)==0xff00ffu)==expected;
+            const RGB base={pal[118][0],pal[118][1],pal[118][2]};
+            const bool eligible=x!=1&&(x!=0||y!=0);
+            const auto expected=eligible?ApplyWaterV2(base,x*4,y*4,37,80,false,false):base;
+            for(int c=0;c<3;++c) guardedWater &= int((row[x]>>(c*8))&255)==expected[c];
         }
     },true)) {std::cerr<<gpu.Error()<<'\n';return 1;}
-    assert(maskMatch);
-    hud.fill(4);frame.bloom=0;frame.contrastCurve=0;
-    frame.waterModeDirection=0;
+    assert(guardedWater);
+    hud.fill(4);
+    frame.waterV2=0;
     frame.waterStrength=0;
     art.fill(100);tags.fill(spellcross_enhanced::MakeTag(100,0));tags[0]=0;
     frame.atmosphereIntensity=80;frame.atmospherePhase=37;

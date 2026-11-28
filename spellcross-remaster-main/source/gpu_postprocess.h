@@ -29,7 +29,7 @@ namespace spellcross_gpu
         int width=0,height=0,sw=0,sh=0,nw=0,nh=0,zoom=100,dpi=100;
         int smoothDpi=0,mode=0,dedither=0,sharpen=0,lighting=0,material=0,sprites=0,night=0;
         int worldX=0,worldY=0,strength=0,gradePercent=100;
-        int materialV2=0,waterStrength=0,waterPhase=0,waterModeDirection=0; // 0 legacy, 1 V2 (2..4 compatible), 5 mask debug
+        int materialV2=0,waterStrength=0,waterPhase=0,waterV2=0; // 0 legacy, 1 advanced
         int atmosphere=0,atmosphereIntensity=0,atmospherePhase=0,weatherV2=0;
         int bloom=0,contrastCurve=0,vignette=0,grain=0;
     };
@@ -41,7 +41,7 @@ cbuffer Params : register(b0) {
  int smoothDpi,mode,dedither,sharpen;
  int lighting,material,sprites,night;
  int worldX,worldY,strength,gradePercent;
- int materialV2,waterStrength,waterPhase,waterModeDirection;
+ int materialV2,waterStrength,waterPhase,waterV2;
  int atmosphere,atmosphereIntensity,atmospherePhase,weatherV2;
  int bloom,contrastCurve,vignette,grain;
 };
@@ -287,7 +287,7 @@ int3 MaterialDetail(int3 color,uint tag,int2 p)
  if(tag==0) return color;
  int m=int((tag>>14)&7);
  int2 world=int2(worldX,worldY)*4+p*40000/(zoom*dpi);
- if(m==7) return waterModeDirection!=0?WaterDetailV2(color,world,(tag&255)>=240&&(tag&255)<=249):WaterDetail(color,world);
+ if(m==7) return waterV2!=0?WaterDetailV2(color,world,(tag&255)>=240&&(tag&255)<=249):WaterDetail(color,world);
  if(material==0||strength==0) return color;
  int2 uv=world&511;
  uint packed=atlas.Load(int3(uv.x,uv.y+m*512,0));
@@ -408,12 +408,6 @@ void Render(uint3 id:SV_DispatchThreadID)
  int2 p=int2(id.xy);
  if(p.x>=width||p.y>=height) return;
  uint tag; int3 color=LogicalColor(p,true,tag);
-  // Same final tag as the real water effect, including smooth-DPI guards.
-  if(waterModeDirection==5&&tag!=0&&((tag>>14)&7)==7)
-  {
-   outputTex[p]=Pack(int3(255,0,255));
-   return;
-  }
  int2 l=min(p*100/dpi,int2(sw-1,sh-1));
  int top=sh;
  [unroll] for(int i=-2;i<=2;i++) top=min(top,hud.Load(int3(clamp(l.x+i,0,sw-1),0,0)));

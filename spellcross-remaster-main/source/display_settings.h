@@ -35,7 +35,6 @@ namespace spellcross_display
         int material_intensity = 100;
         bool animated_water = false;
         bool water_v2 = false; // Advanced mode; preserve legacy configs
-        bool water_debug = false; // session-only mask visualization; never serialized
         int water_intensity = 60;
         bool procedural_upscaling = false; // edge-aware tactical sprite reconstruction
         bool gpu_acceleration = false; // opt-in D3D11 compute, CPU fallback
@@ -146,7 +145,7 @@ namespace spellcross_display
             old.advanced_rendering == s.advanced_rendering &&
             old.procedural_materials == s.procedural_materials &&
             old.material_v2 == s.material_v2 && old.material_intensity == s.material_intensity &&
-            old.animated_water == s.animated_water && old.water_v2 == s.water_v2 && old.water_debug == s.water_debug && old.water_intensity == s.water_intensity &&
+            old.animated_water == s.animated_water && old.water_v2 == s.water_v2 && old.water_intensity == s.water_intensity &&
             old.procedural_upscaling == s.procedural_upscaling &&
             old.gpu_acceleration == s.gpu_acceleration &&
             old.tactical_filter == s.tactical_filter && old.tactical_dedither == s.tactical_dedither &&
@@ -724,10 +723,6 @@ namespace spellcross_display
         addLabel(terrainGroup,spellcross_ui_locale::Tr("screen.water_intensity","Water effect intensity (%)"));
         auto* waterIntensity = new spellcross_strategic_ui::Slider(terrainGroup,wxID_ANY,original.water_intensity,0,100);
         terrainGroup->Add(waterIntensity,0,wxLEFT|wxRIGHT|wxBOTTOM|wxEXPAND,dialog.FromDIP(14));
-        auto* waterDebug = new ScreenCheck(terrainGroup,wxID_ANY,
-            spellcross_ui_locale::Tr("screen.water.debug","Debug water mask (magenta)"));
-        waterDebug->SetValue(original.water_debug);
-        terrainGroup->Add(waterDebug,0,wxLEFT|wxRIGHT|wxBOTTOM|wxEXPAND,space);
 
         addLabel(atmosphereGroup,spellcross_ui_locale::Tr("screen.atmosphere.mode","Weather effect"));
         auto* atmosphere = new ScreenChoice(atmosphereGroup);
@@ -891,7 +886,6 @@ namespace spellcross_display
             next.material_intensity = materialIntensity->GetValue();
             next.animated_water = water->GetSelection()>0;
             next.water_v2 = water->GetSelection()==2;
-            next.water_debug = waterDebug->GetValue();
             next.water_intensity = waterIntensity->GetValue();
             next.atmosphere = atmosphere->GetSelection();
             next.atmosphere_intensity = atmosphereIntensity->GetValue();
@@ -929,7 +923,6 @@ namespace spellcross_display
             shadowSoftness->SetValue(s.shadow_softness);contactShadows->SetValue(s.contact_shadows);
             materials->SetValue(s.procedural_materials);materialV2->SetValue(s.material_v2);
             materialIntensity->SetValue(s.material_intensity);water->SetSelection(s.animated_water?(s.water_v2?2:1):0);
-            waterDebug->SetValue(s.water_debug);
             waterIntensity->SetValue(s.water_intensity);atmosphere->SetSelection(s.atmosphere);
             atmosphereIntensity->SetValue(s.atmosphere_intensity);weatherV2->SetValue(s.atmosphere_v2);
             ambient->SetValue(s.ambient_occlusion);ambientIntensity->SetValue(s.ambient_intensity);
@@ -965,7 +958,6 @@ namespace spellcross_display
         materialV2->Bind(wxEVT_CHECKBOX, [&](wxCommandEvent&) { apply(); });
         materialIntensity->Bind(wxEVT_SLIDER, [&](wxCommandEvent&) { apply(); });
         water->Bind(wxEVT_COMBOBOX, [&](wxCommandEvent&) { apply(); });
-        waterDebug->Bind(wxEVT_CHECKBOX, [&](wxCommandEvent&) { apply(); });
         waterIntensity->Bind(wxEVT_SLIDER, [&](wxCommandEvent&) { apply(); });
         atmosphere->Bind(wxEVT_COMBOBOX, [&](wxCommandEvent&) { apply(); });
         atmosphereIntensity->Bind(wxEVT_SLIDER, [&](wxCommandEvent&) { apply(); });

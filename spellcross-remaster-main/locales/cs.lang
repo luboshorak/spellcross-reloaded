@@ -475,7 +475,6 @@ screen.animated_water=Vykreslení vody
 screen.water.original=Původní
 screen.water.enhanced=Vylepšené
 screen.water.advanced=Pokročilé V2
-screen.water.debug=Diagnostika vodní masky (růžová)
 screen.water_intensity=Intenzita vlnění (%)
 
 screen.group.shadows=Projekce stínů

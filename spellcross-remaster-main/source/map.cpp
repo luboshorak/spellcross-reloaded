@@ -5925,18 +5925,8 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
     const int materialStrength=spellcross_enhanced::TextureStrength(zoom_percent,display_scale_percent)*
         renderSettings.material_intensity/100;
     const bool materialDetail = normalTactical && renderSettings.procedural_materials && materialStrength>0;
-    const bool waterDebug=normalTactical&&renderSettings.water_debug;
-    const bool animatedWater=normalTactical&&
-        ((renderSettings.animated_water&&renderSettings.water_intensity>0)||waterDebug);
-    const int waterStrength=animatedWater?(waterDebug?100:renderSettings.water_intensity):0;
-    // A separate short diagnostic record avoids truncation of RENDER_PERF.
-    static thread_local spellcross_perf::Stamp lastWaterDiagnostic{};
-    const auto waterDiagnosticNow=spellcross_perf::Clock::now();
-    const bool sampleWater=(renderSettings.water_debug||(profiling&&renderSettings.animated_water))&&
-        (lastWaterDiagnostic==spellcross_perf::Stamp{}||
-         spellcross_perf::Millis(lastWaterDiagnostic,waterDiagnosticNow)>=1000);
-    if(sampleWater) lastWaterDiagnostic=waterDiagnosticNow;
-    unsigned visibleWaterTiles=0,flaggedWaterTiles=0,fallbackWaterTiles=0;
+    const bool animatedWater=normalTactical&&renderSettings.animated_water&&renderSettings.water_intensity>0;
+    const int waterStrength=animatedWater?renderSettings.water_intensity:0;
     const bool stockWaterPalette=spellcross_enhanced::StockWaterPalette(terrain->pal);
     const int waterPhase=animatedWater?static_cast<int>(
         std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -6076,12 +6066,6 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
                     spellcross_enhanced::StockWaterFamily(sid->name)&&
                     spellcross_enhanced::ContainsWaterCycle(sid->data,sid->y_size);
                 const bool waterTile=flaggedWater||stockWater;
-                if(sampleWater)
-                {
-                    if(flaggedWater) ++flaggedWaterTiles;
-                    if(stockWater&&!flaggedWater) ++fallbackWaterTiles;
-                    if(waterTile) ++visibleWaterTiles;
-                }
                 using Material = spellcross_enhanced::Material;
                 Material material = Material::Earth;
                 if (flags & Sprite::IS_WOOD_BRIDGE) material = Material::Wood;
@@ -6100,7 +6084,7 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
                 groundLight.Mark(sid->data, sid->y_size, sid->y_ofs,
                     mxx, myy, &light, smoothMaterial, material,baseLighting,&surfaceCache,lightingGrade,
                     (animatedWater||foregroundMask) && waterTile,
-                    animatedWater&&(renderSettings.water_v2||waterDebug)&&stockWater);
+                    animatedWater&&renderSettings.water_v2&&stockWater);
             }
             else if (enhancedGround)
                 groundLight.Mark(sid->data, sid->y_size, sid->y_ofs,
@@ -6987,38 +6971,6 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
 		screen_width, &cursor, cursor_unit, screen_width, screen_height, hud_buttons_cb);
 
 
-    if(sampleWater)
-    {
-        using namespace spellcross_enhanced;
-        unsigned palettePixels=0,taggedPixels=0,matchedPixels=0,groundPixels=0;
-        for(int x=0;x<screen_width;++x)
-        {
-            const int bottom=std::clamp(GetHUDtop(x),0,screen_height);
-            for(int y=0;y<bottom;++y)
-            {
-                ++groundPixels;
-                const auto i=static_cast<size_t>(y)*screen_width+x;
-                const auto index=screen_pixels[i];
-                if(WaterIndex(index)) ++palettePixels;
-                if(enhancedGround)
-                {
-                    const auto raw=groundLight.At(surf_x_origin+columns[x],
-                        surf_y_origin+spellcross_tactical::MapPixel(y,zoom_percent));
-                    if(IsWaterTag(raw)&&TagIndex(raw)==index) ++taggedPixels;
-                    const auto tag=screenLight[i]&TerrainTagMask;
-                    if(IsWaterTag(tag)&&TagIndex(tag)==index) ++matchedPixels;
-                }
-            }
-        }
-        spellcross_diag::Log(spellcross_diag::Level::Info,"RENDER_WATER",
-            "debug=%d active=%d normal=%d mode=%d intensity=%d zoom=%d dpi=%d visible_water_tiles=%u "
-            "flagged_tiles=%u fallback_tiles=%u logical_pixels=%u palette_pixels=%u tagged_pixels=%u matched_pixels=%u gpu_candidate=%d",
-            int(renderSettings.water_debug),int(waterDebug),int(normalTactical),
-            renderSettings.animated_water?(renderSettings.water_v2?2:1):0,waterStrength,
-            zoom_percent,display_scale_percent,visibleWaterTiles,flaggedWaterTiles,fallbackWaterTiles,groundPixels,palettePixels,
-            taggedPixels,matchedPixels,int(gpuCandidate));
-    }
-
 	// Snapshot the mission flag while the map is still locked.
 	const bool is_night = params.is_night;
 	// unlock stuff while rendering
@@ -7066,7 +7018,7 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
             int(settings.tactical_dedither),settings.tactical_sharpen,int(rgbLighting),int(materialDetail),
             int(spriteUpscale),int(is_night),textureWorldX,textureWorldY,
             materialStrength,lightingGrade,int(settings.material_v2),waterStrength,waterPhase,
-            waterDebug?5:settings.water_v2?1:0,
+            settings.water_v2?1:0,
             atmosphere,atmosphereIntensity,atmospherePhase,int(weatherV2),
             postprocess?settings.post_bloom:0,postprocess?settings.post_contrast:0,
             postprocess?settings.post_vignette:0,postprocess?settings.post_grain:0};
@@ -7226,7 +7178,6 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
         const int u=textureX[x],v=textureY[y];
         if(material==Material::Water)
         {
-            if(waterDebug) return color; // exact mask color is applied after all other effects
             if(settings.water_v2&&waterStrength)
                 color=ApplyWaterV2(color,u,v,waterPhase,waterStrength,
                     WaterIndex(TagIndex(tag)),is_night);
@@ -7445,7 +7396,6 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
                     if(detailEligible) color=detailAt(color,tag,x,y);
                     if(weatherV2) color=weatherAt(color,x,y,(x*100)/display_scale_percent,(y*100)/display_scale_percent);
                     if(postprocess) color=postAt(color,x,y,(x*100)/display_scale_percent,(y*100)/display_scale_percent);
-                    if(waterDebug&&detailEligible&&IsWaterTag(tag)) color=RGB{255,0,255};
                     *scan++=color[2]; *scan++=color[1]; *scan++=color[0];
                 }
             }
@@ -7478,7 +7428,6 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
                     if(surfaceEffects) color=detailAt(color,tagAt(sourceX,sourceY),x,y);
                     if(weatherV2) color=weatherAt(color,x,y,sourceX,sourceY);
                     if(postprocess) color=postAt(color,x,y,sourceX,sourceY);
-                    if(waterDebug&&IsWaterTag(tagAt(sourceX,sourceY))) color=RGB{255,0,255};
                     *scan++=color[2]; *scan++=color[1]; *scan++=color[0];
                 }
                 else
