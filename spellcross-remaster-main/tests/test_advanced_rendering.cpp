@@ -150,20 +150,29 @@ int main()
     assert(ApplyWater(waterColour,21,35,0,100,false)!=ApplyWater(waterColour,21,35,40,100,false));
     assert(ApplyWater(waterColour,21,35,0,100,false)==ApplyWater(waterColour,21,35,128,100,false));
     {
-        bool changed=false,animated=false,directional=false;
-        for(int y=-32;y<64;y+=4) for(int x=-32;x<64;x+=4)
+        bool changed=false,animated=false,cyclingStronger=false;
+        for(int y=-256;y<256;y+=4) for(int x=-256;x<256;x+=4)
         {
-            auto n=WaterNormalAt(x,y,0);
-            auto v=ApplyWaterV2(waterColour,waterColour,n,x,y,0,85,0,0,false);
-            assert(ApplyWaterV2(waterColour,waterColour,n,x,y,0,0,0,0,false)==waterColour);
-            assert(ApplyWaterV2(RGB{},waterColour,n,x,y,0,100,0,100,false)==RGB{});
-            auto night=ApplyWaterV2(waterColour,waterColour,n,x,y,0,85,0,0,true);
-            assert(night[0]==waterColour[0]&&night[2]==waterColour[2]);
-            changed|=v!=waterColour;
-            animated|=v!=ApplyWaterV2(waterColour,waterColour,WaterNormalAt(x,y,40),x,y,40,85,0,0,false);
-            directional|=v!=ApplyWaterV2(waterColour,waterColour,n,x,y,0,85,2,0,false);
+            const RGB base={40,90,140};
+            const auto v=ApplyWaterV2(base,x,y,0,100,false,false);
+            const auto strong=ApplyWaterV2(base,x,y,0,100,true,false);
+            assert(ApplyWaterV2(base,x,y,0,0,false,false)==base);
+            assert(ApplyWaterV2(RGB{},x,y,0,100,true,false)==RGB{});
+            assert(ApplyWaterV2(base,x,y,128,100,false,false)==v);
+            const auto night=ApplyWaterV2(base,x,y,0,100,true,true);
+            assert(night[0]==base[0]&&night[2]==base[2]);
+            const auto next=ApplyWaterV2(base,x+4,y,0,100,false,false);
+            for(int c=0;c<3;++c)
+            {
+                assert(std::abs(int(v[c])-int(base[c]))<=(int(base[c])*14+50)/100);
+                assert(std::abs(int(strong[c])-int(base[c]))<=(int(base[c])*20+50)/100);
+                assert(std::abs(int(v[c])-int(next[c]))<=4);
+            }
+            changed|=v!=base;
+            animated|=v!=ApplyWaterV2(base,x,y,40,100,false,false);
+            cyclingStronger|=std::abs(int(strong[2])-int(base[2]))>std::abs(int(v[2])-int(base[2]));
         }
-        assert(changed&&animated&&directional);
+        assert(changed&&animated&&cyclingStronger);
     }
     const auto mix=BlendMaterialDetail({20,-10},{-10,15},Material::Grass);
     assert(mix.light==2&&mix.tint==5);

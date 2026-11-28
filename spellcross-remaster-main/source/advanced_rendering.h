@@ -977,38 +977,33 @@ namespace spellcross_enhanced
         }
         return color;
     }
-    // V2: intersecting world-space waves, signed slopes and moving highlights.
-    struct WaterNormal { int x,y,crest; };
-    inline WaterNormal WaterNormalAt(int x,int y,int phase)
+    // Smooth periodic envelope, with zero slope at peaks and troughs.
+    // Integer cubic smoothstep shared with HLSL. Range -32..32.
+    inline int WaterWave(int phase)
     {
-        const int a=WaveTriangle(x/2+y+phase);
-        const int b=WaveTriangle(x-y/3-phase*2);
-        const int dx=WaveTriangle(x/2+y+phase+4)-WaveTriangle(x/2+y+phase-4);
-        const int dy=WaveTriangle(x-y/3-phase*2+4)-WaveTriangle(x-y/3-phase*2-4);
-        return {dx*(64-a)/32+dy*(64-b)/64,dx*(64-a)/64-dy*(64-b)/32,(a+b)/2};
+        const int t=WaveTriangle(phase);
+        return (t*t*(192-2*t)+2048)/4096-32;
     }
-    inline RGB ApplyWaterV2(RGB color,RGB refracted,WaterNormal n,int x,int y,int phase,
-                            int strength,int direction,int rain,bool night)
+    // Continuous map-space shimmer. Keep the original painted texture and
+    // palette cycling; no displaced samples, hard normals or bright crests.
+    // Static blue pixels receive a slightly softer version of the same wave.
+    inline RGB ApplyWaterV2(RGB color,int x,int y,int phase,int strength,
+                            bool cycling,bool night)
     {
         strength=std::clamp(strength,0,100);
         if(!strength||color==RGB{}) return color;
-        const int sx=(direction==0||direction==3)?1:-1,sy=direction<2?1:-1;
-        const int slope=std::clamp(n.x*sx+n.y*sy,-32,32);
-        const int gain=100+(slope*2+(n.crest-32)/2)*strength/100;
-        const int spec=(std::max)(0,slope+n.crest/2-24);
-        const int cx=(x&63)-32,cy=(y&63)-32;
-        const int radius=(phase+((x/64)^(y/64))*13)&31;
-        const int dist=(std::max)((std::abs)(cx),(std::abs)(cy))+
-            (std::min)((std::abs)(cx),(std::abs)(cy))/2;
-        const int ring=(std::abs)(dist-radius)<=1?(32-radius)*rain/100:0;
+        const int bend=WaterWave(x/11-y/7+phase)/3;
+        const int a=WaterWave(x/6+y/2+phase+bend);
+        const int b=WaterWave(x/3-y/5-phase*2);
+        const int ripple=(3*a+b)/4;
+        const int amplitude=cycling?20:14;
+        // Fixed-point gain: avoid quantizing gentle animation to whole percent.
+        const int gain=320000+ripple*amplitude*strength;
         for(int c=0;c<3;++c)
         {
             if(night&&c!=1) continue;
-            const int base=color[c];
-            const int mixed=base+(int(refracted[c])-base)*strength/200;
-            const int highlight=(spec*spec*(c+2)/48+ring)*strength/100;
-            const int lit=mixed*gain/100+highlight*(std::min)(base,96)/96;
-            color[c]=static_cast<std::uint8_t>(std::clamp(lit,0,255));
+            color[c]=static_cast<std::uint8_t>(std::clamp(
+                (int(color[c])*gain+160000)/320000,0,255));
         }
         return color;
     }

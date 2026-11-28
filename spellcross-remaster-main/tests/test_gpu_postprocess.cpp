@@ -90,17 +90,22 @@ int main()
         }
     },true)) {std::cerr<<gpu.Error()<<'\n';return 1;}
     assert(waterMatch);
-    frame.waterModeDirection=2;
+    frame.waterModeDirection=1;
+    for(int waterIndex : {245,118})
+    {
+    art.fill(static_cast<uint8_t>(waterIndex));
+    tags.fill(spellcross_enhanced::MakeTag(static_cast<uint8_t>(waterIndex),0,spellcross_enhanced::Material::Water));
     waterMatch=true;
     if(!gpu.Run(frame,art.data(),art.data(),pal,tags.data(),hud.data(),[&](int y,const uint32_t* row){
         for(int x=0;x<4;++x) {
             using namespace spellcross_enhanced;
-            RGB base={pal[245][0],pal[245][1],pal[245][2]};
-            auto expected=ApplyWaterV2(base,base,WaterNormalAt(x*4,y*4,37),x*4,y*4,37,80,1,0,false);
+            RGB base={pal[waterIndex][0],pal[waterIndex][1],pal[waterIndex][2]};
+            auto expected=ApplyWaterV2(base,x*4,y*4,37,80,WaterIndex(waterIndex),false);
             for(int c=0;c<3;++c) waterMatch &= int((row[x]>>(c*8))&255)==expected[c];
         }
     },true)) {std::cerr<<gpu.Error()<<'\n';return 1;}
     assert(waterMatch);
+    }
     // Debug must highlight only eligible water and never a same-index
     // foreground pixel or HUD pixel; post effects cannot alter magenta.
     frame.waterModeDirection=5;
