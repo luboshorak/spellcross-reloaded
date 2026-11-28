@@ -231,6 +231,10 @@ namespace spellcross_enhanced
     inline std::uint8_t TagIndex(Tag tag) { return static_cast<std::uint8_t>(tag & 255); }
     inline int TagShade(Tag tag) { return static_cast<int>((tag >> 8)&63u) + rgbMin; }
     inline Material TagMaterial(Tag tag) { return static_cast<Material>((tag>>14)&7u); }
+    inline bool IsWaterTag(Tag tag)
+    {
+        return tag && TagMaterial(tag)==Material::Water && WaterIndex(TagIndex(tag));
+    }
     inline bool SameMaterial(Tag a, Tag b)
     {
         return a && b && TagMaterial(a)==TagMaterial(b);

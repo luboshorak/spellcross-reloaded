@@ -101,6 +101,20 @@ int main()
         }
     },true)) {std::cerr<<gpu.Error()<<'\n';return 1;}
     assert(waterMatch);
+    // Debug must highlight only eligible water and never a same-index
+    // foreground pixel or HUD pixel; post effects cannot alter magenta.
+    frame.waterModeDirection=5;
+    frame.bloom=100;frame.contrastCurve=100;
+    tags[0]=0;hud[1]=0;
+    bool maskMatch=true;
+    if(!gpu.Run(frame,art.data(),art.data(),pal,tags.data(),hud.data(),[&](int y,const uint32_t* row){
+        for(int x=0;x<4;++x) {
+            const bool expected=(x!=1&&(x!=0||y!=0));
+            maskMatch &= ((row[x]&0xffffffu)==0xff00ffu)==expected;
+        }
+    },true)) {std::cerr<<gpu.Error()<<'\n';return 1;}
+    assert(maskMatch);
+    hud.fill(4);frame.bloom=0;frame.contrastCurve=0;
     frame.waterModeDirection=0;
     frame.waterStrength=0;
     art.fill(100);tags.fill(spellcross_enhanced::MakeTag(100,0));tags[0]=0;

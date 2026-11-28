@@ -475,6 +475,7 @@ screen.animated_water=Water rendering
 screen.water.original=Original
 screen.water.enhanced=Enhanced
 screen.water.advanced=Advanced V2
+screen.water.debug=Debug water mask (magenta)
 screen.water_intensity=Water effect intensity (%)
 
 screen.group.shadows=Shadow projection

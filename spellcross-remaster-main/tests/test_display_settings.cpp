@@ -47,7 +47,12 @@ int main()
     assert(defaults.shadow_direction==0 && defaults.shadow_length==100 && defaults.shadow_softness==33 && defaults.contact_shadows);
     assert(!defaults.directional_shadows && defaults.original_shadows && defaults.lighting_intensity==100 && defaults.shadow_strength==60);
     assert(!defaults.procedural_materials && !defaults.procedural_upscaling);
-    assert(!defaults.water_v2);
+    assert(!defaults.water_v2&&!defaults.water_debug);
+    auto debug=defaults;debug.water_debug=true;
+    const auto debugRev=Revision();Set(debug);
+    assert(Current().water_debug&&Revision()>debugRev);
+    assert(!Preset(GraphicsPreset::Maximum,debug).water_debug);
+    Set(defaults);
     assert(maximum.water_v2&&balanced.water_v2&&!classic.water_v2);
     assert(!defaults.material_v2 && !defaults.animated_water && defaults.material_intensity==100 && defaults.water_intensity==60);
     Settings surfaces=defaults; surfaces.material_v2=true; surfaces.animated_water=true;

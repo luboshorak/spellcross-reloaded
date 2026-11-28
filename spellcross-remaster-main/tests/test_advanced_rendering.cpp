@@ -134,6 +134,9 @@ int main()
         }
         assert(changed==(mode!=0)&&animated==(mode!=0));
     }
+    assert(IsWaterTag(MakeTag(245,0,Material::Water)));
+    assert(!IsWaterTag(0)&&!IsWaterTag(MakeTag(100,0,Material::Water)));
+    assert(!IsWaterTag(MakeTag(100,0,Material::Wet)));
     assert(ApplyWater(waterColour,21,35,0,0,false)==waterColour);
     assert(ApplyWater(RGB{},21,35,30,100,false)==RGB{});
     assert(ApplyWater(waterColour,21,35,0,100,false)!=ApplyWater(waterColour,21,35,40,100,false));
