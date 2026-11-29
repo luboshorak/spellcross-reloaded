@@ -19,6 +19,7 @@
 #include <fstream>
 #include <limits>
 #include "RtAudio.h"
+#include "runtime_diagnostics.h"
 
 // The decoder is compiled here to avoid introducing another project/library dependency.
 #define STB_VORBIS_NO_STDIO
@@ -36,11 +37,8 @@ class SpellCdAudio {
         auto& self = *static_cast<SpellCdAudio*>(user);
         auto* dest = static_cast<int16_t*>(buffer);
         const double gain = self.volume.load(std::memory_order_relaxed);
-        for (unsigned int i = 0; i < count; ++i) {
-            dest[i * 2] = static_cast<int16_t>(self.pcm.get()[self.position * 2] * gain);
-            dest[i * 2 + 1] = static_cast<int16_t>(self.pcm.get()[self.position * 2 + 1] * gain);
-            if (++self.position == self.frames) self.position = 0;
-        }
+        spellcross_original_music::LoopStereo(self.pcm.get(), self.frames, self.position,
+                                               dest, count, gain);
         return 0;
     }
 public:
@@ -201,7 +199,6 @@ SpellMIDI::~SpellMIDI()
 void SpellMIDI::Stop()
 {
     if (m_cd) m_cd->Stop();
-    m_file_name.clear();
     if(!m_player || !m_port)
         return;
     m_player->Pause();
@@ -380,11 +377,7 @@ void SpellMIDI::SetCdMode(bool enabled)
 {
     if (m_cd_mode == enabled) return;
     m_cd_mode = enabled;
-    if (enabled) ReplayOriginal();
-    else {
-        Stop();
-        if (!m_legacy_name.empty()) Play(m_legacy_name);
-    }
+    if (!m_context.empty()) ReplayOriginal();
 }
 
 void SpellMIDI::SetOriginalContext(std::string context, std::string alias)
@@ -393,26 +386,50 @@ void SpellMIDI::SetOriginalContext(std::string context, std::string alias)
     if (context == m_context && alias == m_alias) return;
     m_context = std::move(context);
     m_alias = std::move(alias);
-    if (m_cd_mode) ReplayOriginal();
+    ReplayOriginal();
 }
 
 void SpellMIDI::ReplayOriginal()
 {
     Stop();
+    m_file_name.clear();
+    using spellcross_diag::Level;
+    if (m_alias.empty() || m_alias == "NONE") {
+        spellcross_diag::Log(Level::Info, "MUSIC", "%s: no music alias", m_context.c_str());
+        return;
+    }
     auto it = m_original_tracks.find(m_alias);
-    if (it == m_original_tracks.end()) return; // explicit none/unknown: silence
+    if (it == m_original_tracks.end()) {
+        // Preserve the old configured MIDI only when the entire definition is absent.
+        if (m_original_tracks.empty() && !m_legacy_name.empty())
+            Play(m_legacy_name);
+        else
+            spellcross_diag::Log(Level::Warning, "MUSIC", "%s: unknown alias %s",
+                m_context.c_str(), m_alias.c_str());
+        return;
+    }
     const auto& track = it->second;
-    if (track.cd >= 2 && track.cd <= 7 && m_cd) {
+    if (m_cd_mode && track.cd >= 2 && track.cd <= 7 && m_cd) {
         ApplyMusicVolume();
         if (m_cd->Play(m_cd_directory / spellcross_original_music::TrackName(track.cd))) {
             m_file_name = m_alias;
+            spellcross_diag::Log(Level::Info, "MUSIC", "%s: %s CD track %02d",
+                m_context.c_str(), m_alias.c_str(), track.cd);
             return;
         }
+        spellcross_diag::Log(Level::Warning, "MUSIC", "%s: CD track %02d unavailable; trying GM MIDI %s",
+            m_alias.c_str(), track.cd, track.midi.c_str());
     }
-    // A missing/unreadable rip or unavailable PCM device must not prevent play.
+    // Use the original GM counterpart both in MIDI mode and on failed CD playback.
     for (auto* midi : m_midi)
         if (spellcross_original_music::Normalize(midi->filename) == track.midi) {
-            Play(midi);
-            return;
+            if (Play(midi) == 0) {
+                spellcross_diag::Log(Level::Info, "MUSIC", "%s: %s GM MIDI %s",
+                    m_context.c_str(), m_alias.c_str(), track.midi.c_str());
+                return;
+            }
+            break;
         }
+    spellcross_diag::Log(Level::Warning, "MUSIC", "%s: MIDI %s unavailable",
+        m_alias.c_str(), track.midi.c_str());
 }

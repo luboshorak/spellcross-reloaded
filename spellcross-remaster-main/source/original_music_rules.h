@@ -1,6 +1,8 @@
 #pragma once
 #include <algorithm>
 #include <cctype>
+#include <cstddef>
+#include <cstdint>
 #include <map>
 #include <regex>
 #include <sstream>
@@ -38,5 +40,18 @@ inline std::string MissionAlias(const std::string& mission, const std::string& t
 }
 inline std::string TrackName(int track) {
     return "Spellcross [" + std::to_string(track) + "].ogg";
+}
+// RtAudio requests arbitrary buffer sizes; wrap even across several loops.
+inline void LoopStereo(const short* pcm, std::size_t frames, std::size_t& position,
+                       std::int16_t* out, unsigned count, double volume) {
+    if (!pcm || !frames) {
+        std::fill_n(out, static_cast<std::size_t>(count) * 2, std::int16_t{0});
+        return;
+    }
+    for (unsigned i = 0; i < count; ++i) {
+        out[i * 2] = static_cast<std::int16_t>(pcm[position * 2] * volume);
+        out[i * 2 + 1] = static_cast<std::int16_t>(pcm[position * 2 + 1] * volume);
+        if (++position == frames) position = 0;
+    }
 }
 } // namespace spellcross_original_music

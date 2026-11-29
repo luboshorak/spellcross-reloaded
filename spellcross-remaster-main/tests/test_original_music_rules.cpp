@@ -1,5 +1,6 @@
 #include "../source/original_music_rules.h"
 #include <cassert>
+#include <iterator>
 int main() {
     using namespace spellcross_original_music;
     const auto tracks = Parse("MusicFiles {\n"
@@ -15,4 +16,14 @@ int main() {
     assert(MissionAlias("", "mus05") == "MUS05");
     assert(MissionAlias("mus01", "mus05") == "MUS01");
     assert(TrackName(7) == "Spellcross [7].ogg");
+
+    const short pcm[] = {100, -100, 200, -200, 300, -300};
+    std::int16_t output[10]{};
+    std::size_t position = 2;
+    LoopStereo(pcm, 3, position, output, 5, 0.5);
+    const std::int16_t expected[] = {150, -150, 50, -50, 100, -100, 150, -150, 50, -50};
+    assert(std::equal(std::begin(output), std::end(output), std::begin(expected)));
+    assert(position == 1);
+    LoopStereo(pcm, 3, position, output, 5, 0.0);
+    assert(std::all_of(std::begin(output), std::end(output), [](auto v) { return v == 0; }));
 }

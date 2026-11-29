@@ -2395,6 +2395,7 @@ void MainFrame::StartTacticalGame()
         "Mission start map=%s units=%llu", mission.c_str(),
         static_cast<unsigned long long>(spell_map->units.size()));
     spell_map->SetGameMode(1);
+    UpdateTacticalMusic(true);
     if (spell_map->saves) spell_map->saves->Clear(spell_map->GetTacticalSaveLimit());
     if (spell_map->events) spell_map->events->ResetEvents();
 
@@ -3062,10 +3063,8 @@ bool MyApp::OnInit()
     string midi_name = ini.GetValue("STATE","default_midi","");
     if (spell_data->midi) {
         spell_data->midi->SetLegacyMusic(midi_name);
-        spell_data->midi->SetOriginalContext("menu", "MUS00");
         spell_data->midi->SetCdMode(ini.GetBoolValue("STATE", "original_cd_music", false));
-        if (!spell_data->midi->IsCdMode())
-            spell_data->midi->Play(midi_name);
+        spell_data->midi->SetOriginalContext("menu", "MUS00");
     }
 
     // default window size
@@ -4441,7 +4440,7 @@ static std::string ResolveOriginalMissionMusic(const LevelData& level,
                         territory ? territory->music : std::string());
 }
 
-void MainFrame::ShowTacticalWindow()
+void MainFrame::UpdateTacticalMusic(bool restart)
 {
     if (spell_data && spell_data->midi && spell_map && spell_map->IsLoaded() && spell_map->isGameMode()) {
         std::string token = std::filesystem::path(spell_map->map_path).stem().string();
@@ -4459,8 +4458,14 @@ void MainFrame::ShowTacticalWindow()
             if (!path.empty() && loader.LoadLevelDef(path, level))
                 alias = ResolveOriginalMissionMusic(level, token, -1);
         }
+        if (restart) spell_data->midi->InvalidateOriginalContext();
         spell_data->midi->SetOriginalContext("battle:" + spellcross_original_music::Normalize(token), alias);
     }
+}
+
+void MainFrame::ShowTacticalWindow()
+{
+    UpdateTacticalMusic();
     ShowGameDestination(this,form_mmenu?form_mmenu->GetWindow():nullptr);
     if (auto* menu = spellcross_menu::Model(this))
         menu->Check(ID_OptionsAutoDeploy, spellcross_autodeploy::Enabled());
@@ -4571,6 +4576,7 @@ void MainFrame::SyncUiAfterTacticalLoad()
     ResetDeploymentUI();
     m_inspectUnit = false;
     if (!spell_map || !spell_map->isGameMode()) return;
+    UpdateTacticalMusic(true);
     SetTitle(BuildSpellcrossWindowTitle(spell_map));
     wxCommandEvent ignored;
     OnViewLayer(ignored);

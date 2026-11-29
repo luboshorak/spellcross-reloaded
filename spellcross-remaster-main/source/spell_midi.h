@@ -17,6 +17,7 @@
 #include <string>
 #include <functional>
 #include <memory>
+#include <utility>
 #include "original_music_rules.h"
 
 class SpellCdAudio;
@@ -70,6 +71,7 @@ public:
     bool IsCdMode() const { return m_cd_mode; }
     void SetCdMode(bool enabled);
     void SetOriginalContext(std::string context, std::string alias);
+    void InvalidateOriginalContext() { m_context.clear(); }
     void SetLegacyMusic(std::string name) { m_legacy_name = std::move(name); }
     class BackgroundMute {
         SpellMIDI& music;
