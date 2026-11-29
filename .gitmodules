@@ -2,6 +2,7 @@
 	path = external/map-editor
 	url = https://github.com/luboshorak/spellcross-reloaded-editor.git
 	branch = main
-[submodule "spellcross-asset-converter"]
-	path = spellcross-asset-converter
+[submodule "external/asset-converter"]
+	path = external/asset-converter
 	url = https://github.com/luboshorak/spellcross-asset-converter.git
+	branch = main

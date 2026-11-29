@@ -17,6 +17,8 @@ class RepositoryLayoutTest(unittest.TestCase):
         self.assertTrue((ROOT / GAME / "locales/en.lang").is_file())
         self.assertTrue((ROOT / "third_party/libsmacker/smacker.c").is_file())
         self.assertIn("external/map-editor", (ROOT / ".gitmodules").read_text())
+        self.assertIn("path = external/asset-converter", (ROOT / ".gitmodules").read_text())
+        self.assertNotIn("path = spellcross-asset-converter", (ROOT / ".gitmodules").read_text())
 
     def test_no_tracked_legacy_directory_or_stale_text_reference(self):
         # Use tracked paths only: a developer may still have untracked old
