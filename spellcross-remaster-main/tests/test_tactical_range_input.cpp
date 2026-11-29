@@ -4,6 +4,11 @@ int main()
 {
     using namespace spellcross_tactical;
     using R = TemporaryRangeMode;
+    static_assert(NextPersistentRangeMode(0) == 1, "Normal to move");
+    static_assert(NextPersistentRangeMode(1) == 2, "Move to attack");
+    static_assert(NextPersistentRangeMode(2) == 0, "Attack to normal");
+    static_assert(NextPersistentRangeMode(NextPersistentRangeMode(
+        NextPersistentRangeMode(0))) == 0, "Full cycle");
     assert(RequestedRangeMode(false, false, false, false) == R::None);
     assert(RequestedRangeMode(true, false, false, false) == R::Move);
     assert(RequestedRangeMode(false, true, false, false) == R::Move);

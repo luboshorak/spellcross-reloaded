@@ -1,6 +1,7 @@
 """Guard the repository's game-source path and release entry points."""
 from pathlib import Path
 import subprocess
+import json
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -40,6 +41,20 @@ class RepositoryLayoutTest(unittest.TestCase):
                 continue  # historical upstream URL, not a path in this checkout
             unexpected.append(line)
         self.assertFalse(unexpected, "\n".join(unexpected))
+
+    def test_legacy_research_is_consolidated(self):
+        files = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
+        retired = ("spell_decomp/", "spell_extractfs/", "spellcross-master-pytools/")
+        self.assertFalse([p for p in files if p.startswith(retired)])
+        archive = ROOT / "spellcross-legacy-tools"
+        self.assertTrue((archive / "README.md").is_file())
+        self.assertTrue((ROOT / "docs/tools.md").is_file())
+        self.assertFalse([p for p in files if p.startswith("spellcross-legacy-tools/") and p.lower().endswith(".exe")])
+        for layout in (archive / "ui/reference/layouts").glob("*.json"):
+            project = json.loads(layout.read_text(encoding="utf-8"))
+            for layer in [project.get("background"), *project.get("layers", [])]:
+                if layer and layer.get("file"):
+                    self.assertTrue((layout.parent / layer["file"]).is_file(), str(layout) + ": " + layer["file"])
 
     def test_packagers_use_new_game_root(self):
         for name in ("Build-CombinedRelease.ps1", "Build-UniversalNoRelease.ps1",

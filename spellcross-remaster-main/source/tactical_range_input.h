@@ -5,6 +5,11 @@
 namespace spellcross_tactical
 {
     enum class TemporaryRangeMode { None, Move, Attack };
+    // SPACE cycles the persistent mode, never the temporary RMB/M/A view.
+    constexpr int NextPersistentRangeMode(int current)
+    {
+        return current == 0 ? 1 : current == 1 ? 2 : 0;
+    }
     inline TemporaryRangeMode RequestedRangeMode(bool rightPreview,
         bool moveKey, bool attackKey, bool groupMode)
     {

@@ -1,0 +1,5 @@
+# Optional dependencies for the archived Python research tools.
+Pillow
+numpy
+opencv-python
+openpyxl

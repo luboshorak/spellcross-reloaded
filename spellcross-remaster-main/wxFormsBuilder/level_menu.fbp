@@ -71,7 +71,7 @@
         <property name="aui_row">0</property>
         <property name="best_size"></property>
         <property name="bg"></property>
-        <property name="bitmap">Load From Embedded File; Z:\Games\Spellcross\Spellcros_restoration_tools\spell_extractfs\bin_out\main_game_screens_exports\BIG_MAP_640x480_raw.png</property>
+        <property name="bitmap">Load From Embedded File; ../../spellcross-legacy-tools/ui/reference/graphics/BIG_MAP_640x480_raw.png</property>
         <property name="caption"></property>
         <property name="caption_visible">1</property>
         <property name="center_pane">0</property>

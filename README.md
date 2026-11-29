@@ -2,71 +2,116 @@
   <img src="./spellcross-remaster-main/data/logo.png" alt="Spellcross Reloaded" width="430">
 </p>
 
-**English** | [Čeština](README.cs.md)
+**Čeština** | [English](README.en.md)
 
-# Spellcross Reloaded
+# Spellcross Reloaded – Spellcross znovu na moderních Windows
 
-**An unofficial, open-source restoration of *Spellcross: The Last Battle* (1997) for modern Windows.**
+**Druhá strana se vrátila. A s ní i Spellcross.**
 
-Spellcross Reloaded brings the original turn-based strategy game to a native Windows application. Command the Earth Alliance against the Other Side, manage your forces on the strategic map, and lead them through tactical battles. The project uses the original game's campaign data, graphics and sound rather than replacing them with a new game.
+Fanouškovský open-source remake a obnova legendární tahové strategie **Spellcross: Poslední bitva (1997)** pro moderní Windows. Tanky a dělostřelectvo proti orkům, nemrtvým a magii — opět v původní kampani, s novými možnostmi ovládání a zobrazení.
 
-**[Releases](https://github.com/luboshorak/spellcross-reloaded/releases)** · **[Report an issue](https://github.com/luboshorak/spellcross-reloaded/issues)** · **[Map editor](https://github.com/luboshorak/spellcross-reloaded-editor)**
+Spellcross Reloaded přináší původní tahovou strategii jako nativní aplikaci pro Windows. Velte Alianci Země v boji proti Druhé straně (Other Side), spravujte své jednotky na strategické mapě a veďte je do taktických bitev. Projekt využívá původní data kampaně, grafiku a zvuky namísto toho, aby původní hru nahrazoval novou.
 
-## Download and play
+**[Vydané verze](https://github.com/luboshorak/spellcross-reloaded/releases)** · **[Nahlásit chybu](https://github.com/luboshorak/spellcross-reloaded/issues)** · **[Editor map](https://github.com/luboshorak/spellcross-reloaded-editor)**
 
-1. Download a Windows **x64** package from [Releases](https://github.com/luboshorak/spellcross-reloaded/releases). The ZIP is portable; some releases also provide an EXE installer.
-2. Extract the complete ZIP to a writable folder, or use the installer if one is available.
-3. Run `Spellcross.exe`. On first launch, follow the setup prompts to locate your **original Spellcross game data** (for example, from a CD, mounted ISO or existing installation).
+## Co přináší Reloaded
 
-**The original commercial game data is not included.** The Czech and English editions are the supported sources. Polish and Italian game-data compatibility is still experimental and should not be considered fully supported.
+Původní Spellcross, pohodlnější ovládání a možnost upravit si vzhled bojiště podle sebe:
 
-To choose another game-data source later, close the game and run:
+| Funkce | Co přináší při hraní |
+| --- | --- |
+| **Nativní hra pro Windows** | Původní kampaň v samostatné aplikaci bez DOSBoxu, s českými nebo anglickými herními daty. |
+| **Fullscreen a přiblížení mapy** | Přepínání přes Alt+Enter, zoom kolečkem myši v rozsahu 50–300 % a posouvání mapy pravým tlačítkem. |
+| **Rychlý výběr jednotek** | Volitelný kompaktní panel s počty jednotek: pěchota, tanky, dělostřelectvo, PVO, radary, letectvo i průzkumná skupina Scout. Zapíná se přes nabídku Jednotky nebo Ctrl+U. |
+| **Hromadné rozkazy** | Výběr skupiny tažením myši, společné přesuny a kontextové akce pro rozvinutí, vzlet, přistání, radary či věže. Hromadné léčení a opravy respektují akční body a pravidla jednotlivých jednotek. |
+| **Taktické hlášení** | Přepínatelný panel s cíli mise, kolem, ztrátami, připraveností skupiny a údaji o jednotkách i terénu. Zapnutí klávesou I. |
+| **Původní i rozšířená obranná palba** | Volba mezi chováním originálu a režimem Enhanced, ve kterém má každý obránce vlastní příležitost reagovat na spatřeného nepřítele při vstupu do dostřelu. Stejná pravidla platí pro obě strany. |
+| **Strategie v původní grafice** | Rekonstruované obrazovky strategické mapy, výzkumu, nákupu, správy jednotek a bojové hierarchie; dostupné je i alternativní rozhraní wx. |
+| **Původní videa přímo ve hře** | Nativní přehrávání filmových sekvencí z vybraných dat původní hry. Samostatný videobalíček není potřeba. |
+| **Ukládání a aktualizace** | Ukládání strategické i taktické hry, pokračování v kampani a nabídka stažení novější vydané verze přímo ze hry. |
+| **Samostatný editor map** | Součást distribučních balíčků pro tvorbu a úpravy vlastních taktických map a misí. |
+
+### Původní pixely, nebo výraznější bojiště?
+
+V **Nastavení → Obrazovka** lze zvolit původní grafiku nebo předvolby s dalšími efekty a jednotlivé volby doladit:
+
+- **Světlo a hloubka:** směrové a kontaktní stíny, okolní zastínění a nastavitelná intenzita osvětlení.
+- **Terén a voda:** procedurální detaily povrchů a rozšířené vykreslování vody.
+- **Atmosféra:** mlha, prach, déšť a sníh jako volitelné vizuální efekty.
+- **Zpracování obrazu:** filtry zvětšení, omezení ditheringu, doostření, záře světel, kontrast, vinětace a filmové zrno.
+- **Nastavení pro váš monitor:** velikost rozhraní, jas, gama a teplota barev. K dispozici je také volitelná akcelerace Direct3D 11 s náhradní cestou přes CPU.
+
+Efekty lze vypínat a kombinovat; není nutné vzdát se původního vzhledu. Jejich náročnost závisí na nastavení a počítači.
+
+**Tento přehled popisuje aktuální větev `main`. Nejnovější doplněné funkce se ve staženém balíčku objeví až s příslušným vydáním — ověřte jeho poznámky v [Releases](https://github.com/luboshorak/spellcross-reloaded/releases).**
+
+## Ze hry
+
+Ukázky z aktuálního hraní: lesní bojiště s kombinovanými silami, rychlý výběr jednotek a pouštní mise s taktickým hlášením. Kliknutím otevřete celý obrázek.
+
+[![Spellcross Reloaded – tanky, pěchota a dělostřelectvo na lesním bojišti s taktickým hlášením](docs/screenshots/tactical-forest-report.png)](docs/screenshots/tactical-forest-report.png)
+
+| Výběr a velení jednotkám | Pouštní mise |
+| --- | --- |
+| [![Spellcross Reloaded – kompaktní panel výběru jednotek a skupina na taktické mapě](docs/screenshots/tactical-unit-selection.png)](docs/screenshots/tactical-unit-selection.png) | [![Spellcross Reloaded – pouštní bitva proti Druhé straně, dočasné jednotky a cíle mise](docs/screenshots/tactical-desert.png)](docs/screenshots/tactical-desert.png) |
+
+## Stažení a spuštění hry
+
+1. Stáhněte si balíček pro Windows **x64** ze sekce [vydaných verzí](https://github.com/luboshorak/spellcross-reloaded/releases). Balíček ZIP je přenosný (nevyžaduje instalaci); některé verze nabízejí také instalační soubor EXE.
+2. Rozbalte celý ZIP do složky, do které máte právo zapisovat, nebo použijte instalační program, pokud je k dispozici.
+3. Spusťte `Spellcross.exe`. Při prvním spuštění podle pokynů vyberte umístění **dat původní hry Spellcross** (například z CD, připojeného obrazu ISO nebo existující instalace).
+
+**Data původní komerční hry nejsou součástí balíčku.** Podporovány jsou české a anglické edice. Kompatibilita s daty polské a italské verze je zatím experimentální a nelze ji považovat za plně podporovanou.
+
+Chcete-li později vybrat jiný zdroj herních dat, ukončete hru a spusťte:
 
 ```text
 Spellcross.exe --select-game-data
 ```
 
-If Windows reports missing Microsoft Visual C++ runtime DLLs, install the [Microsoft Visual C++ Redistributable (x64)](https://aka.ms/vc14/vc_redist.x64.exe).
+Pokud Windows hlásí chybějící knihovny Microsoft Visual C++, nainstalujte [Microsoft Visual C++ Redistributable (x64)](https://aka.ms/vc14/vc_redist.x64.exe).
 
-## Gameplay
+## Herní principy
 
-Spellcross combines two layers of turn-based strategy:
+Spellcross kombinuje dvě roviny tahové strategie:
 
-- **Strategic campaign:** conquer and defend territories, recruit and replenish units, develop new technologies, purchase upgrades and organize commanders and formations.
-- **Tactical battles:** deploy companies, use terrain and visibility to your advantage, and manage movement, attacks, morale and unit experience.
+- **Strategická kampaň:** dobývejte a braňte území, nakupujte jednotky a doplňujte jejich ztráty, vyvíjejte nové technologie, pořizujte vylepšení a organizujte velitele a bojové formace.
+- **Taktické bitvy:** rozmísťujte roty, využívejte terén a dohled ve svůj prospěch a řiďte pohyb, útoky, morálku a bojové zkušenosti jednotek.
 
-Reloaded also adds modern display scaling, fullscreen support and in-game help while retaining the original game's presentation.
+Reloaded také přidává moderní škálování zobrazení, podporu režimu celé obrazovky a nápovědu přímo ve hře, přičemž zachovává původní vizuální a zvukovou podobu hry.
 
-This is an **actively developed fan restoration**, not a finished commercial remaster. Some mechanics and edge cases may differ from the 1997 game, and bugs or regressions are still possible.
+Jedná se o **aktivně vyvíjený fanouškovský projekt obnovy hry**, nikoli o dokončený komerční remaster. Některé herní mechaniky a okrajové situace se mohou od hry z roku 1997 lišit a stále se mohou objevit chyby nebo regrese.
 
-## Controls and saved games
+## Ovládání a uložené hry
 
-Open **Help → Controls** in the game for the current mouse and keyboard shortcuts. **Alt+Enter** toggles fullscreen. Tactical camera movement supports right-button dragging; group selection can be enabled or disabled in Options.
+Aktuální přehled klávesových zkratek a ovládání myší najdete ve hře v nabídce **Nápověda → Ovládání**. Klávesová zkratka **Alt+Enter** přepíná režim celé obrazovky. Taktickou mapu lze posouvat tažením pravým tlačítkem myši; výběr skupin jednotek lze zapnout nebo vypnout v nastavení.
 
-Use **Continue** to resume saved progress. Let active actions and enemy turns finish before leaving a tactical battle, and **back up your saved games before updating** to another build.
+Rychlé volby: **Ctrl+U** zobrazí panel výběru jednotek, **I** taktické hlášení a **mezerník** střídá běžný pohled, dosah pohybu a dosah útoku. Skupiny lze aktivovat klávesami **1–8**. Taktickou hru uložíte přes **Ctrl+Shift+S** a načtete přes **Ctrl+Shift+L**.
 
-## Map editor
+Pro návrat k uloženému postupu použijte volbu **Pokračovat**. Před opuštěním taktické bitvy nechte probíhající akce a tahy nepřítele dokončit a **před aktualizací na jinou verzi si zazálohujte uložené hry**.
 
-Release packages include a separate editor at:
+## Editor map
+
+Distribuční balíčky obsahují samostatný editor v umístění:
 
 ```text
 Editor/spellcross_map_editor.exe
 ```
 
-It can be used to work with tactical maps, units, terrain, objects and mission data. In Reloaded, **Ctrl+Alt+O** opens a custom tactical map.
+Editor umožňuje pracovat s taktickými mapami, jednotkami, terénem, objekty a daty misí. V Reloaded lze pomocí **Ctrl+Alt+O** otevřít vlastní taktickou mapu.
 
-The editor is maintained in its [own repository](https://github.com/luboshorak/spellcross-reloaded-editor).
+Editor je spravován ve [vlastním repozitáři](https://github.com/luboshorak/spellcross-reloaded-editor).
 
-## Bugs, development and building
+## Chyby, vývoj a sestavení
 
-Found a problem? [Open an issue](https://github.com/luboshorak/spellcross-reloaded/issues) and include the game version, what you were doing and how to reproduce it. For crashes, `debug.log` and `crash-last.txt` can help; see the [crash-reporting guide](./docs/runtime-crash-diagnostics.md). Review diagnostic files for private information before sharing them.
+Narazili jste na problém? [Založte hlášení](https://github.com/luboshorak/spellcross-reloaded/issues) a uveďte verzi hry, popis situace a postup, jak chybu zopakovat. Při pádu hry mohou pomoci soubory `debug.log` a `crash-last.txt`; viz [návod k hlášení pádů](./docs/runtime-crash-diagnostics.md). Před sdílením diagnostických souborů zkontrolujte, zda neobsahují soukromé údaje.
 
-For source code and technical documentation, start with the [developer guide](./docs/README.md). Windows build requirements, packaging and release instructions are in the [build guide](./packaging/README.md). Changes specific to individual versions belong in [release notes](./packaging/releases/), not on this page.
+Pro práci se zdrojovým kódem a technickou dokumentací začněte [příručkou pro vývojáře](./docs/README.md). Požadavky na sestavení pro Windows, tvorbu balíčků a vydávání verzí najdete v [návodu k sestavení](./packaging/README.md). Změny jednotlivých verzí patří do [poznámek k vydání](./packaging/releases/), nikoli na tuto stránku.
 
-## Credits and legal notice
+## Poděkování a právní informace
 
-Spellcross Reloaded is an independent fan project, **not an official Cauldron release**.
+Spellcross Reloaded je nezávislý fanouškovský projekt, **nikoli oficiální vydání společnosti Cauldron**.
 
-The project builds on the work of **Stanislav Mašláň**, author of the original open-source [Spellcross Map Editor](https://github.com/smaslan/spellcross-map-edit), and the contributors to this restoration.
+Projekt navazuje na práci **Stanislava Mašláně**, autora původního open-source [editoru map pro Spellcross](https://github.com/smaslan/spellcross-map-edit), a na práci přispěvatelů k této obnově.
 
-Project creator and restoration maintainer: **Luboš Horák**. The project-owned Covered Code is licensed under the [Common Public Attribution License 1.0](./LICENSE), with required visible attribution in derivative applications. Inherited MIT code and third-party components retain their licenses; prior MIT grants remain valid. See [licensing scope](./docs/legal/LICENSING.md), [authors](./docs/legal/AUTHORS.md) and [third-party notices](./docs/legal/THIRD_PARTY_NOTICES.md). **These licenses do not cover the original Spellcross game data, graphics, music, sound, video or trademarks**, which remain the property of their respective rights holders.
+Zakladatel projektu a správce obnovy: **Luboš Horák**. Kód ve vlastnictví projektu, na který se vztahuje pojem Covered Code, je licencován pod [Common Public Attribution License 1.0](./LICENSE), která vyžaduje viditelné uvedení autorství v odvozených aplikacích. Převzatý kód pod licencí MIT a komponenty třetích stran si ponechávají své licence; dříve udělená oprávnění podle licence MIT zůstávají v platnosti. Viz [rozsah licencování](./docs/legal/LICENSING.md), [autoři](./docs/legal/AUTHORS.md) a [licenční informace třetích stran](./docs/legal/THIRD_PARTY_NOTICES.md). **Tyto licence se nevztahují na původní herní data, grafiku, hudbu, zvuky, videa ani ochranné známky hry Spellcross**, které zůstávají majetkem příslušných držitelů práv.

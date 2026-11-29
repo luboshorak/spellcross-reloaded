@@ -1,6 +1,6 @@
 # Repository layout audit and safe housekeeping
 
-This is the **post-cleanup layout** on the documentation/housekeeping branch. The working C++ game, pinned editor submodule, regression tests and their build paths are deliberately unchanged. The original review was of `main` at `d3f478ca` (2026-11-05); the cleanup follows that review.
+This is the **post-cleanup layout** including the 2026-11-29 legacy tool consolidation. The working C++ game, pinned editor submodule, regression tests and their build paths are deliberately unchanged. The original review was of `main` at `d3f478ca` (2026-11-05); the cleanup follows that review.
 
 ## Active structure
 
@@ -18,9 +18,7 @@ spellcross-remaster-main/
   tests/                         26 C++/Python regression files, retained in place
   tools/                         Research helpers
   save/                          Tracked strategic saves/sample data
-spell_extractfs/                 Python extractors, FS tools and reference UI exports
-spell_decomp/                    LZ utilities and companion executables
-spellcross-master-pytools/       Historical image/archive research utilities
+spellcross-legacy-tools/          Archived research scripts and reference evidence
 ```
 
 The source directory's old name `spellcross_map_editor.vcxproj` refers to the **game** executable `Spellcross.exe`. The actual standalone editor is `external/map-editor`. A rename of either would affect MSVC project, scripts, submodule and runtime resource paths, so they remain untouched.
@@ -40,9 +38,7 @@ That is **55 generated files / 28,509,045 bytes** removed from the *current Git 
 ## Deliberately retained
 
 - **All 26 game regression files** in `spellcross-remaster-main/tests/`, including their CI references. Moving them is not required to remove clutter.
-- `spell_extractfs/bin_out/`: extracted PNGs and JSON UI references and the sibling `spell_ui_builder.py` may rely on their existing relative layout. These are research assets, not PyInstaller build output.
-- `spell_decomp/*.exe`, `spell_extractfs/*.exe`, `spellcross-master-pytools/*.exe`: tools or bundled binaries. They may be old or duplicated, but their dependencies and distribution requirements need individual examination before deletion.
-- `spellcross-master-pytools/MAIN*.bin`: example/extracted image data. Repeated SHA values alone do not prove their filenames are interchangeable for scripts.
+- `spellcross-legacy-tools/`: selected Python tools, historical UI layouts/graphics and strategic map reference evidence. Old executable copies and superseded scripts were removed; see [tool guide](tools.md).
 - Strategic save samples, locale resources, original-game research and the editor submodule.
 
 This is a source/tree cleanup, **not** a claim that the legacy toolbox is fully modernized or that research assets can be legally bundled with releases.
@@ -60,8 +56,8 @@ For now these contracts are untouched, so no C++ program, test source, release s
 
 ## Validation limits and next decisions
 
-The removed `build/`, `.idea/` and `__pycache__/` directories contain generated metadata/code caches. Their deletion does not remove PyInstaller specs or tool executables. The archive transfers reuse the exact Git blobs. All Markdown references should be verified after the move; see [verification](verification.md).
+The removed `build/`, `.idea/` and `__pycache__/` directories contain generated metadata/code caches. That earlier deletion did not remove PyInstaller specs or tool executables; the later legacy consolidation retires those obsolete files. The archive transfers reuse the exact Git blobs. All Markdown references should be verified after the move; see [verification](verification.md).
 
 **Not performed**: MSVC/x64 compilation, Python regression execution, original Czech/English retail data loading, strategic/tactical save compatibility, portable ZIP/SFX smoke tests and individual launches of old tool EXEs. The changes here avoid those runtime dependencies rather than assuming those checks pass.
 
-A broader rename of `spellcross-remaster-main/` or grouping of `spell_extractfs`, `spell_decomp` and `spellcross-master-pytools` should be a **separate Windows-tested change**, only after tracing script and asset dependencies. The archive and generated-file cleanup above is already applied, not a future proposal.
+The three former research folders have now been consolidated into `spellcross-legacy-tools/`; game build and submodule paths are unchanged by this cleanup. The Windows build and archived tool launches still require verification.

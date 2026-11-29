@@ -17,9 +17,8 @@
 | `docs/archive/regressions/` | Historical issue-specific tactical/strategic regression notes | Existing `*.md` files |
 | `external/map-editor/` | Independently built editor repository (Git submodule) | Editor `source/spellcross_map_editor.vcxproj` after submodule init |
 | `packaging/` | Release packaging, audit notes, versioned release notes | `Build-CombinedRelease.ps1` |
-| `spell_extractfs/` | Archive GUI, binary inspectors, map/asset analysis scripts and generated exports | `spell_fs_gui.py`, `spellcross_level_tool_v5.py` |
-| `spell_decomp/` | LZ compression/decompression GUI and binary wrappers | `spell_lz_tool_gui.py` |
-| `spellcross-master-pytools/` | Older file-format and raw-image analysis utilities | `unfs.py`, `unlz.py` |
+| `external/asset-converter/` | Independent asset conversion and PAK tools (Git submodule) | Converter CMake project |
+| `spellcross-legacy-tools/` | Archived research tools and reference evidence | [Tool guide](tools.md) |
 | `docs/` | Cross-cutting source documentation (this guide) | `README.md` |
 
 The source-root folder name is historical; it must not be mistaken for the standalone editor executable. The project also tracks example strategic saves and research/analysis files, but the shipping runtime is constructed explicitly by the packaging script, not by copying the whole repository.

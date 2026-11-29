@@ -14,7 +14,7 @@ This is the entry point for developers and researchers working on the **current 
 8. [Extending the codebase](extending.md) — safe feature/asset/mission changes and regression tests.
 9. [Debugging and troubleshooting](debugging.md) — diagnostics, test commands and reported failure modes.
 10. [Conventions and engineering decisions](conventions.md) — invariants and compatibility.
-11. [Research utilities](tools.md) — Python/extractor programs outside the shipping game.
+11. [Research utilities](tools.md) — Consolidated legacy research toolbox, dependencies and usage.
 12. [Repository structure and migration audit](repository-layout.md) — current layout, path dependencies and a safe cleanup sequence.
 13. [Needs verification](verification.md) — **centralized list of remaining uncertainties**.
 
@@ -34,7 +34,7 @@ See [licensing scope](legal/LICENSING.md), [authors](legal/AUTHORS.md), [attribu
 
 ## Scope and evidence rules
 
-The **shipping game** is compiled from `spellcross-remaster-main/source/spellcross_map_editor.vcxproj`; despite the historic project filename its x64 output is `Spellcross.exe`. The **standalone editor** is a separate pinned submodule in `external/map-editor`. Code under `spell_decomp/`, `spell_extractfs/` and `spellcross-master-pytools/` is research/tooling, not automatically part of the game build.
+The **shipping game** is compiled from `spellcross-remaster-main/source/spellcross_map_editor.vcxproj`; despite the historic project filename its x64 output is `Spellcross.exe`. The **standalone editor** is a separate pinned submodule in `external/map-editor`. The [Asset Converter](https://github.com/luboshorak/spellcross-asset-converter) is pinned in `external/asset-converter`. Code under `spellcross-legacy-tools/` is archived research tooling, not part of the game build.
 
 Each guide names source files and functions so it can be updated alongside code. A current implementation, an original-game observation and a proposed improvement are three different kinds of evidence. The pages here are **static source review**, not a Windows build, DOS trace, full campaign replay or proof that every archived note is still accurate.
 

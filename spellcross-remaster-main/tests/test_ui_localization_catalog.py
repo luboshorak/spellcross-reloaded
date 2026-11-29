@@ -123,6 +123,7 @@ class LocalizationCatalogTests(unittest.TestCase):
         shortcut_keys = {
             "menu.load_custom_map", "menu.main", "menu.load_strategic",
             "menu.save_game", "menu.load_game", "menu.confine_cursor",
+            "menu.quick_units",
         }
         actual_keys = {
             line.split('Tr("', 1)[1].split('"', 1)[0]
@@ -131,6 +132,10 @@ class LocalizationCatalogTests(unittest.TestCase):
         self.assertEqual(actual_keys, shortcut_keys)
         self.assertTrue(any(
             'Tr("menu.confine_cursor"' in line and r"\tCtrl+X" in line
+            for line in menu_lines
+        ))
+        self.assertTrue(any(
+            'Tr("menu.quick_units"' in line and r"\tCtrl+U" in line
             for line in menu_lines
         ))
         # Double-escaped C++ source would display a literal \t in wx menus.
