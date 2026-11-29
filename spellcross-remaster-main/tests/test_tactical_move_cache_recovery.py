@@ -137,9 +137,18 @@ class TacticalMoveCacheRecovery(unittest.TestCase):
             "// on canvas wheel", 1
         )[0]
         self.assertIn(
-            "else if (options == SpellMap::UNIT_OPT_MOVE) cur = spell_data->gres.cur_move;",
+            "UpdateTacticalMapCursor(event.GetPosition(), event.ShiftDown());",
             mouse_move,
         )
+        resolver = MAIN.split("void MainFrame::UpdateTacticalMapCursor(", 1)[1].split(
+            "void MainFrame::RefreshStationaryTacticalCursor(", 1
+        )[0]
+        self.assertIn("options = spell_map->GetUnitOptions();", resolver)
+        self.assertIn("(options & SpellMap::UNIT_OPT_MOVE) != 0", resolver)
+        self.assertIn("switch (ChooseTacticalCursor(choices))", resolver)
+        self.assertIn("case TacticalCursor::Move: show(gres.cur_move); break;", resolver)
+        rules = (SOURCE / "tactical_cursor_rules.h").read_text(encoding="utf-8")
+        self.assertIn("if (c.move) return TacticalCursor::Move;", rules)
 
     def test_real_command_checks_path_before_clearing_current_move(self):
         body = MAP.split("int SpellMap::MoveUnit(", 1)[1].split(
