@@ -8762,6 +8762,7 @@ int SpellMap::SelectQuickUnitGroup(const std::vector<int>& ids, bool append)
 
 bool SpellMap::IsQuickGroupActionRunning() const
 {
+    if (quick_group_action_ids.empty()) return false;
     for (auto* u : units)
         if (u && !u->isDead() &&
             std::find(quick_group_action_ids.begin(), quick_group_action_ids.end(), u->id) != quick_group_action_ids.end() &&
@@ -8873,8 +8874,6 @@ int SpellMap::RunQuickGroupAction(QuickGroupAction action)
 
 void SpellMap::RemoveUnitFromAllGroups(int unit_id)
 {
-    quick_group_action_ids.erase(std::remove(quick_group_action_ids.begin(),
-        quick_group_action_ids.end(), unit_id), quick_group_action_ids.end());
 	for (int g = 1; g <= 8; g++)
 	{
 		auto& v = group_units[g];
@@ -14528,6 +14527,14 @@ int SpellMap::Tick()
 		return(0);
 
 	int update = false;
+    // The animation owner IDs are independent of group membership. Changing
+    // numbered slots must not release the batch's tactical input guard.
+    if (!quick_group_action_ids.empty() && !IsQuickGroupActionRunning())
+    {
+        quick_group_action_ids.clear();
+        InvalidateHUDbuttons();
+        update = true;
+    }
 
 	static int tick_250ms_div;
 	tick_250ms_div++;

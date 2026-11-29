@@ -6078,10 +6078,12 @@ void MainFrame::OnTimer(wxTimerEvent& event)
     {
         const bool enemyPhaseBefore = spell_map->IsEnemyTurnRunning();
         const int roundBefore = spell_map->GetTacticalRound();
+        const bool groupActionBefore = spell_map->IsQuickGroupActionRunning();
         const bool changed = spell_map->Tick();
         if (changed || ((m_tacticalInfoVisible || m_quickUnitPanelVisible) &&
             (enemyPhaseBefore != spell_map->IsEnemyTurnRunning() ||
-             roundBefore != spell_map->GetTacticalRound())))
+             roundBefore != spell_map->GetTacticalRound() ||
+             groupActionBefore != spell_map->IsQuickGroupActionRunning())))
             canvas->Refresh();
     }
     catch (const std::exception& ex)
