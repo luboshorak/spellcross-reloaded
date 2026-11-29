@@ -14,6 +14,86 @@
 #include <string>
 #include <vector>
 #include <stdexcept>
+#include <atomic>
+#include <cstdlib>
+#include <fstream>
+#include <limits>
+#include "RtAudio.h"
+
+// The decoder is compiled here to avoid introducing another project/library dependency.
+#define STB_VORBIS_NO_STDIO
+#include "../../third_party/stb/stb_vorbis.c"
+
+class SpellCdAudio {
+    std::unique_ptr<RtAudio> output;
+    std::unique_ptr<short, decltype(&std::free)> pcm{nullptr, &std::free};
+    size_t frames = 0;
+    size_t position = 0; // accessed only by the active audio callback
+    std::atomic<double> volume{1.0};
+
+    static int Render(void* buffer, void*, unsigned int count, double,
+                      RtAudioStreamStatus, void* user) {
+        auto& self = *static_cast<SpellCdAudio*>(user);
+        auto* dest = static_cast<int16_t*>(buffer);
+        const double gain = self.volume.load(std::memory_order_relaxed);
+        for (unsigned int i = 0; i < count; ++i) {
+            dest[i * 2] = static_cast<int16_t>(self.pcm.get()[self.position * 2] * gain);
+            dest[i * 2 + 1] = static_cast<int16_t>(self.pcm.get()[self.position * 2 + 1] * gain);
+            if (++self.position == self.frames) self.position = 0;
+        }
+        return 0;
+    }
+public:
+    ~SpellCdAudio() { Stop(); }
+    void SetVolume(double value) { volume.store((std::max)(0.0, (std::min)(1.0, value))); }
+    void Stop() {
+        if (output) {
+            if (output->isStreamRunning()) output->abortStream();
+            if (output->isStreamOpen()) output->closeStream();
+            output.reset();
+        }
+        pcm.reset();
+        position = frames = 0;
+    }
+    bool Play(const std::filesystem::path& path) {
+        Stop();
+        try {
+            std::ifstream in(path, std::ios::binary | std::ios::ate);
+            if (!in) return false;
+            const auto length = in.tellg();
+            if (length <= 0 || length > (std::numeric_limits<int>::max)()) return false;
+            std::vector<unsigned char> bytes(static_cast<size_t>(length));
+            in.seekg(0);
+            if (!in.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()))) return false;
+            int channels = 0, rate = 0;
+            short* decoded = nullptr;
+            const int count = stb_vorbis_decode_memory(bytes.data(), static_cast<int>(bytes.size()),
+                                                       &channels, &rate, &decoded);
+            pcm.reset(decoded);
+            if (!pcm || count <= 0 || channels != 2 || rate != 44100) {
+                Stop();
+                return false;
+            }
+            frames = static_cast<size_t>(count);
+            output = std::make_unique<RtAudio>();
+            RtAudio::StreamParameters params{};
+            params.deviceId = output->getDefaultOutputDevice();
+            params.nChannels = 2;
+            params.firstChannel = 0;
+            unsigned int bufferFrames = 1024;
+            if (output->openStream(&params, nullptr, RTAUDIO_SINT16, 44100, &bufferFrames,
+                                   &Render, this) != RTAUDIO_NO_ERROR ||
+                output->startStream() != RTAUDIO_NO_ERROR) {
+                Stop();
+                return false;
+            }
+            return true;
+        } catch (...) {
+            Stop();
+            return false;
+        }
+    }
+};
 
 using namespace std;
 
@@ -55,6 +135,7 @@ SpellMIDI::SpellMIDI(const std::wstring& music_fs_path, std::function<void(std::
     m_port = NULL;
     m_player = NULL;
     m_volume = 0.5;
+    m_cd = std::make_unique<SpellCdAudio>();
 
     if(music_fs_path.empty())
     {
@@ -119,6 +200,8 @@ SpellMIDI::~SpellMIDI()
 // stop playback and cleanup
 void SpellMIDI::Stop()
 {
+    if (m_cd) m_cd->Stop();
+    m_file_name.clear();
     if(!m_player || !m_port)
         return;
     m_player->Pause();
@@ -150,7 +233,7 @@ int SpellMIDI::Play(SpellMIDIfile* midi)
 
     // assign to engine
     m_player->SetFile(m_file);
-    m_player->SetVolume(m_volume);
+    ApplyMusicVolume();
 
     // start playback
     m_player->Play();
@@ -191,10 +274,8 @@ int SpellMIDI::Play(std::wstring path)
 // set volume <0;1>
 void SpellMIDI::SetVolume(double volume)
 {
-    m_volume = volume;
-    if(!m_player)
-        return;
-    m_player->SetVolume(volume);
+    m_volume = (std::max)(0.0, (std::min)(1.0, volume));
+    ApplyMusicVolume();
 }
 // get volume <0;1>
 double SpellMIDI::GetVolume()
@@ -275,4 +356,63 @@ std::string SpellMIDI::GetInfo(std::wstring path)
 {
     cxxmidi::File mid(path);
     return(GetInfo(&mid));
+}
+
+
+void SpellMIDI::ApplyMusicVolume()
+{
+    const double effective = m_music_mutes ? 0.0 : m_volume;
+    if (m_player) m_player->SetVolume(effective);
+    if (m_cd) m_cd->SetVolume(effective);
+}
+
+void SpellMIDI::ConfigureOriginalMusic(FSarchive* common, const std::filesystem::path& directory)
+{
+    m_cd_directory = directory;
+    uint8_t* raw = nullptr;
+    int size = 0;
+    if (common && common->GetFile("MUSIC.DEF", &raw, &size) == 0 && raw && size > 0)
+        m_original_tracks = spellcross_original_music::Parse(
+            std::string(reinterpret_cast<const char*>(raw), static_cast<size_t>(size)));
+}
+
+void SpellMIDI::SetCdMode(bool enabled)
+{
+    if (m_cd_mode == enabled) return;
+    m_cd_mode = enabled;
+    if (enabled) ReplayOriginal();
+    else {
+        Stop();
+        if (!m_legacy_name.empty()) Play(m_legacy_name);
+    }
+}
+
+void SpellMIDI::SetOriginalContext(std::string context, std::string alias)
+{
+    alias = spellcross_original_music::Normalize(std::move(alias));
+    if (context == m_context && alias == m_alias) return;
+    m_context = std::move(context);
+    m_alias = std::move(alias);
+    if (m_cd_mode) ReplayOriginal();
+}
+
+void SpellMIDI::ReplayOriginal()
+{
+    Stop();
+    auto it = m_original_tracks.find(m_alias);
+    if (it == m_original_tracks.end()) return; // explicit none/unknown: silence
+    const auto& track = it->second;
+    if (track.cd >= 2 && track.cd <= 7 && m_cd) {
+        ApplyMusicVolume();
+        if (m_cd->Play(m_cd_directory / spellcross_original_music::TrackName(track.cd))) {
+            m_file_name = m_alias;
+            return;
+        }
+    }
+    // A missing/unreadable rip or unavailable PCM device must not prevent play.
+    for (auto* midi : m_midi)
+        if (spellcross_original_music::Normalize(midi->filename) == track.midi) {
+            Play(midi);
+            return;
+        }
 }

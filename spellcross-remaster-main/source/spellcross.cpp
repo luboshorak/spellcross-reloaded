@@ -492,6 +492,24 @@ SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::functio
 		status_list("Loading MIDI files...");
 	try {
 		midi = new SpellMIDI(files.music_fs,status_list,status_item);
+		auto musicDir = std::filesystem::current_path() / "data" / "music";
+		std::error_code musicEc;
+		if (!std::filesystem::is_directory(musicDir, musicEc)) {
+			auto root = std::filesystem::current_path();
+			// Development builds may run from nested build directories.
+			for (int depth = 0; depth < 6; ++depth) {
+				auto candidate = root / "packaging" / "music";
+				musicEc.clear();
+				if (std::filesystem::is_directory(candidate, musicEc)) {
+					musicDir = candidate;
+					break;
+				}
+				auto parent = root.parent_path();
+				if (parent == root || parent.empty()) break;
+				root = parent;
+			}
+		}
+		midi->ConfigureOriginalMusic(common_fs, musicDir);
 	}
 	catch(const runtime_error& error) {
 		this->~SpellData();
