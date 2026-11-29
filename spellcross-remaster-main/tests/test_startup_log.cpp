@@ -18,7 +18,7 @@ int main(int argc, char** argv)
     std::filesystem::create_directories(directory);
     const auto originalDirectory = std::filesystem::current_path();
     const auto path = spellcross_startup_log::Begin(directory / "spellcross.ini");
-    if (path != directory / "Spellcross-startup.log") return 3;
+    if (path != directory / "debug" / "Spellcross-startup.log") return 3;
     spellcross_startup_log::Write("ITEM", "MURY.DEF");
     // Read while the stream is still open: destruction must not be necessary.
     if (Read(path).find("ITEM: MURY.DEF") == std::string::npos) return 4;

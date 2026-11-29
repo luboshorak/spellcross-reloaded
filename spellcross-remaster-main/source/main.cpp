@@ -2871,6 +2871,14 @@ bool MyApp::OnInit()
         }
     }
 
+    // Release diagnostics keep warnings and important lifecycle records.
+    // Opt in to the full gameplay trace without rebuilding the executable.
+    const bool verboseDiagnostics = ini.GetBoolValue("STATE", "debug_verbose", false);
+    spellcross_diag::SetVerbose(verboseDiagnostics);
+    wxLog::SetVerbose(verboseDiagnostics);
+    if (!verboseDiagnostics)
+        wxLog::SetLogLevel(wxLOG_Warning);
+
     // Restore the shared mode before creating any game window. Existing
     // configs without this key start fullscreen just like a fresh install.
     spellcross_window::Fullscreen() = ini.GetBoolValue("STATE", "fullscreen", true);
@@ -3063,7 +3071,7 @@ bool MyApp::OnInit()
     string midi_name = ini.GetValue("STATE","default_midi","");
     if (spell_data->midi) {
         spell_data->midi->SetLegacyMusic(midi_name);
-        spell_data->midi->SetCdMode(ini.GetBoolValue("STATE", "original_cd_music", false));
+        spell_data->midi->SetCdMode(ini.GetBoolValue("STATE", "original_cd_music", true));
         spell_data->midi->SetOriginalContext("menu", "MUS00");
         if (!spell_data->midi->IsCdMode() && !midi_name.empty())
             spell_data->midi->Play(midi_name);

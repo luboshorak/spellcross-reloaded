@@ -459,8 +459,8 @@ Editor\data\COMMON.fs with the original game's COMMON.FS archive.
 Requires Microsoft Visual C++ Redistributable x64 on systems without it:
 https://aka.ms/vc14/vc_redist.x64.exe
 
-Crash diagnostics: after a crash, send debug.log and crash-last.txt (plus
-crash-last.dmp if needed). The included symbols\\Spellcross.pdb allows the
+Crash diagnostics: after a crash, send debug\debug.log and debug\crash-last.txt (plus
+debug\crash-last.dmp if needed). The included symbols\\Spellcross.pdb allows the
 crash report to include source file/line information when available.
 Minidumps can contain private game/user data; review before sharing.
 

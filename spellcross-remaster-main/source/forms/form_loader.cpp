@@ -114,11 +114,11 @@ FormLoader::FormLoader(wxWindow* parent,SpellData *&spell_data, wstring config_p
 	btnOK->Enable(false);
 
 	// initiate loader in its own thread
-    const auto logPath = spellcross_startup_log::Begin(config_path);
+    const auto logPath = spellcross_startup_log::Begin(config_path, std::filesystem::current_path());
     if (!logPath.empty())
         UpdateList("Startup log: " + wstring2string(logPath.wstring()));
     else
-        UpdateList("WARNING: Cannot create the startup log (config folder and temporary folder).");
+        UpdateList("WARNING: Cannot create the startup log (runtime debug folder and temporary folder).");
     UpdateList(std::string("Build: ") + SPELLCROSS_VERSION_STRING);
     loader = new std::thread([this, config_path, &spell_data]()
     {

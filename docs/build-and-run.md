@@ -24,7 +24,7 @@ cd spellcross-reloaded
 msbuild .\spellcross-remaster-main\source\spellcross_map_editor.vcxproj /m /t:Build /p:Configuration=Release /p:Platform=x64 "/p:wxwin=$HOME\vcpkg\installed\x64-windows\"
 ```
 
-The project sets its x64 output directory to `spellcross-remaster-main/builds/x64/Release/`. Debug and Release configurations differ; check the `.vcxproj` rather than assuming a toolchain-specific generated path. This review did **not** run an MSVC build.
+The project sets its x64 output directory to `spellcross-remaster-main/builds/x64/Release/`, with intermediate compiler/linker files in `spellcross-remaster-main/builds/obj/x64/Release/`. MSBuild copies the six original OGG tracks from `packaging/music` to `data/music` under its output directory when the music source directory is available. The two release packagers also stage all six tracks. A source-only checkout without the recordings can build, but cannot package the soundtrack until they are restored. Debug and Release configurations differ; check the `.vcxproj` rather than assuming a toolchain-specific generated path. This review did **not** run an MSVC build.
 
 ## Packaging game plus editor
 
@@ -46,6 +46,8 @@ last_map =
 default_midi = M_MUS04
 sound_volume = 70
 music_volume = 30
+original_cd_music = true
+debug_verbose = false
 display_scale = 125
 display_smoothing = false
 display_brightness = 100
