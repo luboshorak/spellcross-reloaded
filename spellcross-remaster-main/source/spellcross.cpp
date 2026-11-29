@@ -1236,7 +1236,29 @@ int SpellData::LoadAuxGraphics(FSarchive *fs,std::function<void(std::string)> st
 	gres.cur_move = gres.RenderCUR("DOJAZD.CUR");
 	gres.cur_attack_down = gres.RenderCUR("TARGT_D.CUR");
 	gres.cur_attack_up = gres.RenderCUR("TARGT_U.CUR");
-	gres.cur_attack_up_down = gres.RenderCUR("OTAZNIK.CUR");
+	gres.cur_attack_up_down = gres.RenderCUR("TARGT_UD.CUR");
+	gres.cur_info = gres.RenderCUR("UNT_INF.CUR");
+
+	// The printed retail manual also shows a plain crosshair. The English
+	// COMMON.FS has only the three layer-specific target cursors. Reconstruct
+	// the plain crosshair from their common original pixels: take the upper
+	// portion without the up-arrow from TARGT_D and the clean lower tip from
+	// TARGT_U. Do not bundle copyrighted assets or mutate the source sprites.
+	auto* down = gres.GetResource("TARGT_D.CUR");
+	auto* up = gres.GetResource("TARGT_U.CUR");
+	if (down && up && down->x_size == 20 && down->y_size == 24 &&
+		up->x_size == 20 && up->y_size == 21 &&
+		down->pixels.size() == 480 && up->pixels.size() == 420)
+	{
+		SpellGraphicItem generic = *down;
+		generic.y_size = 21;
+		generic.pixels.resize(420);
+		std::copy(up->pixels.begin() + 18 * 20, up->pixels.end(),
+			generic.pixels.begin() + 18 * 20);
+		gres.cur_attack = generic.RenderCUR(true);
+	}
+	else
+		gres.cur_attack = gres.RenderCUR("TARGT_D.CUR");
 
 	// unit cursor
 	gres.pnm_sipka = gres.GetPNM("SIPKA");
