@@ -445,7 +445,12 @@
     <Copy SourceFiles="@(BundledCdMusic)" DestinationFolder="$(OutDir)data\music" SkipUnchangedFiles="true" Condition="'@(BundledCdMusic)' != ''" />
     <!-- Clean only the two obsolete tracker directories from the former shared
          IntDir/OutDir layout, after a successful build using the new IntDir. -->
-    <RemoveDir Directories="$(OutDir)spellcro.1f9bd075.tlog;$(OutDir)spellcro.1f9bd075_MD.tlog" Condition="'$([System.IO.Path]::GetFullPath('$(IntDir)'))' == '$([System.IO.Path]::GetFullPath('$(ProjectDir)..\builds\obj\$(Platform)\$(Configuration)\'))' And '$([System.IO.Path]::GetFullPath('$(IntDir)'))' != '$([System.IO.Path]::GetFullPath('$(OutDir)'))'" />
+    <PropertyGroup>
+      <_ActualIntDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntDir)'))</_ActualIntDir>
+      <_ActualOutDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutDir)'))</_ActualOutDir>
+      <_DefaultIntDir>$([MSBuild]::NormalizeDirectory('$(ProjectDir)..\builds\obj\$(Platform)\$(Configuration)'))</_DefaultIntDir>
+    </PropertyGroup>
+    <RemoveDir Directories="$(OutDir)spellcro.1f9bd075.tlog;$(OutDir)spellcro.1f9bd075_MD.tlog" Condition="'$(_ActualIntDir)' == '$(_DefaultIntDir)' And '$(_ActualIntDir)' != '$(_ActualOutDir)'" />
   </Target>
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
