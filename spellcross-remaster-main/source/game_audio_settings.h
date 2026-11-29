@@ -16,6 +16,7 @@ namespace spellcross_audio_ui
         if (!data || !data->sounds || !data->sounds->channels || !data->midi)
             return;
 
+        const bool originalCdMode = data->midi->IsCdMode();
         const double originalMusic = data->midi->GetVolume();
         const double originalSfx = data->sounds->channels->GetVolume();
         wxDialog dialog(parent, wxID_ANY,
@@ -36,7 +37,7 @@ namespace spellcross_audio_ui
         auto* cdMusic = new wxCheckBox(&dialog, wxID_ANY,
             data->GetTextLanguage() == SpellLang::CZE ?
                 wxString::FromUTF8("Původní CD soundtrack") : wxString("Original CD soundtrack"));
-        cdMusic->SetValue(data->midi->IsCdMode());
+        cdMusic->SetValue(originalCdMode);
         layout->Add(cdMusic, 0, wxLEFT | wxRIGHT | wxBOTTOM, dialog.FromDIP(14));
 
         addLabel("dialog.audio.sound", "Sound volume");
@@ -67,6 +68,10 @@ namespace spellcross_audio_ui
         };
         music->Bind(wxEVT_SLIDER, [&](wxCommandEvent&) { preview(); });
         sound->Bind(wxEVT_SLIDER, [&](wxCommandEvent&) { preview(); });
+        cdMusic->Bind(wxEVT_CHECKBOX, [&](wxCommandEvent&) {
+            preview();
+            data->midi->SetCdMode(cdMusic->GetValue());
+        });
 
         if (dialog.ShowModal() == wxID_OK) {
             preview();
@@ -75,6 +80,7 @@ namespace spellcross_audio_ui
         else
         {
             data->midi->SetVolume(originalMusic);
+            data->midi->SetCdMode(originalCdMode);
             data->sounds->channels->SetVolume(originalSfx);
         }
     }

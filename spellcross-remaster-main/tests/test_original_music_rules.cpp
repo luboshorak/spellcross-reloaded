@@ -17,6 +17,22 @@ int main() {
     assert(MissionAlias("mus01", "mus05") == "MUS01");
     assert(TrackName(7) == "Spellcross [7].ogg");
 
+    MidiChannelGain mix;
+    assert(mix.Effective(0) == 100);
+    mix.SetChannel(0, 80);
+    mix.SetChannel(9, 120);
+    mix.SetGain(0.5);
+    assert(mix.Effective(0) == 40);
+    assert(mix.Effective(9) == 60);
+    mix.SetChannel(0, 100); // MIDI file volume event must preserve user gain
+    assert(mix.Effective(0) == 50);
+    mix.SetGain(0.0);
+    for (unsigned ch = 0; ch < 16; ++ch) assert(mix.Effective(ch) == 0);
+    mix.ResetChannels();
+    assert(mix.Effective(9) == 0);
+    mix.SetGain(1.0);
+    assert(mix.Effective(9) == 100);
+
     const short pcm[] = {100, -100, 200, -200, 300, -300};
     std::int16_t output[10]{};
     std::size_t position = 2;

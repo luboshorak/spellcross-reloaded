@@ -3065,6 +3065,8 @@ bool MyApp::OnInit()
         spell_data->midi->SetLegacyMusic(midi_name);
         spell_data->midi->SetCdMode(ini.GetBoolValue("STATE", "original_cd_music", false));
         spell_data->midi->SetOriginalContext("menu", "MUS00");
+        if (!spell_data->midi->IsCdMode() && !midi_name.empty())
+            spell_data->midi->Play(midi_name);
     }
 
     // default window size

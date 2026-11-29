@@ -25,6 +25,51 @@
 #define STB_VORBIS_NO_STDIO
 #include "../../third_party/stb/stb_vorbis.c"
 
+// Use standard channel volume messages instead of depending on optional
+// MIDI Master Volume SysEx support (or the application's global mixer).
+// PlayerAsync serializes MIDI messages and SetVolume under its mutex.
+class SpellMusicMidiOutput final : public cxxmidi::output::Default {
+    spellcross_original_music::MidiChannelGain mix;
+    void SendChannelGain(unsigned channel) {
+        const std::vector<uint8_t> cmd{
+            static_cast<uint8_t>(0xB0u | channel), 7u,
+            static_cast<uint8_t>(mix.Effective(channel))
+        };
+        cxxmidi::output::Default::SendCommand(&cmd);
+    }
+    void SendAllChannelGains() {
+        for (unsigned channel = 0; channel < 16; ++channel)
+            SendChannelGain(channel);
+    }
+public:
+    explicit SpellMusicMidiOutput(unsigned port) : cxxmidi::output::Default(port) {}
+    void SetVolume(double volume = 1.0) override {
+        mix.SetGain(volume);
+        SendAllChannelGains();
+    }
+    void ResetMix() {
+        mix.ResetChannels();
+        SendAllChannelGains();
+    }
+    void SendCommand(const std::vector<uint8_t>* msg) override {
+        if (!msg || msg->empty()) return;
+        const auto status = (*msg)[0];
+        const unsigned channel = status & 0x0F;
+        if (msg->size() == 3 && (status & 0xF0) == 0xB0 && (*msg)[1] == 7) {
+            mix.SetChannel(channel, (*msg)[2]);
+            SendChannelGain(channel);
+            return;
+        }
+        cxxmidi::output::Default::SendCommand(msg);
+        // GM reset and Reset All Controllers can change synth-side volume.
+        if (msg->size() == 3 && (status & 0xF0) == 0xB0 && (*msg)[1] == 121)
+            SendChannelGain(channel);
+        if (msg->size() >= 6 && status == 0xF0 && (*msg)[1] == 0x7E &&
+            (*msg)[3] == 0x09 && ((*msg)[4] == 0x01 || (*msg)[4] == 0x03))
+            ResetMix();
+    }
+};
+
 class SpellCdAudio {
     std::unique_ptr<RtAudio> output;
     std::unique_ptr<short, decltype(&std::free)> pcm{nullptr, &std::free};
@@ -145,7 +190,7 @@ SpellMIDI::SpellMIDI(const std::wstring& music_fs_path, std::function<void(std::
     // try to get first available midi port and open MIDI player
     if(status_list)
         status_list(" - Initiating MIDI playback engine...");
-    m_port = new cxxmidi::output::Default(0);
+    m_port = new SpellMusicMidiOutput(0);
     m_player = new cxxmidi::player::PlayerAsync(m_port);
 
     // load music.fs (MIDI)
@@ -230,6 +275,7 @@ int SpellMIDI::Play(SpellMIDIfile* midi)
 
     // assign to engine
     m_player->SetFile(m_file);
+    static_cast<SpellMusicMidiOutput*>(m_port)->ResetMix();
     ApplyMusicVolume();
 
     // start playback
@@ -242,8 +288,11 @@ int SpellMIDI::Play(SpellMIDIfile* midi)
 int SpellMIDI::Play(std::string name)
 {
     for(auto & mid : m_midi)
-        if(mid->filename.compare(name) == 0)
-            return(Play(mid));
+        if(mid->filename.compare(name) == 0) {
+            const int result = Play(mid);
+            if (result == 0 && !m_cd_mode) m_legacy_name = mid->filename;
+            return result;
+        }
     return(1);
 }
 
@@ -359,8 +408,9 @@ std::string SpellMIDI::GetInfo(std::wstring path)
 void SpellMIDI::ApplyMusicVolume()
 {
     const double effective = m_music_mutes ? 0.0 : m_volume;
-    if (m_player) m_player->SetVolume(effective);
+    // Update the actual PCM gain first; MIDI I/O must not delay CD volume.
     if (m_cd) m_cd->SetVolume(effective);
+    if (m_player && m_file) m_player->SetVolume(effective);
 }
 
 void SpellMIDI::ConfigureOriginalMusic(FSarchive* common, const std::filesystem::path& directory)
@@ -377,7 +427,18 @@ void SpellMIDI::SetCdMode(bool enabled)
 {
     if (m_cd_mode == enabled) return;
     m_cd_mode = enabled;
-    if (!m_context.empty()) ReplayOriginal();
+    // Always close the old backend, even if the current context is empty.
+    Stop();
+    m_file_name.clear();
+    spellcross_diag::Log(spellcross_diag::Level::Info, "MUSIC",
+        "CD soundtrack %s", enabled ? "enabled" : "disabled");
+    if (enabled) {
+        if (!m_context.empty()) ReplayOriginal();
+    } else if (!m_legacy_name.empty()) {
+        // Unchecked restores the pre-CD MIDI preference, not the new
+        // automatic mission playlist. An empty preference means silence.
+        Play(m_legacy_name);
+    }
 }
 
 void SpellMIDI::SetOriginalContext(std::string context, std::string alias)
@@ -386,11 +447,12 @@ void SpellMIDI::SetOriginalContext(std::string context, std::string alias)
     if (context == m_context && alias == m_alias) return;
     m_context = std::move(context);
     m_alias = std::move(alias);
-    ReplayOriginal();
+    if (m_cd_mode) ReplayOriginal();
 }
 
 void SpellMIDI::ReplayOriginal()
 {
+    if (!m_cd_mode) return;
     Stop();
     m_file_name.clear();
     using spellcross_diag::Level;
@@ -420,7 +482,7 @@ void SpellMIDI::ReplayOriginal()
         spellcross_diag::Log(Level::Warning, "MUSIC", "%s: CD track %02d unavailable; trying GM MIDI %s",
             m_alias.c_str(), track.cd, track.midi.c_str());
     }
-    // Use the original GM counterpart both in MIDI mode and on failed CD playback.
+    // Use the original GM counterpart only as a fallback in enabled CD mode.
     for (auto* midi : m_midi)
         if (spellcross_original_music::Normalize(midi->filename) == track.midi) {
             if (Play(midi) == 0) {

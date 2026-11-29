@@ -1,5 +1,7 @@
 #pragma once
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
@@ -41,6 +43,22 @@ inline std::string MissionAlias(const std::string& mission, const std::string& t
 inline std::string TrackName(int track) {
     return "Spellcross [" + std::to_string(track) + "].ogg";
 }
+// Keep the MIDI file's own channel mix separate from the user's music gain.
+// A new CC7 event must never overwrite the selected music volume.
+class MidiChannelGain {
+    std::array<unsigned, 16> channelVolume{};
+    double gain = 1.0;
+public:
+    MidiChannelGain() { ResetChannels(); }
+    void ResetChannels() { channelVolume.fill(100); }
+    void SetGain(double value) { gain = (std::clamp)(value, 0.0, 1.0); }
+    void SetChannel(unsigned channel, unsigned value) {
+        channelVolume.at(channel) = (std::min)(value, 127u);
+    }
+    unsigned Effective(unsigned channel) const {
+        return static_cast<unsigned>(std::lround(channelVolume.at(channel) * gain));
+    }
+};
 // RtAudio requests arbitrary buffer sizes; wrap even across several loops.
 inline void LoopStereo(const short* pcm, std::size_t frames, std::size_t& position,
                        std::int16_t* out, unsigned count, double volume) {
