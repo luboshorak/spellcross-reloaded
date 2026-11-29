@@ -8727,7 +8727,7 @@ bool SpellMap::CanQuickSelectGroup()
     return isGameMode() && !deployment_mode && !enemy_turn_running &&
         !panic_turn_running && !reaction_fire_active && reaction_fire_queue.empty() &&
         !group_move_active &&
-        (!unit_selection || (!unit_selection->isMoving() && !unit_selection->isAttacker()));
+        !IsUnitBusy(unit_selection);
 }
 
 int SpellMap::SelectQuickUnitGroup(const std::vector<int>& ids, bool append)

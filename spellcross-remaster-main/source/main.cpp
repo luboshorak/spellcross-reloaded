@@ -3226,9 +3226,30 @@ MainFrame::MainFrame(SpellMap* map, SpellData* spelldata):wxFrame(NULL, wxID_ANY
     menuGame->AppendCheckItem(ID_TacticalInfoPanel,
         spellcross_ui_locale::Tr("menu.tactical_info", "Tactical information (I)"));
     menuGame->Check(ID_TacticalInfoPanel, m_tacticalInfoVisible);
-    menuGame->AppendCheckItem(ID_QuickUnitPanel,
+    // The top-level tactical menu exposes the same commands as the compact
+    // panel, even when the panel is hidden.
+    auto* menuUnits = new wxMenu;
+    menuUnits->AppendCheckItem(ID_QuickUnitPanel,
         spellcross_ui_locale::Tr("menu.quick_units", "Quick unit selection") + "\tCtrl+U");
-    menuGame->Check(ID_QuickUnitPanel, m_quickUnitPanelVisible);
+    menuUnits->Check(ID_QuickUnitPanel, m_quickUnitPanelVisible);
+    menuUnits->AppendSeparator();
+    const wxString quickCommands[] = {
+        spellcross_ui_locale::Tr("quick_units.menu.infantry", "Infantry"),
+        spellcross_ui_locale::Tr("quick_units.menu.apc", "Armored personnel carriers"),
+        spellcross_ui_locale::Tr("quick_units.menu.tanks", "Tanks"),
+        spellcross_ui_locale::Tr("quick_units.menu.artillery", "Artillery"),
+        spellcross_ui_locale::Tr("quick_units.menu.aa", "Anti-air units"),
+        spellcross_ui_locale::Tr("quick_units.menu.radar", "Radars"),
+        spellcross_ui_locale::Tr("quick_units.menu.air", "Air units"),
+        spellcross_ui_locale::Tr("quick_units.menu.other", "Other units"),
+        spellcross_ui_locale::Tr("quick_units.menu.all", "All units"),
+        spellcross_ui_locale::Tr("quick_units.menu.same", "Same type as selected unit")
+    };
+    for (int i = 0; i < 10; ++i)
+    {
+        if (i == 8) menuUnits->AppendSeparator();
+        menuUnits->Append(ID_QuickSelectFirst + i, quickCommands[i]);
+    }
 
     // Help menu
     wxMenu* menuHelp = spellcross_help::BuildMenu();
@@ -3277,6 +3298,7 @@ MainFrame::MainFrame(SpellMap* map, SpellData* spelldata):wxFrame(NULL, wxID_ANY
     menuBar->Append(menuFile, spellcross_ui_locale::Tr("menu.file", "&File"));
     menuBar->Append(menuGame, spellcross_ui_locale::Tr("menu.game", "&Game"));
     menuBar->Append(menuOptions, spellcross_ui_locale::Tr("menu.options", "&Options"));
+    menuBar->Append(menuUnits, spellcross_ui_locale::Tr("menu.quick_unit_commands", "Units"));
     menuBar->Append(menuHelp, spellcross_ui_locale::Tr("menu.help", "&Help"));
     spellcross_menu::Install(this, menuBar);
     spellcross_help::BindControls(this);
@@ -3413,6 +3435,9 @@ Bind(wxEVT_MENU, [this](wxCommandEvent&)
     Bind(wxEVT_MENU,&MainFrame::OnSelectUnitView,this,ID_mmUnitViewMode);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { ToggleTacticalInfoPanel(); }, ID_TacticalInfoPanel);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { ToggleQuickUnitPanel(); }, ID_QuickUnitPanel);
+    Bind(wxEVT_MENU, [this](wxCommandEvent& event) {
+        SelectQuickUnits(event.GetId() - ID_QuickSelectFirst);
+    }, ID_QuickSelectFirst, ID_QuickSelectLast);
 
     Bind(wxEVT_MENU,&MainFrame::OnViewLayer,this,ID_HighlighObj);
 
@@ -6705,7 +6730,7 @@ void MainFrame::DrawQuickUnitPanel(wxDC& dc)
         ++counts[category];
         ++counts[8];
         if (active) { ++marked[category]; ++marked[8]; }
-        if (u->unit->type_id == same)
+        if (spellcross_tactical::QuickSameType(u->unit->type_id, same))
         {
             ++counts[9];
             if (active) ++marked[9];
@@ -6753,6 +6778,32 @@ void MainFrame::DrawQuickUnitPanel(wxDC& dc)
         DrawQuickUnitGlyph(dc, i, tile.x + FromDIP(4), tile.y + FromDIP(2),
             iconSize, text);
     }
+
+    // Explain the reference without making the permanent panel any larger.
+    const wxRect typeCell(panel.x + 4*cw, panel.y + ch, cw, ch);
+    if (typeCell.Contains(mouse))
+    {
+        wxString tip = same >= 0
+            ? spellcross_ui_locale::Tr("quick_units.same_hint", "Same type:") + " " +
+                wxString(char2wstringCP895(current->unit->name))
+            : spellcross_ui_locale::Tr("quick_units.same_no_reference", "Select a unit on the map first");
+        const int pad = FromDIP(5);
+        const int maxWidth = (std::max)(1, canvas->GetClientSize().x - panel.x - 2*pad);
+        while (!tip.empty() && dc.GetTextExtent(tip).x > maxWidth - 2*pad)
+            tip.RemoveLast();
+        const wxSize extent = dc.GetTextExtent(tip);
+        const int w = extent.x + 2*pad, h = extent.y + 2*pad;
+        const int x = (std::max)(panel.x, typeCell.GetRight() - w);
+        const int y = panel.y - h - FromDIP(3);
+        if (y >= 0)
+        {
+            dc.SetPen(wxPen(wxColour(105, 117, 86, 220)));
+            dc.SetBrush(wxBrush(wxColour(19, 27, 16, 230)));
+            dc.DrawRoundedRectangle(x, y, w, h, FromDIP(4));
+            dc.SetTextForeground(wxColour(213, 223, 194));
+            dc.DrawText(tip, x + pad, y + pad);
+        }
+    }
 }
 
 bool MainFrame::HandleQuickUnitPanelClick(wxMouseEvent& event)
@@ -6760,25 +6811,37 @@ bool MainFrame::HandleQuickUnitPanelClick(wxMouseEvent& event)
     const wxRect panel = QuickUnitPanelRect();
     if (!panel.Contains(event.GetPosition()) || panel.IsEmpty()) return false;
     // Every click, including a disabled or empty category, is consumed.
-    if (!event.LeftDown() || m_inspectUnit || !spell_map->CanQuickSelectGroup())
+    if (!event.LeftDown())
         return true;
     const int col = (event.GetX() - panel.x) / (panel.width / 5);
     const int row = (event.GetY() - panel.y) / (panel.height / 2);
-    const int cell = row * 5 + col;
-    if (cell < 0 || cell >= 10) return true;
+    SelectQuickUnits(row * 5 + col, event.ShiftDown());
+    return true;
+}
+
+// The menu and canvas share this command, so the category, reference and
+// tactical input guards cannot diverge.
+void MainFrame::SelectQuickUnits(int cell, bool append)
+{
+    if (cell < 0 || cell >= 10 || !QuickUnitPanelAvailable() ||
+        m_inspectUnit || !spell_map->CanQuickSelectGroup())
+        return;
     MapUnit* current = spell_map->GetSelectedUnit();
     const int same = spell_map->CanQuickSelectUnit(current) ? current->unit->type_id : -1;
+    if (cell == 9 && same < 0)
+        return;
+
     std::vector<int> ids;
     for (auto* u : spell_map->units)
     {
         if (!spell_map->CanQuickSelectUnit(u)) continue;
-        if (cell == 8 || (cell == 9 && u->unit->type_id == same) ||
-            (cell < 8 && QuickUnitCategory(u) == cell))
+        if (spellcross_tactical::QuickSelectionMatches(cell,
+                static_cast<spellcross_tactical::QuickUnitClass>(QuickUnitCategory(u)),
+                u->unit->type_id, same))
             ids.push_back(u->id);
     }
-    spell_map->SelectQuickUnitGroup(ids, event.ShiftDown());
+    spell_map->SelectQuickUnitGroup(ids, append);
     if (canvas) canvas->Refresh(false);
-    return true;
 }
 
 void MainFrame::DrawTacticalInfoPanel(wxDC& dc)

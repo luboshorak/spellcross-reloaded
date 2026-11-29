@@ -94,6 +94,7 @@ public:
     wxRect QuickUnitPanelRect();
     int QuickUnitCategory(MapUnit* unit);
     void ToggleQuickUnitPanel();
+    void SelectQuickUnits(int cell, bool append = false);
     void DrawQuickUnitPanel(wxDC& dc);
     bool HandleQuickUnitPanelClick(wxMouseEvent& event);
     wxRect m_tacticalInfoHealRect;
@@ -486,7 +487,9 @@ enum
     ID_mmOpenMapEditor,
     ID_OptionsAutoDeploy,
     ID_TacticalInfoPanel,
-    ID_QuickUnitPanel
+    ID_QuickUnitPanel,
+    ID_QuickSelectFirst,
+    ID_QuickSelectLast = ID_QuickSelectFirst + 9
 };
 
 

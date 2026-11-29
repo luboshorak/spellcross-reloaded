@@ -13,6 +13,9 @@ namespace spellcross_tactical
 
     constexpr QuickUnitClass QuickCategory(int id, bool airborne, bool radar)
     {
+        // Mobile infantry transforms between retail records 7 and 8.
+        // Match the tactical engine's live air/ground layer, not purchase class.
+        if (id == 7 || id == 8) return airborne ? QuickAir : QuickInfantry;
         if (id >= 0 && id <= 9) return QuickInfantry;
         if (id == 15 || id == 16 || (id >= 18 && id <= 20) ||
             id == 33 || id == 34) return QuickTransport;
@@ -28,6 +31,45 @@ namespace spellcross_tactical
         if (airborne) return QuickAir;
         return QuickOther;
     }
+
+    // Transformations change a record ID, not the underlying company type.
+    // These are explicit paired states from the original action definitions,
+    // not comparisons of translated display names.
+    constexpr int QuickTypeFamily(int id)
+    {
+        if (id == 8) return 7;   // Mobile infantry, airborne/landed
+        if (id == 36) return 35; // UDES turret states
+        if (id == 73) return 17; // Destructor fortress/mobile states
+        return id;
+    }
+
+    constexpr bool QuickSameType(int left, int right)
+    {
+        return left >= 0 && right >= 0 &&
+            QuickTypeFamily(left) == QuickTypeFamily(right);
+    }
+
+    constexpr bool QuickSelectionMatches(int cell, QuickUnitClass category,
+        int type, int reference)
+    {
+        return cell == 8 || (cell == 9 && QuickSameType(type, reference)) ||
+            (cell >= 0 && cell < 8 && cell == category);
+    }
+
+    static_assert(QuickCategory(7, false, false) == QuickInfantry, "Mobile infantry landed");
+    static_assert(QuickCategory(8, true, false) == QuickAir, "Mobile infantry airborne");
+    static_assert(QuickSameType(7, 8), "Mobile infantry remains the same type");
+    static_assert(QuickSameType(35, 36), "UDES remains the same type");
+    static_assert(QuickSameType(17, 73), "Destructor remains the same type");
+    static_assert(!QuickSameType(11, 12), "Abrams is not Leopard");
+    static_assert(!QuickSameType(30, 31), "Different radar models");
+    static_assert(!QuickSameType(11, -1), "No reference means no selection");
+    static_assert(QuickSelectionMatches(6, QuickCategory(8, true, false), 8, 7),
+        "Air selection includes airborne mobile infantry");
+    static_assert(!QuickSelectionMatches(0, QuickCategory(8, true, false), 8, 7),
+        "Infantry selection excludes airborne mobile infantry");
+    static_assert(QuickSelectionMatches(9, QuickAir, 8, 7),
+        "Same type includes both mobile infantry states");
 
     static_assert(QuickCategory(23, false, false) == QuickAntiAir, "Roland");
     static_assert(QuickCategory(22, false, false) == QuickAntiAir, "Gepard");
