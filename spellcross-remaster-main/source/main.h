@@ -313,6 +313,9 @@ private:
 	void ResetBoxSelectionGesture();
     void ResetTransientTacticalPointerState(const char* reason);
     void SyncTemporaryRangeViewMode();
+    bool CanCycleTacticalRangeView();
+    void CycleTacticalRangeView();
+    void ResetTemporaryRangeKeys();
 	wxRect CurrentBoxSelectionRect() const;
     void OnUnitClick_cb(int action);
     

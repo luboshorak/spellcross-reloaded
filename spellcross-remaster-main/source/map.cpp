@@ -14,6 +14,7 @@
 #include "unit_health_display.h"
 #include "destructible_health.h"
 #include "tactical_zoom.h"
+#include "tactical_range_input.h"
 #include "tactical_navigation_rules.h"
 #include "tactical_background_action_rules.h"
 #include "tactical_reaction_fire_rules.h"
@@ -8220,13 +8221,18 @@ int SpellMap::SetUnitRangeViewMode(int mode)
 
 	if (mode == UNIT_RANGE_INCREMENT)
 	{
-		// Original SPACE behaviour: Normal -> Move -> Attack -> Normal.
-		unit_range_view_mode++;
-		if (unit_range_view_mode > UNIT_RANGE_ATTACK)
-			unit_range_view_mode = UNIT_RANGE_NONE;
-
-		// SPACE selects a persistent mode until the next SPACE press.
-		unit_range_view_mode_lock = (unit_range_view_mode != UNIT_RANGE_NONE);
+        // Original SPACE behaviour: Normal -> Move -> Attack -> Normal.
+        // While RMB/M/A is held, update the saved persistent mode instead
+        // of losing the SPACE press when the temporary preview is released.
+        static_assert(UNIT_RANGE_NONE == 0 && UNIT_RANGE_MOVE == 1 &&
+            UNIT_RANGE_ATTACK == 2, "Persistent range mode values");
+        int& persistent = unit_range_temp_active
+            ? unit_range_temp_saved_mode : unit_range_view_mode;
+        persistent = spellcross_tactical::NextPersistentRangeMode(persistent);
+        if (unit_range_temp_active)
+            unit_range_temp_saved_lock = (persistent != UNIT_RANGE_NONE);
+        else
+            unit_range_view_mode_lock = (persistent != UNIT_RANGE_NONE);
 	}
 	else if (!unit_range_view_mode_lock)
 	{
@@ -8273,6 +8279,8 @@ int SpellMap::EndTemporaryUnitRangeViewMode()
 		unit_range_view_mode = unit_range_temp_saved_mode;
 		unit_range_view_mode_lock = unit_range_temp_saved_lock;
 		unit_range_temp_active = 0;
+        if (old_state != unit_range_view_mode && unit_range_view_mode == UNIT_RANGE_MOVE)
+            RefreshSelectedMovePreview();
 	}
 	return(old_state);
 }

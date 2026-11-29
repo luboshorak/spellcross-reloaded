@@ -3368,6 +3368,7 @@ MainFrame::MainFrame(SpellMap* map, SpellData* spelldata):wxFrame(NULL, wxID_ANY
     // transient gestures, not the player's selection or turn state.
     canvas->Bind(wxEVT_KILL_FOCUS, [this](wxFocusEvent& event) {
         ResetTransientTacticalPointerState("canvas-focus-lost");
+        ResetTemporaryRangeKeys();
         event.Skip();
     });
     canvas->Bind(wxEVT_SIZE, [this](wxSizeEvent& event) {
@@ -3388,6 +3389,7 @@ MainFrame::MainFrame(SpellMap* map, SpellData* spelldata):wxFrame(NULL, wxID_ANY
         if (!event.GetActive())
         {
             ResetTransientTacticalPointerState("frame-deactivated");
+            ResetTemporaryRangeKeys();
             ReleaseTacticalCursorClip();
             m_edgePan.Reset();
             m_lastEdgePanTick = {};
@@ -3560,6 +3562,17 @@ Bind(wxEVT_MENU, [this](wxCommandEvent&)
         {
             if (!event.IsAutoRepeat())
                 ToggleQuickUnitPanel();
+            return;
+        }
+
+        // SPACE belongs to the tactical frame, even when the fullscreen
+        // toolbar or a native HUD child owns keyboard focus. Consume one
+        // physical press here before the focus-dependent canvas handler.
+        if (consoleKey == WXK_SPACE && !event.ControlDown() &&
+            !event.AltDown() && !event.ShiftDown() && CanCycleTacticalRangeView())
+        {
+            if (!event.IsAutoRepeat())
+                CycleTacticalRangeView();
             return;
         }
 
@@ -5238,17 +5251,32 @@ void MainFrame::OnResetUnitView(wxCommandEvent& event)
     canvas->Refresh();
 }
 
-// cycle unit range view modes
+// The menu and keyboard share the same single-unit tactical policy.
+bool MainFrame::CanCycleTacticalRangeView()
+{
+    return spell_map && spell_map->IsLoaded() && spell_map->isGameMode() &&
+        !spell_map->IsGroupMode() && !inSubForm() && !m_deployment_active &&
+        !m_mission_end_flow && !m_mission_result_visible && !m_inspectUnit &&
+        !m_nativeMenuOpen;
+}
+
+void MainFrame::CycleTacticalRangeView()
+{
+    if (!CanCycleTacticalRangeView()) return;
+    spell_map->SetUnitRangeViewMode(SpellMap::UNIT_RANGE_INCREMENT);
+    if (canvas) canvas->Refresh(false);
+}
+
 void MainFrame::OnSelectUnitView(wxCommandEvent& event)
 {
-    if(!spell_map->IsLoaded())
-        return;
-
-    if(spell_map->isGameMode())
+    // Native menus may dispatch a command before MENU_CLOSE on some ports.
+    // The explicit menu command is valid even while that menu is closing.
+    if (spell_map && spell_map->IsLoaded() && spell_map->isGameMode() &&
+        !spell_map->IsGroupMode() && !inSubForm() && !m_deployment_active &&
+        !m_mission_end_flow && !m_mission_result_visible && !m_inspectUnit)
     {
-        // game mode unti range view selection
         spell_map->SetUnitRangeViewMode(SpellMap::UNIT_RANGE_INCREMENT);
-        canvas->Refresh();
+        if (canvas) canvas->Refresh(false);
     }
 }
 
@@ -8063,6 +8091,15 @@ void MainFrame::ResetTransientTacticalPointerState(const char* reason)
         canvas->Refresh();
 }
 
+void MainFrame::ResetTemporaryRangeKeys()
+{
+    if (!m_rangeMoveKeyDown && !m_rangeAttackKeyDown) return;
+    m_rangeMoveKeyDown = false;
+    m_rangeAttackKeyDown = false;
+    SyncTemporaryRangeViewMode();
+    if (canvas) canvas->Refresh(false);
+}
+
 void MainFrame::SyncTemporaryRangeViewMode()
 {
     if (!spell_map || !spell_map->IsLoaded() || !spell_map->isGameMode())
@@ -8817,10 +8854,12 @@ void MainFrame::OnCanvasKeyDown(wxKeyEvent& event)
     // Group mode owns its own controls and intentionally suppresses these.
     if(spell_map->isGameMode() && !spell_map->IsGroupMode())
     {
-        if(key == WXK_SPACE)
+        if(key == WXK_SPACE && !event.ControlDown() &&
+            !event.AltDown() && !event.ShiftDown() && CanCycleTacticalRangeView())
         {
-            spell_map->SetUnitRangeViewMode(SpellMap::UNIT_RANGE_INCREMENT);
-            if(canvas) canvas->Refresh();
+            // Fallback for ports which deliver KEY_DOWN without CHAR_HOOK.
+            if (!event.IsAutoRepeat())
+                CycleTacticalRangeView();
             return;
         }
 
