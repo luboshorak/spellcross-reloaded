@@ -27,8 +27,9 @@ No original files are distributed in the repo.
 Interaction: reuse the current click action bitmask, distinguish single
 target from stacked visible layers, two fire layers from mixed actions,
 show WAIT for global tactical input locks including reaction fire, group
-movement and quick group actions. Keep the existing deployment and HUD
-semantics. Refresh stationary cursor at 10 Hz, including after camera pan,
+movement and quick group actions, including when the pointer remains on End
+Turn. Keep the existing deployment and idle HUD semantics, and restore the
+pointer for the mission debrief. Refresh stationary cursor at 10 Hz, including after camera pan,
 keyboard selection and turn changes. This is a UI-only change: no combat,
 movement, visibility, AP, AI or input rules are modified.
 

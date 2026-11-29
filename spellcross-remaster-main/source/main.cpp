@@ -5384,6 +5384,10 @@ void MainFrame::ShowMissionResultOverlay()
     m_mission_result_pending_show = false;
     m_mission_result_stats = spell_map ? spell_map->GetMissionLossStats() : SpellMap::MissionLossStats{};
     m_mission_result_visible = true;
+    if (spell_data && spell_data->gres.cur_pointer && spell_data->gres.cur_pointer->IsOk())
+        SetCursor(*spell_data->gres.cur_pointer);
+    else
+        SetCursor(*wxSTANDARD_CURSOR);
     m_mission_result_stage = MissionResultStage::Debrief;
     m_mission_debrief_scroll_line = 0;
     m_mission_debrief_dragging = false;
@@ -7794,8 +7798,9 @@ void MainFrame::OnHUDbuttonsMouseEnter(wxMouseEvent& event)
         }
     }
 
-    // default game cursor
-    SetCursor(*spell_data->gres.cur_pointer);
+    // Keep WAIT visible even when the pointer stays on End Turn.
+    if (canvas && spell_map && spell_map->IsLoaded())
+        UpdateTacticalMapCursor(canvas->ScreenToClient(wxGetMousePosition()), wxGetKeyState(WXK_SHIFT));
 }
 void MainFrame::OnHUDbuttonsLeave(wxMouseEvent& event)
 {
@@ -8654,6 +8659,15 @@ void MainFrame::UpdateTacticalMapCursor(const wxPoint& position, bool shift_down
     if (inUnitOptions() || m_unitInfoDialogOpen || m_mission_result_visible ||
         m_mission_end_flow || m_nativeMenuOpen)
         return;
+    const bool waiting = spell_map->isGameMode() &&
+        (std::strcmp(spell_map->GetTacticalInputBlockReason(), "none") != 0 ||
+         spell_map->IsActiveGroupMoving() || spell_map->IsQuickGroupActionRunning());
+    if (waiting)
+    {
+        if (gres.cur_wait && gres.cur_wait->IsOk()) show(gres.cur_wait);
+        else SetCursor(wxCursor(wxCURSOR_WAIT));
+        return;
+    }
     if (QuickUnitOverlayContains(position) ||
         spellcross_display::ToLogical(position.y) >=
             spell_map->GetHUDtop(spellcross_display::ToLogical(position.x)) ||
@@ -8666,15 +8680,6 @@ void MainFrame::UpdateTacticalMapCursor(const wxPoint& position, bool shift_down
     if (m_deployment_active)
     {
         show(IsDeploymentSquare(at) ? gres.cur_move : gres.cur_pointer);
-        return;
-    }
-    const bool waiting = spell_map->isGameMode() &&
-        (std::strcmp(spell_map->GetTacticalInputBlockReason(), "none") != 0 ||
-         spell_map->IsActiveGroupMoving() || spell_map->IsQuickGroupActionRunning());
-    if (waiting)
-    {
-        if (gres.cur_wait && gres.cur_wait->IsOk()) show(gres.cur_wait);
-        else SetCursor(wxCursor(wxCURSOR_WAIT));
         return;
     }
     if (m_inspectUnit)
@@ -8749,9 +8754,11 @@ void MainFrame::RefreshStationaryTacticalCursor(std::chrono::steady_clock::time_
         spellcross_display::ToLogical(position.y) <
             spell_map->GetHUDtop(spellcross_display::ToLogical(position.x)))
     {
-        // Re-evaluate the current map position after edge scrolling or zoom.
+        // PanBy already invalidates hit-testing; do not generate fake mouse
+        // motion (or mark an unchanged pointer as moved) on every timer tick.
         const auto point = TacticalMousePoint(position);
-        spell_map->scroller.Move(point.x, point.y);
+        if (spell_map->scroller.GetCursor() != std::make_tuple(point.x, point.y))
+            spell_map->scroller.Move(point.x, point.y);
     }
     UpdateTacticalMapCursor(position, wxGetKeyState(WXK_SHIFT));
 }
@@ -8827,7 +8834,7 @@ void MainFrame::OnCanvasMouseMove(wxMouseEvent& event)
         spell_map->scroller.Idle();
         last_in_hud = true;
         spell_map->ClearSelections();
-        SetCursor(*spell_data->gres.cur_pointer);
+        UpdateTacticalMapCursor(event.GetPosition(), event.ShiftDown());
     }
     else
     {
