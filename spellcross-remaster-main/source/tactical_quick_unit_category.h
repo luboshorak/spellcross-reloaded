@@ -49,12 +49,39 @@ namespace spellcross_tactical
             QuickTypeFamily(left) == QuickTypeFamily(right);
     }
 
+    // Scout is an overlapping role, not an exclusive unit category.
+    // The player decides whether experience/upgrades make a scout suitable.
+    constexpr int QuickScout = 10;
+    constexpr int QuickSelectionCount = 11;
+    constexpr bool QuickIsScout(int type)
+    {
+        const int family = QuickTypeFamily(type);
+        return family == 2 || family == 29 || family == 32 || family == 35;
+    }
+
     constexpr bool QuickSelectionMatches(int cell, QuickUnitClass category,
         int type, int reference)
     {
         return cell == 8 || (cell == 9 && QuickSameType(type, reference)) ||
+            (cell == QuickScout && QuickIsScout(type)) ||
             (cell >= 0 && cell < 8 && cell == category);
     }
+
+    static_assert(QuickIsScout(2), "Rangers");
+    static_assert(QuickIsScout(29), "Hummer");
+    static_assert(QuickIsScout(32), "MI24");
+    static_assert(QuickIsScout(35) && QuickIsScout(36), "Both UDES states");
+    static_assert(!QuickIsScout(17) && !QuickIsScout(73), "Destructor is not a scout");
+    static_assert(!QuickIsScout(7) && !QuickIsScout(8), "Mobile infantry is not a scout");
+    static_assert(!QuickIsScout(0) && !QuickIsScout(30) && !QuickIsScout(80), "Other units excluded");
+    static_assert(QuickSelectionMatches(QuickScout, QuickTank, 36, -1), "Scout needs no reference");
+    static_assert(QuickSelectionMatches(2, QuickTank, 36, -1), "UDES remains a tank");
+    static_assert(QuickSelectionMatches(QuickScout, QuickOther, 29, -1) &&
+        QuickSelectionMatches(7, QuickOther, 29, -1), "Hummer remains Other");
+    static_assert(QuickSelectionMatches(QuickScout, QuickAir, 32, -1) &&
+        QuickSelectionMatches(6, QuickAir, 32, -1), "MI24 remains Air");
+    static_assert(QuickSelectionMatches(QuickScout, QuickInfantry, 2, -1) &&
+        QuickSelectionMatches(0, QuickInfantry, 2, -1), "Rangers remain Infantry");
 
     static_assert(QuickCategory(7, false, false) == QuickInfantry, "Mobile infantry landed");
     static_assert(QuickCategory(8, true, false) == QuickAir, "Mobile infantry airborne");

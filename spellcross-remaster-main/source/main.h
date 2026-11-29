@@ -499,7 +499,7 @@ enum
     ID_TacticalInfoPanel,
     ID_QuickUnitPanel,
     ID_QuickSelectFirst,
-    ID_QuickSelectLast = ID_QuickSelectFirst + 9,
+    ID_QuickSelectLast = ID_QuickSelectFirst + 10,
     ID_QuickActionFirst,
     ID_QuickActionLast = ID_QuickActionFirst + 7
 };

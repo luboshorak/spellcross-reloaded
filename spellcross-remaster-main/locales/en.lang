@@ -558,3 +558,5 @@ quick_units.action.radar_on=Radar on
 quick_units.action.radar_off=Radar off
 quick_units.action.turret_up=Turret up
 quick_units.action.turret_down=Turret down
+quick_units.scout=Scout
+quick_units.menu.scout=Scout

@@ -3244,9 +3244,14 @@ MainFrame::MainFrame(SpellMap* map, SpellData* spelldata):wxFrame(NULL, wxID_ANY
         spellcross_ui_locale::Tr("quick_units.menu.air", "Air units"),
         spellcross_ui_locale::Tr("quick_units.menu.other", "Other units"),
         spellcross_ui_locale::Tr("quick_units.menu.all", "All units"),
-        spellcross_ui_locale::Tr("quick_units.menu.same", "Same type as selected unit")
+        spellcross_ui_locale::Tr("quick_units.menu.same", "Same type as selected unit"),
+        spellcross_ui_locale::Tr("quick_units.menu.scout", "Scout")
     };
-    for (int i = 0; i < 10; ++i)
+    static_assert(sizeof(quickCommands) / sizeof(quickCommands[0]) ==
+        spellcross_tactical::QuickSelectionCount, "Quick command menu size");
+    static_assert(ID_QuickSelectLast - ID_QuickSelectFirst + 1 ==
+        spellcross_tactical::QuickSelectionCount, "Quick command ID range");
+    for (int i = 0; i < spellcross_tactical::QuickSelectionCount; ++i)
     {
         if (i == 8) menuUnits->AppendSeparator();
         menuUnits->Append(ID_QuickSelectFirst + i, quickCommands[i]);
@@ -6630,7 +6635,7 @@ wxRect MainFrame::QuickUnitPanelRect()
     if (!m_quickUnitPanelVisible || !QuickUnitPanelAvailable())
         return wxRect();
     const int x = FromDIP(5), gap = FromDIP(3);
-    const int w = 5 * FromDIP(46), h = 2 * FromDIP(37);
+    const int w = 6 * FromDIP(46), h = 2 * FromDIP(37);
     const wxSize size = canvas->GetClientSize();
     if (size.x < w * 2 || size.y < h * 4)
         return wxRect();
@@ -6644,6 +6649,16 @@ wxRect MainFrame::QuickUnitPanelRect()
     if (hudTop - h - gap < size.y / 3)
         return wxRect();
     return wxRect(x, hudTop - h - gap, w, h);
+}
+
+// Keep all ten established tile positions. The new Scout role occupies a
+// single full-height narrow column on their right, not an extra panel row.
+static wxRect QuickSelectionCell(const wxRect& panel, int index)
+{
+    const int cw = panel.width / 6, ch = panel.height / 2;
+    if (index == spellcross_tactical::QuickScout)
+        return wxRect(panel.x + 5*cw, panel.y, cw, panel.height);
+    return wxRect(panel.x + (index % 5)*cw, panel.y + (index / 5)*ch, cw, ch);
 }
 
 // A pair of directional buttons appears only for capabilities in the group.
@@ -6775,6 +6790,12 @@ static void DrawQuickUnitGlyph(wxDC& dc, int category, int x, int y, int size,
     case 9: // type, matched stacked cards
         rect(3,3,15,15); rect(9,9,22,22);
         line(12,13,19,13); line(12,17,19,17); break;
+    case spellcross_tactical::QuickScout: // binoculars
+        rect(4,4,9,10,true); rect(15,4,20,10,true);
+        poly({{4,9},{9,9},{11,17},{11,20},{1,20},{1,17}},true);
+        poly({{15,9},{20,9},{23,17},{23,20},{13,20},{13,17}},true);
+        line(10,12,14,12); line(10,14,14,14);
+        circle(6,19,5); circle(18,19,5); break;
     }
 }
 
@@ -6792,23 +6813,26 @@ void MainFrame::DrawQuickUnitPanel(wxDC& dc)
         spellcross_ui_locale::Tr("quick_units.air", "Air"),
         spellcross_ui_locale::Tr("quick_units.other", "Other"),
         spellcross_ui_locale::Tr("quick_units.all", "All"),
-        spellcross_ui_locale::Tr("quick_units.same", "Type")
+        spellcross_ui_locale::Tr("quick_units.same", "Type"),
+        spellcross_ui_locale::Tr("quick_units.scout", "Scout")
     };
-    int counts[10] = {}, marked[10] = {};
+    static_assert(sizeof(labels) / sizeof(labels[0]) ==
+        spellcross_tactical::QuickSelectionCount, "Quick panel label count");
+    int counts[spellcross_tactical::QuickSelectionCount] = {};
+    int marked[spellcross_tactical::QuickSelectionCount] = {};
     MapUnit* current = spell_map->GetSelectedUnit();
     const int same = spell_map->CanQuickSelectUnit(current) ? current->unit->type_id : -1;
     for (auto* u : spell_map->units)
     {
         if (!spell_map->CanQuickSelectUnit(u)) continue;
-        const int category = QuickUnitCategory(u);
+        const auto category = static_cast<spellcross_tactical::QuickUnitClass>(QuickUnitCategory(u));
         const bool active = spell_map->IsUnitInActiveGroup(u);
-        ++counts[category];
-        ++counts[8];
-        if (active) { ++marked[category]; ++marked[8]; }
-        if (spellcross_tactical::QuickSameType(u->unit->type_id, same))
+        for (int i = 0; i < spellcross_tactical::QuickSelectionCount; ++i)
         {
-            ++counts[9];
-            if (active) ++marked[9];
+            if (!spellcross_tactical::QuickSelectionMatches(i, category, u->unit->type_id, same))
+                continue;
+            ++counts[i];
+            if (active) ++marked[i];
         }
     }
 
@@ -6816,12 +6840,11 @@ void MainFrame::DrawQuickUnitPanel(wxDC& dc)
         GetToolBar()->GetFont() : spellcross_menu::MenuFont();
     dc.SetFont(font);
     dc.SetBackgroundMode(wxTRANSPARENT);
-    const int cw = panel.width / 5, ch = panel.height / 2;
     const bool ready = !m_inspectUnit && spell_map->CanQuickSelectGroup();
     const wxPoint mouse = canvas->ScreenToClient(wxGetMousePosition());
-    for (int i = 0; i < 10; ++i)
+    for (int i = 0; i < spellcross_tactical::QuickSelectionCount; ++i)
     {
-        const wxRect cell(panel.x + (i % 5) * cw, panel.y + (i / 5) * ch, cw, ch);
+        const wxRect cell = QuickSelectionCell(panel, i);
         const bool enabled = counts[i] > 0 && ready;
         const bool selected = counts[i] > 0 && marked[i] == counts[i];
         const bool hovered = enabled && cell.Contains(mouse);
@@ -6850,8 +6873,15 @@ void MainFrame::DrawQuickUnitPanel(wxDC& dc)
         const int iconSize = (std::max)(1, (std::min)(FromDIP(19),
             (std::min)(labelY - tile.y - FromDIP(2),
                 tile.width - dc.GetTextExtent(number).x - FromDIP(7))));
-        DrawQuickUnitGlyph(dc, i, tile.x + FromDIP(4), tile.y + FromDIP(2),
-            iconSize, text);
+        if (i == spellcross_tactical::QuickScout)
+        {
+            const int scoutSize = (std::min)(FromDIP(27), tile.width - FromDIP(8));
+            DrawQuickUnitGlyph(dc, i, tile.x + (tile.width - scoutSize) / 2,
+                tile.y + (tile.height - scoutSize) / 2, scoutSize, text);
+        }
+        else
+            DrawQuickUnitGlyph(dc, i, tile.x + FromDIP(4), tile.y + FromDIP(2),
+                iconSize, text);
     }
 
     const auto actions = QuickActionTiles();
@@ -6892,7 +6922,7 @@ void MainFrame::DrawQuickUnitPanel(wxDC& dc)
     }
 
     // Explain the reference without making the permanent panel any larger.
-    const wxRect typeCell(panel.x + 4*cw, panel.y + ch, cw, ch);
+    const wxRect typeCell = QuickSelectionCell(panel, 9);
     if (typeCell.Contains(mouse))
     {
         wxString tip = same >= 0
@@ -6932,9 +6962,12 @@ bool MainFrame::HandleQuickUnitPanelClick(wxMouseEvent& event)
     // Every click, including a disabled or empty category, is consumed.
     if (!event.LeftDown())
         return true;
-    const int col = (event.GetX() - panel.x) / (panel.width / 5);
-    const int row = (event.GetY() - panel.y) / (panel.height / 2);
-    SelectQuickUnits(row * 5 + col, event.ShiftDown());
+    for (int i = 0; i < spellcross_tactical::QuickSelectionCount; ++i)
+        if (QuickSelectionCell(panel, i).Contains(event.GetPosition()))
+        {
+            SelectQuickUnits(i, event.ShiftDown());
+            break;
+        }
     return true;
 }
 
@@ -6942,7 +6975,7 @@ bool MainFrame::HandleQuickUnitPanelClick(wxMouseEvent& event)
 // tactical input guards cannot diverge.
 void MainFrame::SelectQuickUnits(int cell, bool append)
 {
-    if (cell < 0 || cell >= 10 || !QuickUnitPanelAvailable() ||
+    if (cell < 0 || cell >= spellcross_tactical::QuickSelectionCount || !QuickUnitPanelAvailable() ||
         m_inspectUnit || !spell_map->CanQuickSelectGroup())
         return;
     MapUnit* current = spell_map->GetSelectedUnit();

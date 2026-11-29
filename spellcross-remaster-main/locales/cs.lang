@@ -558,3 +558,5 @@ quick_units.action.radar_on=Radar zap.
 quick_units.action.radar_off=Radar vyp.
 quick_units.action.turret_up=Věž nahoru
 quick_units.action.turret_down=Věž dolů
+quick_units.scout=Scout
+quick_units.menu.scout=Scout
