@@ -1,7 +1,7 @@
 name: Fullscreen menu regression
 on:
   push:
-    branches: [main, feature/fullscreen-menu, experimental-features, experiment/advanced-rendering]
+    branches: [main, feature/fullscreen-menu, experimental-features, experiment/advanced-rendering, feature/original-cd-soundtrack]
   pull_request:
     paths:
       # This job runs the entire Python regression suite: changes to tests
@@ -33,6 +33,10 @@ on:
       - 'spellcross-remaster-main/tests/test_tactical_box_selection.cpp'
       - 'spellcross-remaster-main/source/game_menu_bar.h'
       - 'spellcross-remaster-main/source/game_audio_settings.h'
+      - 'spellcross-remaster-main/source/spell_midi.cpp'
+      - 'spellcross-remaster-main/source/spell_midi.h'
+      - 'spellcross-remaster-main/source/original_music_rules.h'
+      - 'third_party/stb/**'
       - 'spellcross-remaster-main/source/game_dialogs.h'
       - 'spellcross-remaster-main/source/display_settings.h'
       - 'spellcross-remaster-main/source/game_controls.h'
@@ -194,7 +198,7 @@ jobs:
           & $boxSelectionTest
           if ($LASTEXITCODE -ne 0) { throw 'Box-selection test failed' }
           $source = Join-Path $PWD 'spellcross-remaster-main/source'
-          foreach ($file in @('main.cpp', 'map.cpp', 'spell_units.cpp', 'spell_map_event.cpp', 'forms/form_level.cpp', 'forms/form_video_box.cpp', 'forms/form_mmenu.cpp', 'forms/form_about.cpp')) {
+          foreach ($file in @('main.cpp', 'map.cpp', 'spell_units.cpp', 'spell_map_event.cpp', 'forms/form_level.cpp', 'forms/form_video_box.cpp', 'forms/form_mmenu.cpp', 'forms/form_about.cpp', 'spell_midi.cpp', 'spellcross.cpp')) {
             $object = Join-Path $env:RUNNER_TEMP ([IO.Path]::GetFileName($file) + '.obj')
             & cl.exe /nologo /c /std:c++23 /EHsc /MD /utf-8 /D_UNICODE /DUNICODE /D__WXMSW__ /DWXUSINGDLL /DNOMINMAX /D_HAS_STD_BYTE=0 /D_WINSOCKAPI_ /D__WINDOWS_DS__ /D_CRT_SECURE_NO_WARNINGS "/I$source" "/I$include" "/I$setupInclude" (Join-Path $source $file) "/Fo:$object"
             if ($LASTEXITCODE -ne 0) { throw "Tactical source compilation failed: $file" }
