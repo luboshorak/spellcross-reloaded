@@ -41,3 +41,16 @@ Manual verification still required in Windows/Linux: hover friendly, valid
 and invalid enemies, ground/air stacks, destroyable objects, deployment,
 info mode, enemy turn and reaction fire with stationary pointer, return
 to player turn, group controls and overlays.
+
+## Player attack wait state
+
+The user's live observation of the original game establishes that WAIT is
+also shown during the player's own attack, while another shot is temporarily
+blocked. Reloaded now derives this from the selected shooter's non-IDLE
+attack state (or KAMIKAZE special action), not from AP or remaining shots.
+It refreshes after an accepted shot and when Tick changes the wait state;
+when the animation finishes the normal action cursor is restored even if the
+mouse has not moved. Selection of a different idle company does not inherit
+the old company's attack lock. This does not block additional input or modify
+combat mechanics. The exact DOS behavior when selecting another company mid-shot
+still needs live comparison.

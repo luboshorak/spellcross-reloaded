@@ -4,6 +4,16 @@ namespace spellcross_tactical
 {
 enum class TacticalCursor { Pointer, Move, Select, Attack, AttackGround, AttackAir, ChooseAttack, ChooseAction };
 
+// A regular attack occupies its shooter until the engine finishes all
+// attack states, even if the remaining AP already permits another shot.
+// Kamikaze uses a special-action state instead of the regular attack state.
+// Zero remaining shots on an idle unit is NOT a transient wait condition.
+constexpr bool TacticalCursorWaiting(bool global_input_blocked,
+    bool selected_attack_running, bool selected_kamikaze_running)
+{
+    return global_input_blocked || selected_attack_running || selected_kamikaze_running;
+}
+
 struct CursorChoices
 {
     bool move, select, ground, air, attack, layered_select, stacked;

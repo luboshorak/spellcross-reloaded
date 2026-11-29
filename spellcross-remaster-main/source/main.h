@@ -291,6 +291,7 @@ private:
     void OnTimer(wxTimerEvent& event);
     void UpdateTacticalEdgePan(std::chrono::steady_clock::time_point now);
     void UpdateTacticalCursorClip();
+    bool IsTacticalCursorWaiting();
     void UpdateTacticalMapCursor(const wxPoint& position, bool shift_down);
     void RefreshStationaryTacticalCursor(std::chrono::steady_clock::time_point now);
     void ReleaseTacticalCursorClip();

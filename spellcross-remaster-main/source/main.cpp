@@ -6208,7 +6208,15 @@ void MainFrame::OnTimer(wxTimerEvent& event)
         const bool enemyPhaseBefore = spell_map->IsEnemyTurnRunning();
         const int roundBefore = spell_map->GetTacticalRound();
         const bool groupActionBefore = spell_map->IsQuickGroupActionRunning();
+        const bool cursorWaitingBefore = IsTacticalCursorWaiting();
         const bool changed = spell_map->Tick();
+        if (cursorWaitingBefore != IsTacticalCursorWaiting())
+        {
+            // Release WAIT as soon as the attack state becomes idle, rather
+            // than waiting for movement of the mouse or the next 100ms poll.
+            m_nextTacticalCursorRefresh = {};
+            RefreshStationaryTacticalCursor(now);
+        }
         if (changed || ((m_tacticalInfoVisible || m_quickUnitPanelVisible) &&
             (enemyPhaseBefore != spell_map->IsEnemyTurnRunning() ||
              roundBefore != spell_map->GetTacticalRound() ||
@@ -8646,6 +8654,23 @@ void MainFrame::OnCanvasMouseLeave(wxMouseEvent& event)
     spell_map->scroller.Idle();
     if (m_tacticalInfoVisible && canvas) canvas->Refresh(false);
 }
+bool MainFrame::IsTacticalCursorWaiting()
+{
+    if (!spell_map || !spell_map->IsLoaded() || !spell_map->isGameMode() || m_deployment_active)
+        return false;
+    const bool global_block =
+        std::strcmp(spell_map->GetTacticalInputBlockReason(), "none") != 0 ||
+        spell_map->IsActiveGroupMoving() || spell_map->IsQuickGroupActionRunning();
+    // Attack() refuses a new shot while the selected shooter is still in
+    // DIR/SHOT/FLIGHT/HIT/cleanup. Do not infer this from remaining AP, which
+    // may already have been deducted before impact. Selection of another
+    // idle unit must not inherit the previous shooter's wait cursor.
+    const auto* selected = spell_map->GetSelectedUnit();
+    return spellcross_tactical::TacticalCursorWaiting(global_block,
+        selected && selected->attack_state != MapUnit::ATTACK_STATE::IDLE,
+        selected && selected->action_state == MapUnit::ACTION_STATE::KAMIKAZE);
+}
+
 // Resolve the cursor from the same authoritative options used by click handling.
 void MainFrame::UpdateTacticalMapCursor(const wxPoint& position, bool shift_down)
 {
@@ -8659,10 +8684,7 @@ void MainFrame::UpdateTacticalMapCursor(const wxPoint& position, bool shift_down
     if (inUnitOptions() || m_unitInfoDialogOpen || m_mission_result_visible ||
         m_mission_end_flow || m_nativeMenuOpen)
         return;
-    const bool waiting = spell_map->isGameMode() &&
-        (std::strcmp(spell_map->GetTacticalInputBlockReason(), "none") != 0 ||
-         spell_map->IsActiveGroupMoving() || spell_map->IsQuickGroupActionRunning());
-    if (waiting)
+    if (IsTacticalCursorWaiting())
     {
         if (gres.cur_wait && gres.cur_wait->IsOk()) show(gres.cur_wait);
         else SetCursor(wxCursor(wxCURSOR_WAIT));
@@ -9226,7 +9248,14 @@ void MainFrame::OnUnitClick_cb(int option)
         // when only one attack layer exists) may resolve either layer.
         const int target_layer = (option & SpellMap::UNIT_OPT_UPPER) ? 1
             : (option & SpellMap::UNIT_OPT_LOWER) ? 0 : -1;
-        spell_map->Attack(select_pos, target_layer);
+        if (spell_map->Attack(select_pos, target_layer) == 0)
+        {
+            // The attack state is already active before the first timer tick.
+            // If a native action chooser is still closing, the normal timer
+            // refresh will pick up the new state as soon as it is dismissed.
+            m_nextTacticalCursorRefresh = {};
+            RefreshStationaryTacticalCursor(std::chrono::steady_clock::now());
+        }
     }
 }
 
