@@ -62,6 +62,7 @@
 #include "release_update.h"
 #include "main.h"
 #include "tactical_range_input.h"
+#include "tactical_quick_unit_category.h"
 #include "campaign_company_identity.h"
 #include "unit_health_display.h"
 #include "other.h"
@@ -6606,34 +6607,75 @@ void MainFrame::ToggleQuickUnitPanel()
     if (canvas) canvas->Refresh(false);
 }
 
-// Retail type IDs are stable across the Czech/English definitions. The
-// strategic catalog is authoritative when available; the fallback IDs come
-// from data/units.json for standalone missions. Air/radar are actual unit
-// capabilities, and MLRS is the artillery exception listed as Other there.
+// Use a single tactical classification for drawing/counting and selection.
+// Strategic re-arm categories fall back to broad target armor classes; that
+// fallback is inappropriate here (e.g. Roland and Destructor are not guns).
 int MainFrame::QuickUnitCategory(MapUnit* u)
 {
-    if (!u || !u->unit) return 7;
-    auto* rec = u->unit;
-    const int id = rec->type_id;
-    if (rec->isAir()) return 6;
-    if (rec->isActionToggleRadar() || id == 30 || id == 31) return 5;
-    if (id == 28) return 3;
-    if (m_strategicLevel)
+    if (!u || !u->unit) return spellcross_tactical::QuickOther;
+    const auto* rec = u->unit;
+    return spellcross_tactical::QuickCategory(rec->type_id,
+        u->unit->isAir() != 0, u->unit->isActionToggleRadar() != 0);
+}
+
+// Small, original line pictograms drawn in device space. They do not depend
+// on a representative unit's sprite or on which company was selected first.
+static void DrawQuickUnitGlyph(wxDC& dc, int category, int x, int y, int size,
+    const wxColour& colour)
+{
+    const auto p = [&](int px, int py) {
+        return wxPoint(x + px * size / 20, y + py * size / 20);
+    };
+    const auto line = [&](int x1, int y1, int x2, int y2) {
+        dc.DrawLine(p(x1,y1), p(x2,y2));
+    };
+    const auto box = [&](int x1, int y1, int x2, int y2) {
+        const auto a = p(x1,y1), b = p(x2,y2);
+        dc.DrawRoundedRectangle(a.x, a.y, (std::max)(1,b.x-a.x),
+            (std::max)(1,b.y-a.y), (std::max)(1,size/12));
+    };
+    const auto circle = [&](int cx, int cy, int r) {
+        dc.DrawCircle(p(cx,cy), (std::max)(1,r*size/20));
+    };
+    dc.SetPen(wxPen(colour, (std::max)(1,size/12)));
+    dc.SetBrush(*wxTRANSPARENT_BRUSH);
+    switch (category)
     {
-        const auto cat = m_strategicLevel->GetUnitCategoryName(id);
-        if (cat == "Infantry") return 0;
-        if (cat == "Transporters") return 1;
-        if (cat == "Tanks") return 2;
-        if (cat == "Artillery") return 3;
-        if (cat == "AA units") return 4;
-        if (cat == "Aerial guns") return 6;
+    case 0: // infantry: two soldiers
+        circle(7,4,2); circle(14,6,2);
+        line(7,7,7,13); line(3,10,7,7); line(7,7,10,10);
+        line(7,13,4,18); line(7,13,10,18);
+        line(14,9,14,14); line(11,11,14,9); line(14,9,17,11);
+        line(14,14,12,18); line(14,14,17,18); break;
+    case 1: // armored personnel carrier
+        box(2,7,18,14); line(11,7,14,3); line(14,3,17,3);
+        circle(5,15,2); circle(10,15,2); circle(15,15,2); break;
+    case 2: // tank
+        box(2,12,18,17); box(5,7,14,12); line(13,9,19,9);
+        line(5,14,15,14); break;
+    case 3: // field artillery
+        circle(7,15,3); line(2,13,11,13); line(7,12,16,3);
+        line(9,12,18,5); line(10,15,17,18); break;
+    case 4: // anti-air: sight with upward missile
+        circle(10,9,6); line(10,1,10,5); line(10,13,10,17);
+        line(2,9,6,9); line(14,9,18,9);
+        line(10,14,10,7); line(7,10,10,7); line(13,10,10,7); break;
+    case 5: // radar dish
+        line(3,3,5,9); line(5,9,10,12); line(10,12,16,12);
+        line(5,9,14,3); line(11,12,10,17); line(6,17,15,17);
+        line(14,3,17,5); line(17,5,18,9); break;
+    case 6: // aircraft
+        line(10,2,10,18); line(10,2,8,7); line(10,2,12,7);
+        line(8,7,2,13); line(2,13,8,11); line(12,7,18,13);
+        line(18,13,12,11); line(10,15,6,18); line(10,15,14,18); break;
+    case 7: // miscellaneous flag
+        line(5,2,5,18); line(5,3,16,3); line(16,3,13,7);
+        line(13,7,16,11); line(16,11,5,11); line(2,18,9,18); break;
+    case 8: // all: grouped squares
+        box(3,3,9,9); box(11,3,17,9); box(3,11,9,17); box(11,11,17,17); break;
+    case 9: // same type: identical overlapping cards
+        box(3,3,13,13); box(7,7,17,17); line(10,11,14,11); line(10,13,14,13); break;
     }
-    if (id >= 0 && id <= 9) return 0;
-    if (id == 15 || id == 16 || (id >= 18 && id <= 20) || id == 33 || id == 34) return 1;
-    if ((id >= 10 && id <= 14) || id == 17 || id == 35 || id == 36 || id == 73) return 2;
-    if (id >= 24 && id <= 27) return 3;
-    if (id >= 21 && id <= 23) return 4;
-    return 7;
 }
 
 void MainFrame::DrawQuickUnitPanel(wxDC& dc)
@@ -6652,12 +6694,9 @@ void MainFrame::DrawQuickUnitPanel(wxDC& dc)
         spellcross_ui_locale::Tr("quick_units.all", "All"),
         spellcross_ui_locale::Tr("quick_units.same", "Type")
     };
-    const int representative[] = {0, 18, 11, 25, 22, 30, 32, 29};
     int counts[10] = {}, marked[10] = {};
-    SpellUnitRec* icons[10] = {};
     MapUnit* current = spell_map->GetSelectedUnit();
     const int same = spell_map->CanQuickSelectUnit(current) ? current->unit->type_id : -1;
-    if (same >= 0) icons[9] = current->unit;
     for (auto* u : spell_map->units)
     {
         if (!spell_map->CanQuickSelectUnit(u)) continue;
@@ -6666,7 +6705,6 @@ void MainFrame::DrawQuickUnitPanel(wxDC& dc)
         ++counts[category];
         ++counts[8];
         if (active) { ++marked[category]; ++marked[8]; }
-        if (!icons[category]) icons[category] = u->unit;
         if (u->unit->type_id == same)
         {
             ++counts[9];
@@ -6686,49 +6724,34 @@ void MainFrame::DrawQuickUnitPanel(wxDC& dc)
         const wxRect cell(panel.x + (i % 5) * cw, panel.y + (i / 5) * ch, cw, ch);
         const bool enabled = counts[i] > 0 && ready;
         const bool selected = counts[i] > 0 && marked[i] == counts[i];
-        const wxColour background = selected ? wxColour(42, 57, 28) :
-            (enabled && cell.Contains(mouse) ? wxColour(35, 44, 25) : wxColour(19, 26, 15));
-        dc.SetPen(wxPen(selected ? wxColour(139, 173, 82) : wxColour(91, 94, 68)));
+        const bool hovered = enabled && cell.Contains(mouse);
+        const wxColour background = selected ? wxColour(42, 64, 30, 218) :
+            (hovered ? wxColour(39, 52, 30, 218) : wxColour(19, 27, 16, 174));
+        const int inset = FromDIP(1);
+        const wxRect tile(cell.x + inset, cell.y + inset,
+            cell.width - 2*inset, cell.height - 2*inset);
+        dc.SetPen(wxPen(selected ? wxColour(145, 180, 95, 235) :
+            wxColour(105, 117, 86, hovered ? 215 : 155)));
         dc.SetBrush(wxBrush(background));
-        dc.DrawRectangle(cell);
-        const wxColour text = enabled ? wxColour(210, 221, 185) : wxColour(105, 117, 91);
-        dc.SetTextForeground(text);
-        const int labelY = cell.GetBottom() - dc.GetCharHeight() - FromDIP(1);
-        wxString label = labels[i];
-        while (!label.empty() && dc.GetTextExtent(label).x > cw - FromDIP(4))
-            label.RemoveLast();
-        dc.DrawText(label, cell.x + (cw - dc.GetTextExtent(label).x) / 2, labelY);
-        const wxString number = wxString::Format("%d", counts[i]);
-        dc.SetTextForeground(enabled ? wxColour(233, 208, 112) : text);
-        dc.DrawText(number, cell.GetRight() - dc.GetTextExtent(number).x - FromDIP(2), cell.y + FromDIP(1));
+        dc.DrawRoundedRectangle(tile, FromDIP(5));
 
-        if (!icons[i] && i < 8)
-            icons[i] = spell_data->units->GetUnit(representative[i]);
-        if (icons[i] && icons[i]->icon_glyph)
-        {
-            auto* glyph = icons[i]->icon_glyph;
-            if (glyph->x_size <= 0 || glyph->y_size <= 0) continue;
-            // Directly reuse the original COMMON.FS icon, with nearest-neighbour
-            // scaling; ownership of Render's returned bitmap is local.
-            auto* bmp = glyph->Render(true);
-            if (bmp && bmp->IsOk())
-            {
-                wxImage img = bmp->ConvertToImage();
-                if (img.IsOk())
-                {
-                    const int maxW = (std::max)(1, cw - dc.GetTextExtent(number).x - FromDIP(5));
-                    const int maxH = (std::max)(1, labelY - cell.y - FromDIP(2));
-                    const double scale = (std::min)(double(maxW) / img.GetWidth(),
-                        double(maxH) / img.GetHeight());
-                    if (!enabled) img = img.ConvertToGreyscale();
-                    img.Rescale((std::max)(1, int(img.GetWidth() * scale)),
-                        (std::max)(1, int(img.GetHeight() * scale)), wxIMAGE_QUALITY_NEAREST);
-                    dc.DrawBitmap(wxBitmap(img), cell.x + FromDIP(2),
-                        cell.y + FromDIP(1), true);
-                }
-            }
-            delete bmp;
-        }
+        const wxColour text = enabled ? wxColour(213, 223, 194) : wxColour(123, 136, 112);
+        dc.SetTextForeground(text);
+        const int labelY = tile.GetBottom() - dc.GetCharHeight() - FromDIP(1);
+        wxString label = labels[i];
+        while (!label.empty() && dc.GetTextExtent(label).x > tile.width - FromDIP(4))
+            label.RemoveLast();
+        dc.DrawText(label, tile.x + (tile.width - dc.GetTextExtent(label).x) / 2, labelY);
+        const wxString number = wxString::Format("%d", counts[i]);
+        dc.SetTextForeground(enabled ? wxColour(230, 207, 123) : text);
+        dc.DrawText(number, tile.GetRight() - dc.GetTextExtent(number).x - FromDIP(3),
+            tile.y + FromDIP(2));
+
+        const int iconSize = (std::max)(1, (std::min)(FromDIP(19),
+            (std::min)(labelY - tile.y - FromDIP(2),
+                tile.width - dc.GetTextExtent(number).x - FromDIP(7))));
+        DrawQuickUnitGlyph(dc, i, tile.x + FromDIP(4), tile.y + FromDIP(2),
+            iconSize, text);
     }
 }
 
@@ -7272,7 +7295,20 @@ void MainFrame::OnPaintCanvas(wxPaintEvent& event)
             !m_mission_end_flow && !inSubForm() && spell_map->isGameMode())
             DrawTacticalInfoPanel(pdc);
         if (renderResult == 0 && m_quickUnitPanelVisible)
+        {
+#if wxUSE_GRAPHICS_CONTEXT
+            // The graphics DC blends alpha against the already-painted map.
+            // Keep its lifetime local so the following native overlays are
+            // rendered on the normal paint DC after graphics are flushed.
+            wxGCDC overlay(pdc);
+            if (overlay.IsOk())
+                DrawQuickUnitPanel(overlay);
+            else
+                DrawQuickUnitPanel(pdc);
+#else
             DrawQuickUnitPanel(pdc);
+#endif
+        }
         if (m_mission_result_visible)
             DrawMissionResultOverlay(pdc);
         else if(profiling && !inSubForm())
