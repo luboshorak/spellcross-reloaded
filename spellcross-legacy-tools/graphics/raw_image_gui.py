@@ -4,7 +4,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 
-TOOL = Path(__file__).with_name('spell_rawimg_tool_v4.py')
+TOOL = Path(__file__).with_name('raw_image_converter.py')
 
 class App(tk.Tk):
     def __init__(self):

@@ -3,9 +3,6 @@
 # Project: Z:\Games\Spellcross\Spellcros_restoration_tools
 
 # --- Project directories ---
-spell_extractfs/data_extracted/
-spell_extractfs/data_raw/
-spell_extractfs/data_sorted/
 spellcross-remaster-main/builds/
 
 # --- Custom ---
@@ -62,6 +59,10 @@ spellcross-remaster-main.7z
 *.pyc
 *.pyo
 
-# PyInstaller intermediates. Keep *.spec and deliberate tool executables.
-/spell_extractfs/build/
-/spell_extractfs/dist/
+# Legacy research outputs and local builds (not versioned)
+/spellcross-legacy-tools/**/build/
+/spellcross-legacy-tools/**/dist/
+/spellcross-legacy-tools/**/data_extracted/
+/spellcross-legacy-tools/**/data_raw/
+/spellcross-legacy-tools/**/data_sorted/
+/spellcross-legacy-tools/**/*.exe
