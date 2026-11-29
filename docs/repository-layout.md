@@ -9,6 +9,7 @@ This is the **post-cleanup layout** on the documentation/housekeeping branch. Th
 docs/                            Developer guides and current cross-cutting evidence
   archive/                       Dated regression notes and map-editor screenshots
 external/map-editor/             Independent pinned Git submodule
+external/asset-converter/        Independent pinned Git submodule for asset conversion
 packaging/                       Release scripts, notes and provenance
 spellcross-remaster-main/
   source/                        C++17/wxWidgets Spellcross.exe project and resource files
