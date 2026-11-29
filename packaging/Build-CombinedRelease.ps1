@@ -261,6 +261,15 @@ foreach ($f in @('C_NAMES.DEF','DEVAST.fs','PUST.fs','T11.FS',
     }
 }
 Copy-Item -LiteralPath (Join-Path $gameAssets 'menu') -Destination $gameData -Recurse -Force
+
+# Retain the physical CD track numbers, not playlist order.
+$musicSource = Join-Path $root 'packaging\music'
+$musicTarget = Join-Path $gameData 'music'
+New-Item -ItemType Directory -Path $musicTarget -Force | Out-Null
+foreach ($track in 2..7) {
+    $trackFile = "Spellcross [$track].ogg"
+    Copy-Required (Join-Path $musicSource $trackFile) (Join-Path $musicTarget $trackFile)
+}
 # UI translations are project-authored files, independent of licensed retail assets.
 # Keep them editable beside Spellcross.exe so additional translations require no rebuild.
 $localeSource = Join-Path $game 'locales'

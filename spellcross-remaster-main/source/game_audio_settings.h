@@ -5,6 +5,7 @@
 #include "spell_ui_locale.h"
 #include <algorithm>
 #include <cmath>
+#include <wx/checkbox.h>
 
 // One shared, themed audio settings dialog for the tactical and main-menu
 // windows. The original volume preview and Cancel rollback are preserved.
@@ -31,6 +32,12 @@ namespace spellcross_audio_ui
         auto* music = new spellcross_strategic_ui::Slider(&dialog, wxID_ANY,
             static_cast<int>(std::lround(originalMusic * 100.0)), 0, 100);
         layout->Add(music, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, dialog.FromDIP(14));
+
+        auto* cdMusic = new wxCheckBox(&dialog, wxID_ANY,
+            data->GetTextLanguage() == SpellLang::CZE ?
+                wxString::FromUTF8("Původní CD soundtrack") : wxString("Original CD soundtrack"));
+        cdMusic->SetValue(data->midi->IsCdMode());
+        layout->Add(cdMusic, 0, wxLEFT | wxRIGHT | wxBOTTOM, dialog.FromDIP(14));
 
         addLabel("dialog.audio.sound", "Sound volume");
         auto* sound = new spellcross_strategic_ui::Slider(&dialog, wxID_ANY,
@@ -61,8 +68,10 @@ namespace spellcross_audio_ui
         music->Bind(wxEVT_SLIDER, [&](wxCommandEvent&) { preview(); });
         sound->Bind(wxEVT_SLIDER, [&](wxCommandEvent&) { preview(); });
 
-        if (dialog.ShowModal() == wxID_OK)
+        if (dialog.ShowModal() == wxID_OK) {
             preview();
+            data->midi->SetCdMode(cdMusic->GetValue());
+        }
         else
         {
             data->midi->SetVolume(originalMusic);

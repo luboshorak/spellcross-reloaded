@@ -5,6 +5,7 @@
 #include "../display_settings.h"
 #include "../strategic_ui_theme.h"
 #include "../game_dialogs.h"
+#include "../game_audio_settings.h"
 #include "form_about.h"
 #include "app_identity.h"
 
@@ -2651,8 +2652,11 @@ StrategicLevelFrame::StrategicLevelFrame(MainFrame* parent, const LevelData& lev
 
     Bind(wxEVT_ACTIVATE, &StrategicLevelFrame::OnActivate, this);
     Bind(wxEVT_SHOW, [this](wxShowEvent& event) {
-        if (event.IsShown())
+        if (event.IsShown()) {
+            if (m_spellData && m_spellData->midi)
+                m_spellData->midi->SetOriginalContext("strategy:" + m_level.source_path, m_level.level_music);
             CallAfter(&StrategicLevelFrame::ShowPendingStrategicEventMessages);
+        }
         event.Skip();
     });
     // The tactical and main-menu consoles already use the ~ key.
@@ -7997,59 +8001,8 @@ void StrategicLevelFrame::OnOptionsDifficulty(wxCommandEvent& ev)
 
 void StrategicLevelFrame::OnOptionsAudio(wxCommandEvent& ev)
 {
-    if (!m_spellData || !m_spellData->sounds || !m_spellData->sounds->channels || !m_spellData->midi)
-    {
-        spellcross_dialog_ui::ShowThemedMessage("Audio system is not initialized.", "Audio", wxOK | wxICON_WARNING, this);
-        return;
-    }
-
-    const double oldSfx = m_spellData->sounds->channels->GetVolume();
-    const double oldMusic = m_spellData->midi->GetVolume();
-
-    wxDialog dlg(this, wxID_ANY, "Audio", wxDefaultPosition, wxDefaultSize,
-        wxDEFAULT_DIALOG_STYLE);
-
-    auto* sizerTop = new wxBoxSizer(wxVERTICAL);
-
-    auto* lblMusic = new wxStaticText(&dlg, wxID_ANY, "Music volume");
-    auto* sldMusic = new wxSlider(&dlg, wxID_ANY,
-        (int)std::lround(oldMusic * 100.0),
-        0, 100,
-        wxDefaultPosition, wxSize(300, -1),
-        wxSL_HORIZONTAL | wxSL_VALUE_LABEL);
-
-    auto* lblSfx = new wxStaticText(&dlg, wxID_ANY, "Sound volume");
-    auto* sldSfx = new wxSlider(&dlg, wxID_ANY,
-        (int)std::lround(oldSfx * 100.0),
-        0, 100,
-        wxDefaultPosition, wxSize(300, -1),
-        wxSL_HORIZONTAL | wxSL_VALUE_LABEL);
-
-    sizerTop->Add(lblMusic, 0, wxALL, 8);
-    sizerTop->Add(sldMusic, 0, wxLEFT | wxRIGHT | wxBOTTOM | wxEXPAND, 8);
-    sizerTop->Add(lblSfx, 0, wxALL, 8);
-    sizerTop->Add(sldSfx, 0, wxLEFT | wxRIGHT | wxBOTTOM | wxEXPAND, 8);
-
-    auto* btns = dlg.CreateButtonSizer(wxOK | wxCANCEL);
-    sizerTop->Add(btns, 0, wxALL | wxEXPAND, 8);
-    dlg.SetSizerAndFit(sizerTop);
-
-    auto applyAudio = [&]() {
-        m_spellData->midi->SetVolume(sldMusic->GetValue() / 100.0);
-        m_spellData->sounds->channels->SetVolume(sldSfx->GetValue() / 100.0);
-    };
-
-    sldMusic->Bind(wxEVT_SLIDER, [&](wxCommandEvent&) { applyAudio(); });
-    sldSfx->Bind(wxEVT_SLIDER, [&](wxCommandEvent&) { applyAudio(); });
-
-    spellcross_strategic_ui::Apply(&dlg);
-    if (dlg.ShowModal() == wxID_OK)
-        applyAudio();
-    else
-    {
-        m_spellData->midi->SetVolume(oldMusic);
-        m_spellData->sounds->channels->SetVolume(oldSfx);
-    }
+    (void)ev;
+    spellcross_audio_ui::ShowDialog(this, m_spellData);
 }
 
 void StrategicLevelFrame::OnOptionsScreen(wxCommandEvent& ev)
