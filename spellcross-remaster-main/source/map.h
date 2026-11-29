@@ -476,6 +476,9 @@ public:
 		// Snapshotting the command members also lets a transient box selection use
 		// the same mover without altering persistent number-group membership.
 		bool group_move_active = false;
+        // IDs only; native Tick owns each special-action animation. Transient,
+        // never serialized and cleared when a different tactical map loads.
+        std::vector<int> quick_group_action_ids;
 		std::vector<int> group_move_units;
 		int group_move_unit_id = -1;
 		MapXY group_move_target;
@@ -1087,6 +1090,20 @@ public:
         bool CanQuickSelectUnit(MapUnit* u);
         bool CanQuickSelectGroup();
         int SelectQuickUnitGroup(const std::vector<int>& ids, bool append = false);
+        enum class QuickGroupAction : int
+        {
+            Deploy, Undeploy, Takeoff, Land, RadarOn, RadarOff, TurretUp, TurretDown
+        };
+        bool IsQuickGroupActionRunning() const;
+        bool MatchesQuickGroupAction(MapUnit* u, QuickGroupAction action);
+        bool CanQuickGroupAction(MapUnit* u, QuickGroupAction action);
+        std::pair<int,int> GetQuickGroupActionCounts(QuickGroupAction action);
+        int RunQuickGroupAction(QuickGroupAction action);
+        // Shared native special-action starters: explicit owner, no selection changes.
+        void StartTurretAction(MapUnit* unit);
+        void StartRadarAction(MapUnit* unit);
+        void StartAirAction(MapUnit* unit);
+        void StartFortressAction(MapUnit* unit);
 
 
 		MapUnit* GetUnit(int id);		

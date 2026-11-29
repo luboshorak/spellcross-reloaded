@@ -94,6 +94,7 @@
 #include <cstdint>
 #include <cstring>
 #include <iterator>
+#include <initializer_list>
 #include <limits>
 
 namespace
@@ -3251,6 +3252,23 @@ MainFrame::MainFrame(SpellMap* map, SpellData* spelldata):wxFrame(NULL, wxID_ANY
         menuUnits->Append(ID_QuickSelectFirst + i, quickCommands[i]);
     }
 
+    auto* menuGroupActions = new wxMenu;
+    const wxString groupActions[] = {
+        spellcross_ui_locale::Tr("quick_units.action.deploy", "Deploy"),
+        spellcross_ui_locale::Tr("quick_units.action.undeploy", "Undeploy"),
+        spellcross_ui_locale::Tr("quick_units.action.takeoff", "Take off"),
+        spellcross_ui_locale::Tr("quick_units.action.land", "Land"),
+        spellcross_ui_locale::Tr("quick_units.action.radar_on", "Radar on"),
+        spellcross_ui_locale::Tr("quick_units.action.radar_off", "Radar off"),
+        spellcross_ui_locale::Tr("quick_units.action.turret_up", "Turret up"),
+        spellcross_ui_locale::Tr("quick_units.action.turret_down", "Turret down")
+    };
+    for (int i = 0; i < 8; ++i)
+        menuGroupActions->Append(ID_QuickActionFirst + i, groupActions[i]);
+    menuUnits->AppendSeparator();
+    menuUnits->AppendSubMenu(menuGroupActions,
+        spellcross_ui_locale::Tr("quick_units.actions", "Group actions"));
+
     // Help menu
     wxMenu* menuHelp = spellcross_help::BuildMenu();
 
@@ -3438,6 +3456,9 @@ Bind(wxEVT_MENU, [this](wxCommandEvent&)
     Bind(wxEVT_MENU, [this](wxCommandEvent& event) {
         SelectQuickUnits(event.GetId() - ID_QuickSelectFirst);
     }, ID_QuickSelectFirst, ID_QuickSelectLast);
+    Bind(wxEVT_MENU, [this](wxCommandEvent& event) {
+        RunQuickAction(event.GetId() - ID_QuickActionFirst);
+    }, ID_QuickActionFirst, ID_QuickActionLast);
 
     Bind(wxEVT_MENU,&MainFrame::OnViewLayer,this,ID_HighlighObj);
 
@@ -5799,7 +5820,7 @@ void MainFrame::UpdateTacticalEdgePan(std::chrono::steady_clock::time_point now)
         direction = spellcross_tactical::KeyboardPanDirection(left, right, up, down);
     else
     {
-        if (QuickUnitPanelRect().Contains(canvas->ScreenToClient(wxGetMousePosition())))
+        if (QuickUnitOverlayContains(canvas->ScreenToClient(wxGetMousePosition())))
         {
             m_edgePan.Reset();
             return;
@@ -6623,6 +6644,43 @@ wxRect MainFrame::QuickUnitPanelRect()
     return wxRect(x, hudTop - h - gap, w, h);
 }
 
+// A pair of directional buttons appears only for capabilities in the group.
+std::vector<MainFrame::QuickActionTile> MainFrame::QuickActionTiles()
+{
+    std::vector<QuickActionTile> result;
+    const wxRect panel = QuickUnitPanelRect();
+    if (panel.IsEmpty() || !spell_map->IsGroupMode()) return result;
+    const int height = FromDIP(27), gap = FromDIP(2), width = panel.width / 2;
+    int y = panel.y - gap - height;
+    for (int i = 0; i < 8; i += 2)
+    {
+        auto [r1,t1] = spell_map->GetQuickGroupActionCounts(static_cast<SpellMap::QuickGroupAction>(i));
+        auto [r2,t2] = spell_map->GetQuickGroupActionCounts(static_cast<SpellMap::QuickGroupAction>(i+1));
+        if (!t1 && !t2) continue;
+        if (y < canvas->GetClientSize().y / 5) break;
+        result.push_back({wxRect(panel.x,y,width,height), i,r1,t1});
+        result.push_back({wxRect(panel.x+width,y,width,height), i+1,r2,t2});
+        y -= height;
+    }
+    return result;
+}
+
+bool MainFrame::QuickUnitOverlayContains(const wxPoint& point)
+{
+    if (QuickUnitPanelRect().Contains(point)) return true;
+    for (const auto& action : QuickActionTiles())
+        if (action.rect.Contains(point)) return true;
+    return false;
+}
+
+void MainFrame::RunQuickAction(int action)
+{
+    if (action < 0 || action >= 8 || !QuickUnitPanelAvailable() || m_inspectUnit)
+        return;
+    spell_map->RunQuickGroupAction(static_cast<SpellMap::QuickGroupAction>(action));
+    if (canvas) canvas->Refresh(false);
+}
+
 void MainFrame::ToggleQuickUnitPanel()
 {
     if (QuickUnitPanelAvailable())
@@ -6649,57 +6707,72 @@ static void DrawQuickUnitGlyph(wxDC& dc, int category, int x, int y, int size,
     const wxColour& colour)
 {
     const auto p = [&](int px, int py) {
-        return wxPoint(x + px * size / 20, y + py * size / 20);
+        return wxPoint(x + px * size / 24, y + py * size / 24);
     };
     const auto line = [&](int x1, int y1, int x2, int y2) {
         dc.DrawLine(p(x1,y1), p(x2,y2));
     };
-    const auto box = [&](int x1, int y1, int x2, int y2) {
+    const auto rect = [&](int x1, int y1, int x2, int y2, bool solid = false) {
         const auto a = p(x1,y1), b = p(x2,y2);
+        dc.SetBrush(solid ? wxBrush(colour) : *wxTRANSPARENT_BRUSH);
         dc.DrawRoundedRectangle(a.x, a.y, (std::max)(1,b.x-a.x),
-            (std::max)(1,b.y-a.y), (std::max)(1,size/12));
+            (std::max)(1,b.y-a.y), (std::max)(1,size/11));
+        dc.SetBrush(*wxTRANSPARENT_BRUSH);
     };
-    const auto circle = [&](int cx, int cy, int r) {
-        dc.DrawCircle(p(cx,cy), (std::max)(1,r*size/20));
+    const auto circle = [&](int cx, int cy, int r, bool solid = false) {
+        dc.SetBrush(solid ? wxBrush(colour) : *wxTRANSPARENT_BRUSH);
+        dc.DrawCircle(p(cx,cy), (std::max)(1,r*size/24));
+        dc.SetBrush(*wxTRANSPARENT_BRUSH);
     };
-    dc.SetPen(wxPen(colour, (std::max)(1,size/12)));
+    const auto poly = [&](std::initializer_list<wxPoint> vertices, bool solid = false) {
+        std::vector<wxPoint> points;
+        for (auto v : vertices) points.push_back(p(v.x,v.y));
+        dc.SetBrush(solid ? wxBrush(colour) : *wxTRANSPARENT_BRUSH);
+        dc.DrawPolygon(static_cast<int>(points.size()), points.data());
+        dc.SetBrush(*wxTRANSPARENT_BRUSH);
+    };
+    dc.SetPen(wxPen(colour, (std::max)(1,size/13)));
     dc.SetBrush(*wxTRANSPARENT_BRUSH);
     switch (category)
     {
-    case 0: // infantry: two soldiers
-        circle(7,4,2); circle(14,6,2);
-        line(7,7,7,13); line(3,10,7,7); line(7,7,10,10);
-        line(7,13,4,18); line(7,13,10,18);
-        line(14,9,14,14); line(11,11,14,9); line(14,9,17,11);
-        line(14,14,12,18); line(14,14,17,18); break;
-    case 1: // armored personnel carrier
-        box(2,7,18,14); line(11,7,14,3); line(14,3,17,3);
-        circle(5,15,2); circle(10,15,2); circle(15,15,2); break;
-    case 2: // tank
-        box(2,12,18,17); box(5,7,14,12); line(13,9,19,9);
-        line(5,14,15,14); break;
-    case 3: // field artillery
-        circle(7,15,3); line(2,13,11,13); line(7,12,16,3);
-        line(9,12,18,5); line(10,15,17,18); break;
-    case 4: // anti-air: sight with upward missile
-        circle(10,9,6); line(10,1,10,5); line(10,13,10,17);
-        line(2,9,6,9); line(14,9,18,9);
-        line(10,14,10,7); line(7,10,10,7); line(13,10,10,7); break;
-    case 5: // radar dish
-        line(3,3,5,9); line(5,9,10,12); line(10,12,16,12);
-        line(5,9,14,3); line(11,12,10,17); line(6,17,15,17);
-        line(14,3,17,5); line(17,5,18,9); break;
-    case 6: // aircraft
-        line(10,2,10,18); line(10,2,8,7); line(10,2,12,7);
-        line(8,7,2,13); line(2,13,8,11); line(12,7,18,13);
-        line(18,13,12,11); line(10,15,6,18); line(10,15,14,18); break;
-    case 7: // miscellaneous flag
-        line(5,2,5,18); line(5,3,16,3); line(16,3,13,7);
-        line(13,7,16,11); line(16,11,5,11); line(2,18,9,18); break;
-    case 8: // all: grouped squares
-        box(3,3,9,9); box(11,3,17,9); box(3,11,9,17); box(11,11,17,17); break;
-    case 9: // same type: identical overlapping cards
-        box(3,3,13,13); box(7,7,17,17); line(10,11,14,11); line(10,13,14,13); break;
+    case 0: // helmeted infantry silhouettes
+        circle(8,5,3,true); circle(17,7,2,true);
+        poly({{4,10},{12,10},{14,15},{10,15},{10,22},{6,22},{6,15},{2,15}},true);
+        poly({{15,11},{19,11},{22,16},{19,16},{19,21},{16,21},{16,16},{14,16}},true);
+        line(1,8,14,8); break;
+    case 1: // wheeled armored transporter
+        poly({{2,9},{15,9},{21,13},{21,17},{2,17}});
+        rect(6,5,13,9,true); line(13,6,20,6);
+        circle(5,19,2,true); circle(12,19,2,true); circle(19,19,2,true); break;
+    case 2: // tracked tank, low turret and long barrel
+        rect(2,15,22,21); poly({{3,15},{6,12},{19,12},{22,15}},true);
+        rect(7,7,16,12,true); line(15,9,23,9);
+        circle(6,18,1,true); circle(12,18,1,true); circle(18,18,1,true); break;
+    case 3: // self-propelled artillery, high-angle barrel
+        rect(2,15,18,21); rect(6,11,13,15,true);
+        poly({{9,11},{18,2},{21,5},{12,14}},true);
+        line(17,2,21,6); line(5,18,15,18); break;
+    case 4: // twin missile / anti-air launcher
+        rect(2,17,21,22); line(9,17,12,12);
+        poly({{4,12},{13,2},{16,2},{16,5},{7,15}},true);
+        poly({{11,13},{20,3},{23,3},{23,6},{14,16}},true); break;
+    case 5: // dish and radiated signal
+        poly({{3,5},{4,11},{9,15},{15,15},{3,5}});
+        line(9,15,9,20); line(4,21,15,21);
+        line(8,10,16,3); circle(16,3,1,true);
+        line(18,5,21,5); line(21,5,21,8); line(16,1,22,1); break;
+    case 6: // swept-wing aircraft, top view
+        poly({{12,1},{14,8},{22,15},{22,18},{14,14},{14,19},
+            {18,22},{12,21},{6,22},{10,19},{10,14},{2,18},{2,15},{10,8}},true); break;
+    case 7: // miscellaneous support
+        poly({{12,2},{22,8},{22,17},{12,23},{2,17},{2,8}});
+        line(12,2,12,23); line(2,8,22,17); line(22,8,2,17); break;
+    case 8: // all, four distinct tiles
+        rect(2,2,10,10,true); rect(14,2,22,10);
+        rect(2,14,10,22); rect(14,14,22,22,true); break;
+    case 9: // type, matched stacked cards
+        rect(3,3,15,15); rect(9,9,22,22);
+        line(12,13,19,13); line(12,17,19,17); break;
     }
 }
 
@@ -6779,6 +6852,43 @@ void MainFrame::DrawQuickUnitPanel(wxDC& dc)
             iconSize, text);
     }
 
+    const auto actions = QuickActionTiles();
+    const wxString actionLabels[] = {
+        spellcross_ui_locale::Tr("quick_units.action.deploy", "Deploy"),
+        spellcross_ui_locale::Tr("quick_units.action.undeploy", "Undeploy"),
+        spellcross_ui_locale::Tr("quick_units.action.takeoff", "Take off"),
+        spellcross_ui_locale::Tr("quick_units.action.land", "Land"),
+        spellcross_ui_locale::Tr("quick_units.action.radar_on", "Radar on"),
+        spellcross_ui_locale::Tr("quick_units.action.radar_off", "Radar off"),
+        spellcross_ui_locale::Tr("quick_units.action.turret_up", "Turret up"),
+        spellcross_ui_locale::Tr("quick_units.action.turret_down", "Turret down")
+    };
+    int overlayTop = panel.y;
+    for (const auto& action : actions)
+    {
+        overlayTop = (std::min)(overlayTop, action.rect.y);
+        const wxRect tile(action.rect.x + FromDIP(1), action.rect.y + FromDIP(1),
+            action.rect.width - FromDIP(2), action.rect.height - FromDIP(2));
+        const bool enabled = action.ready > 0 && !m_inspectUnit;
+        const bool hover = enabled && tile.Contains(mouse);
+        const wxColour fg = enabled ? wxColour(228, 223, 170) : wxColour(116, 128, 101);
+        dc.SetPen(wxPen(hover ? wxColour(201, 188, 107, 235) : wxColour(120, 132, 87, 190)));
+        dc.SetBrush(wxBrush(hover ? wxColour(50, 59, 29, 232) : wxColour(26, 34, 20, 210)));
+        dc.DrawRoundedRectangle(tile, FromDIP(5));
+        const int glyph = action.action < 2 ? 2 : action.action < 4 ? 6 : action.action < 6 ? 5 : 2;
+        DrawQuickUnitGlyph(dc, glyph, tile.x + FromDIP(3), tile.y + FromDIP(4), FromDIP(17), fg);
+        wxString label = actionLabels[action.action];
+        const wxString count = wxString::Format("%d", action.ready);
+        const int left = tile.x + FromDIP(22), right = tile.GetRight() - FromDIP(3);
+        const int countWidth = dc.GetTextExtent(count).x;
+        while (!label.empty() && dc.GetTextExtent(label).x > right - left - countWidth - FromDIP(3))
+            label.RemoveLast();
+        const int ty = tile.y + (tile.height - dc.GetCharHeight()) / 2;
+        dc.SetTextForeground(fg);
+        dc.DrawText(label, left, ty);
+        dc.DrawText(count, right - countWidth, ty);
+    }
+
     // Explain the reference without making the permanent panel any larger.
     const wxRect typeCell(panel.x + 4*cw, panel.y + ch, cw, ch);
     if (typeCell.Contains(mouse))
@@ -6794,7 +6904,7 @@ void MainFrame::DrawQuickUnitPanel(wxDC& dc)
         const wxSize extent = dc.GetTextExtent(tip);
         const int w = extent.x + 2*pad, h = extent.y + 2*pad;
         const int x = (std::max)(panel.x, typeCell.GetRight() - w);
-        const int y = panel.y - h - FromDIP(3);
+        const int y = overlayTop - h - FromDIP(3);
         if (y >= 0)
         {
             dc.SetPen(wxPen(wxColour(105, 117, 86, 220)));
@@ -6809,6 +6919,13 @@ void MainFrame::DrawQuickUnitPanel(wxDC& dc)
 bool MainFrame::HandleQuickUnitPanelClick(wxMouseEvent& event)
 {
     const wxRect panel = QuickUnitPanelRect();
+    for (const auto& action : QuickActionTiles())
+    {
+        if (!action.rect.Contains(event.GetPosition())) continue;
+        if (event.LeftDown() && action.ready > 0)
+            RunQuickAction(action.action);
+        return true;
+    }
     if (!panel.Contains(event.GetPosition()) || panel.IsEmpty()) return false;
     // Every click, including a disabled or empty category, is consumed.
     if (!event.LeftDown())
@@ -7917,7 +8034,7 @@ void MainFrame::SyncTemporaryRangeViewMode()
 
 void MainFrame::OnCanvasRMouse(wxMouseEvent& event)
 {
-    if (QuickUnitPanelRect().Contains(event.GetPosition()))
+    if (QuickUnitOverlayContains(event.GetPosition()))
     {
         if (m_rightPressActive || m_boxSelectPending)
             ResetTransientTacticalPointerState("quick-unit-panel-right-click");
@@ -8398,7 +8515,7 @@ void MainFrame::OnCanvasMouseMove(wxMouseEvent& event)
 	}
     static bool last_in_hud = false;
     if ((!m_boxSelectPending && !m_rightPressActive &&
-            QuickUnitPanelRect().Contains(event.GetPosition())) ||
+            QuickUnitOverlayContains(event.GetPosition())) ||
         spellcross_display::ToLogical(event.GetY()) >=
         spell_map->GetHUDtop(spellcross_display::ToLogical(event.GetX())))
     {
@@ -8469,7 +8586,7 @@ void MainFrame::OnCanvasMouseWheel(wxMouseEvent& event)
     }
     if (!spell_map || !spell_map->IsLoaded() || !event.GetWheelDelta())
         return;
-    if (QuickUnitPanelRect().Contains(event.GetPosition()))
+    if (QuickUnitOverlayContains(event.GetPosition()))
         return;
     if (!spell_map->isGameMode())
     {

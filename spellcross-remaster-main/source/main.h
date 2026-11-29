@@ -92,6 +92,16 @@ public:
     bool m_quickUnitPanelVisible = false;
     bool QuickUnitPanelAvailable();
     wxRect QuickUnitPanelRect();
+    struct QuickActionTile
+    {
+        wxRect rect;
+        int action;
+        int ready;
+        int total;
+    };
+    std::vector<QuickActionTile> QuickActionTiles();
+    bool QuickUnitOverlayContains(const wxPoint& point);
+    void RunQuickAction(int action);
     int QuickUnitCategory(MapUnit* unit);
     void ToggleQuickUnitPanel();
     void SelectQuickUnits(int cell, bool append = false);
@@ -489,7 +499,9 @@ enum
     ID_TacticalInfoPanel,
     ID_QuickUnitPanel,
     ID_QuickSelectFirst,
-    ID_QuickSelectLast = ID_QuickSelectFirst + 9
+    ID_QuickSelectLast = ID_QuickSelectFirst + 9,
+    ID_QuickActionFirst,
+    ID_QuickActionLast = ID_QuickActionFirst + 7
 };
 
 

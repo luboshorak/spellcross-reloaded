@@ -1867,6 +1867,7 @@ int SpellMap::LoadGameStateFromFile(const std::wstring& path)
 
 	// Restore EN group membership only after SavedState has installed the live
 	// tactical unit objects.  Old saves simply start with group mode off.
+    quick_group_action_ids.clear();
 	StopGroupMoveCommand(false);
 	active_group = 0;
 	box_group_active = false;
@@ -1938,6 +1939,7 @@ int SpellMap::SetGameMode(int new_mode)
 
 	if (old_state != new_mode)
 	{
+        quick_group_action_ids.clear();
 		StopGroupMoveCommand(true);
 		active_group = 0;
 		box_group_active = false;
@@ -2151,6 +2153,7 @@ int SpellMap::IsLoaded()
 void SpellMap::Close()
 {
     enhanced_reaction_attempts.Clear();
+    quick_group_action_ids.clear();
 	// Stop asynchronous range/view workers BEFORE taking the map mutex.
 	// The old order held map_lock while waiting for workers to become idle,
 	// which is exactly the wrong shutdown ordering if a worker (now or after a
@@ -8371,6 +8374,7 @@ int SpellMap::CanUnitMove(MapXY target)
 // move unit (in game mode)
 int SpellMap::MoveUnit(MapXY target, bool reserve_one_shot)
 {
+    if (IsQuickGroupActionRunning()) return 1;
     if (isGameMode() && (enemy_turn_running || panic_turn_running || reaction_fire_active || !reaction_fire_queue.empty()))
         return(1);
 
@@ -8726,7 +8730,7 @@ bool SpellMap::CanQuickSelectGroup()
 {
     return isGameMode() && !deployment_mode && !enemy_turn_running &&
         !panic_turn_running && !reaction_fire_active && reaction_fire_queue.empty() &&
-        !group_move_active &&
+        !group_move_active && !IsQuickGroupActionRunning() &&
         !IsUnitBusy(unit_selection);
 }
 
@@ -8756,8 +8760,121 @@ int SpellMap::SelectQuickUnitGroup(const std::vector<int>& ids, bool append)
     return static_cast<int>(box_group_units.size());
 }
 
+bool SpellMap::IsQuickGroupActionRunning() const
+{
+    for (auto* u : units)
+        if (u && !u->isDead() &&
+            std::find(quick_group_action_ids.begin(), quick_group_action_ids.end(), u->id) != quick_group_action_ids.end() &&
+            u->action_state != MapUnit::ACTION_STATE::IDLE)
+            return true;
+    return false;
+}
+
+bool SpellMap::MatchesQuickGroupAction(MapUnit* u, QuickGroupAction action)
+{
+    if (!CanQuickSelectUnit(u) || !IsUnitInActiveGroup(u))
+        return false;
+    auto* rec = u->unit;
+    switch (action)
+    {
+    case QuickGroupAction::Deploy: return rec->isActionToFortres();
+    case QuickGroupAction::Undeploy: return rec->isActionFromFortres();
+    case QuickGroupAction::Takeoff: return !rec->isAir() && rec->isActionTakeOff();
+    case QuickGroupAction::Land: return rec->isAir() && rec->isActionLand();
+    case QuickGroupAction::RadarOn: return rec->isActionToggleRadar() && !u->radar_up;
+    case QuickGroupAction::RadarOff: return rec->isActionToggleRadar() && u->radar_up;
+    case QuickGroupAction::TurretUp: return rec->isActionTurretUp();
+    case QuickGroupAction::TurretDown: return rec->isActionTurretDown();
+    }
+    return false;
+}
+
+bool SpellMap::CanQuickGroupAction(MapUnit* u, QuickGroupAction action)
+{
+    if (!MatchesQuickGroupAction(u, action) || IsUnitBusy(u) ||
+        u->panic_turns > 0 || !u->CanSpecAction() || u->unit->action_ap < 0 ||
+        !u->unit->gr_base)
+        return false;
+    auto* rec = u->unit;
+    if (action == QuickGroupAction::RadarOn || action == QuickGroupAction::RadarOff)
+        return rec->gr_action && rec->action_fsu_frames > 0;
+
+    // All other supported actions morph to a retail target record.
+    if (!spelldata || !spelldata->units) return false;
+    auto* next = spelldata->units->GetUnit(rec->action_params[2]);
+    if (!next || !next->gr_base) return false;
+    if (action == QuickGroupAction::Deploy || action == QuickGroupAction::Undeploy)
+        return rec->gr_action && rec->action_fsu_frames > 0 &&
+            (action != QuickGroupAction::Deploy || next->gr_aux);
+    if (action == QuickGroupAction::Takeoff || action == QuickGroupAction::Land)
+    {
+        const int idx = ConvXY(u->coor);
+        if (!IsTacticalMovementTile(u->coor) || idx < 0 ||
+            static_cast<size_t>(idx) >= tiles.size()) return false;
+        const bool landing = action == QuickGroupAction::Land;
+        if (static_cast<bool>(next->isAir()) == landing) return false;
+        // Same landing rules as the existing tactical stance AI: open ground
+        // or walkable forest, and no occupant on the destination layer.
+        if (landing && tiles[idx].flags != 0 &&
+            !(tiles[idx].flags == 0x90 && next->isWalk())) return false;
+        for (auto* other : units)
+            if (other && other != u && other->unit && !other->isDead() &&
+                other->coor == u->coor &&
+                static_cast<bool>(other->unit->isAir()) == static_cast<bool>(next->isAir()))
+                return false;
+    }
+    return true;
+}
+
+std::pair<int,int> SpellMap::GetQuickGroupActionCounts(QuickGroupAction action)
+{
+    int ready = 0, total = 0;
+    const bool allow = CanQuickSelectGroup();
+    for (auto* u : units)
+        if (MatchesQuickGroupAction(u, action))
+        {
+            ++total;
+            if (allow && CanQuickGroupAction(u, action)) ++ready;
+        }
+    return {ready, total};
+}
+
+int SpellMap::RunQuickGroupAction(QuickGroupAction action)
+{
+    if (!IsGroupMode() || !CanQuickSelectGroup())
+        return 0;
+    // Each unit uses the original AP cost and native state machine. Tick
+    // already advances off-selection animation owners one at a time; don't
+    // change unit_selection or issue independent movement orders.
+    quick_group_action_ids.clear();
+    for (auto* u : units)
+    {
+        if (!CanQuickGroupAction(u, action)) continue;
+        switch (action)
+        {
+        case QuickGroupAction::Deploy: case QuickGroupAction::Undeploy:
+            StartFortressAction(u); break;
+        case QuickGroupAction::Takeoff: case QuickGroupAction::Land:
+            StartAirAction(u); break;
+        case QuickGroupAction::RadarOn: case QuickGroupAction::RadarOff:
+            StartRadarAction(u); break;
+        case QuickGroupAction::TurretUp: case QuickGroupAction::TurretDown:
+            StartTurretAction(u); break;
+        }
+        quick_group_action_ids.push_back(u->id);
+    }
+    if (!quick_group_action_ids.empty())
+    {
+        unit_selection_mod = true;
+        InvalidateHUDbuttons();
+    }
+    return static_cast<int>(quick_group_action_ids.size());
+}
+
 void SpellMap::RemoveUnitFromAllGroups(int unit_id)
 {
+    quick_group_action_ids.erase(std::remove(quick_group_action_ids.begin(),
+        quick_group_action_ids.end(), unit_id), quick_group_action_ids.end());
 	for (int g = 1; g <= 8; g++)
 	{
 		auto& v = group_units[g];
@@ -10295,7 +10412,7 @@ bool SpellMap::MoveEnemyRandomly(MapUnit* enemy, const AITacticalGroup& group)
 
 void SpellMap::StartEnemyTurn()
 {
-    if (enemy_turn_running)
+    if (enemy_turn_running || IsQuickGroupActionRunning())
         return;
     // Each faction phase grants at most one Enhanced initiative attempt per
     // moving/shooting pair; start the new enemy phase with a fresh ledger.
@@ -11349,6 +11466,7 @@ bool SpellMap::ProcessReactionFire()
 // attack target (unit or object)
 int SpellMap::Attack(MapXY pos, int prefer_air)
 {
+    if (IsQuickGroupActionRunning()) return 1;
     if (isGameMode() && (enemy_turn_running || panic_turn_running || reaction_fire_active || !reaction_fire_queue.empty()))
         return(1);
 
@@ -12162,7 +12280,8 @@ void SpellMap::OnHUDswitchEndTurn()
 {
 	// Do not let player input advance phases while a scripted phase or defensive
 	// fire sequence owns the tactical state machine.
-	if (group_move_active || enemy_turn_running || panic_turn_running || reaction_fire_active || !reaction_fire_queue.empty())
+	if (group_move_active || enemy_turn_running || panic_turn_running || reaction_fire_active || !reaction_fire_queue.empty() ||
+        IsQuickGroupActionRunning())
 		return;
 
 	// End the player phase.  Do NOT finalize digging yet: Alliance units may
@@ -12185,12 +12304,17 @@ void SpellMap::OnHUDhealUnit()
 // turret toggle HUD button pressed
 void SpellMap::OnHUDturretToggle()
 {
-	if (group_move_active || enemy_turn_running || panic_turn_running || reaction_fire_active || !reaction_fire_queue.empty())
+	if (group_move_active || enemy_turn_running || panic_turn_running || reaction_fire_active || !reaction_fire_queue.empty() ||
+        IsQuickGroupActionRunning())
 		return;
 	auto unit = GetSelectedUnit();
 	if (!unit)
 		return;
+    StartTurretAction(unit);
+}
 
+void SpellMap::StartTurretAction(MapUnit* unit)
+{
 	// reduce AP
 	unit->action_points -= unit->unit->action_ap;
 
@@ -12213,12 +12337,17 @@ void SpellMap::OnHUDturretToggle()
 // radar toggle HUD button pressed
 void SpellMap::OnHUDradarToggle()
 {
-	if (group_move_active || enemy_turn_running || panic_turn_running || reaction_fire_active || !reaction_fire_queue.empty())
+	if (group_move_active || enemy_turn_running || panic_turn_running || reaction_fire_active || !reaction_fire_queue.empty() ||
+        IsQuickGroupActionRunning())
 		return;
 	auto unit = GetSelectedUnit();
 	if (!unit)
 		return;
+    StartRadarAction(unit);
+}
 
+void SpellMap::StartRadarAction(MapUnit* unit)
+{
 	// reduce AP
 	unit->action_points -= unit->unit->action_ap;
 
@@ -12249,12 +12378,17 @@ void SpellMap::OnHUDradarToggle()
 // aircraft land/takeoff HUD button pressed
 void SpellMap::OnHUDairLandTakeOff()
 {
-	if (group_move_active || enemy_turn_running || panic_turn_running || reaction_fire_active || !reaction_fire_queue.empty())
+	if (group_move_active || enemy_turn_running || panic_turn_running || reaction_fire_active || !reaction_fire_queue.empty() ||
+        IsQuickGroupActionRunning())
 		return;
 	auto unit = GetSelectedUnit();
 	if (!unit)
 		return;
+    StartAirAction(unit);
+}
 
+void SpellMap::StartAirAction(MapUnit* unit)
+{
 	// reduce AP
 	unit->action_points -= unit->unit->action_ap;
 
@@ -12290,12 +12424,17 @@ void SpellMap::OnHUDairLandTakeOff()
 // switch to/from fortres HUD button callback
 void SpellMap::OnHUDfortresToggle()
 {
-	if (group_move_active || enemy_turn_running || panic_turn_running || reaction_fire_active || !reaction_fire_queue.empty())
+	if (group_move_active || enemy_turn_running || panic_turn_running || reaction_fire_active || !reaction_fire_queue.empty() ||
+        IsQuickGroupActionRunning())
 		return;
 	auto unit = GetSelectedUnit();
 	if (!unit)
 		return;
+    StartFortressAction(unit);
+}
 
+void SpellMap::StartFortressAction(MapUnit* unit)
+{
 	// reduce AP
 	unit->action_points -= unit->unit->action_ap;
 
@@ -12325,7 +12464,8 @@ void SpellMap::OnHUDfortresToggle()
 // create new unit HUD button pressed
 void SpellMap::OnHUDcreateUnit()
 {
-	if (group_move_active || enemy_turn_running || panic_turn_running || reaction_fire_active || !reaction_fire_queue.empty())
+	if (group_move_active || enemy_turn_running || panic_turn_running || reaction_fire_active || !reaction_fire_queue.empty() ||
+        IsQuickGroupActionRunning())
 		return;
 	auto unit = GetSelectedUnit();
 	if (!unit)

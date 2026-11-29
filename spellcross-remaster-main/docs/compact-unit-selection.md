@@ -15,3 +15,6 @@ Manual verification still required:
 - Load an existing save, complete a mission, and confirm no save format changes.
 
 No Windows or Linux GUI build/run is performed by this change itself.
+
+## Contextual group actions
+For selected groups, compact directional action pairs appear above the main panel only if relevant. The Units > Group actions submenu exposes the same commands. Deploy/undeploy, takeoff/land, radar on/off and turret up/down use native per-unit starters and AP charges. The count is the number currently ready. Already-correct states, insufficient AP, disabled or busy units are skipped; a blocked landing or takeoff is skipped rather than moving the company automatically. Native Tick advances pending animations; movement/attack/end turn are blocked until the batch finishes. No save format changes. Verify mixed and homogeneous groups, low AP, occupied air/ground layer, off-screen units, save availability, and view/range refresh after the last animation.
