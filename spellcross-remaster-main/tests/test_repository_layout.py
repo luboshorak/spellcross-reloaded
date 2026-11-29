@@ -43,7 +43,7 @@ class RepositoryLayoutTest(unittest.TestCase):
         self.assertFalse(unexpected, "\n".join(unexpected))
 
     def test_legacy_research_is_consolidated(self):
-        files = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\\0")
+        files = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
         retired = ("spell_decomp/", "spell_extractfs/", "spellcross-master-pytools/")
         self.assertFalse([p for p in files if p.startswith(retired)])
         archive = ROOT / "spellcross-legacy-tools"
