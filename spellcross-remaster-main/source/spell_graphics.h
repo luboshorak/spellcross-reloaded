@@ -124,6 +124,8 @@ public:
 	wxCursor* cur_move = nullptr;
 	wxCursor* cur_select = nullptr;
 	wxCursor* cur_question = nullptr;
+	wxCursor* cur_info = nullptr;
+	wxCursor* cur_attack = nullptr;
 	wxCursor* cur_attack_down = nullptr;
 	wxCursor* cur_attack_up = nullptr;
 	wxCursor* cur_attack_up_down = nullptr;

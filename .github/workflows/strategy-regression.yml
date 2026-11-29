@@ -34,6 +34,9 @@ on:
       - 'spellcross-remaster-main/source/strategic_commander_uid_rules.h'
       - 'spellcross-remaster-main/source/strategic_commander_experience_rules.h'
       - 'spellcross-remaster-main/source/tactical_background_action_rules.h'
+      - 'spellcross-remaster-main/source/tactical_cursor_rules.h'
+      - 'spellcross-remaster-main/source/spell_graphics.cpp'
+      - 'spellcross-remaster-main/source/spell_graphics.h'
       - 'spellcross-remaster-main/source/tactical_reaction_fire_rules.h'
       - 'spellcross-remaster-main/source/tactical_reaction_fire_mode.h'
       - 'spellcross-remaster-main/source/strategic_generated_spawn_rules.h'
@@ -150,6 +153,12 @@ jobs:
             spellcross-remaster-main/tests/test_battle_recovery_rules.cpp \
             -o /tmp/spellcross-battle-recovery-test
           /tmp/spellcross-battle-recovery-test
+      - name: Compile and test original tactical cursor choices
+        run: |
+          c++ -std=c++23 -O0 -g -Wall -Wextra -pedantic \
+            spellcross-remaster-main/tests/test_tactical_cursor_rules.cpp \
+            -o /tmp/spellcross-tactical-cursor-test
+          /tmp/spellcross-tactical-cursor-test
       - name: Compile and test tactical deselection and group action scheduler
         run: |
           c++ -std=c++23 -O0 -g -Wall -Wextra -pedantic \

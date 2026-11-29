@@ -245,6 +245,7 @@ private:
     // Edge-pan is independent from RMB drag, selection and hover hit-testing.
     spellcross_tactical::EdgePanAccumulator m_edgePan;
     std::chrono::steady_clock::time_point m_lastEdgePanTick{};
+    std::chrono::steady_clock::time_point m_nextTacticalCursorRefresh{};
     bool m_confineTacticalCursor = true;
     bool m_tacticalCursorClipped = false;
     bool m_savedCursorClipValid = false;
@@ -290,6 +291,9 @@ private:
     void OnTimer(wxTimerEvent& event);
     void UpdateTacticalEdgePan(std::chrono::steady_clock::time_point now);
     void UpdateTacticalCursorClip();
+    bool IsTacticalCursorWaiting();
+    void UpdateTacticalMapCursor(const wxPoint& position, bool shift_down);
+    void RefreshStationaryTacticalCursor(std::chrono::steady_clock::time_point now);
     void ReleaseTacticalCursorClip();
 
     void OnViewMiniMap(wxCommandEvent& event);
