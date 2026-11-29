@@ -560,3 +560,5 @@ quick_units.action.turret_up=Turret up
 quick_units.action.turret_down=Turret down
 quick_units.scout=Scout
 quick_units.menu.scout=Scout
+quick_units.heal=Heal
+quick_units.menu.heal=Heal selected units

@@ -8760,6 +8760,43 @@ int SpellMap::SelectQuickUnitGroup(const std::vector<int>& ids, bool append)
     return static_cast<int>(box_group_units.size());
 }
 
+// Heal/repair the current selection, not the entire army. In group mode
+// the individual HUD reference can be outside the group; ignore it then.
+bool SpellMap::CanQuickHealUnit(MapUnit* u)
+{
+    if (!CanQuickSelectUnit(u) ||
+        (IsGroupMode() ? !IsUnitInActiveGroup(u) : u != GetSelectedUnit()))
+        return false;
+    return u->unit->bonuses && !IsUnitBusy(u) &&
+        !u->panic_turns && !u->paralyze_turns && !u->freeze_turns &&
+        u->GetMaxAP() > 0 && u->HasMaxAP() && u->HasWounded();
+}
+
+int SpellMap::CountQuickHealUnits()
+{
+    if (!IsLoaded() || !CanQuickSelectGroup()) return 0;
+    int count = 0;
+    for (auto* u : units)
+        if (CanQuickHealUnit(u)) ++count;
+    return count;
+}
+
+int SpellMap::HealQuickSelectedUnits()
+{
+    if (!IsLoaded() || !CanQuickSelectGroup()) return 0;
+    int count = 0;
+    for (auto* u : units)
+    {
+        if (!CanQuickHealUnit(u)) continue;
+        // The native implementation heals wounded men or repairs damage
+        // and consumes the company's entire AP pool, never reviving dead men.
+        if (u->Heal() > 0) ++count;
+    }
+    if (count > 0)
+        RefreshIndividualUnitControls(); // AP/range/HUD changed; group stays intact.
+    return count;
+}
+
 bool SpellMap::IsQuickGroupActionRunning() const
 {
     if (quick_group_action_ids.empty()) return false;

@@ -1,7 +1,7 @@
 # Compact tactical unit selection
 
 Opt-in via Units > Quick unit selection or Ctrl+U. Default off for each application session.
-The canvas-only 276 x 74 DIP panel sits above the retail HUD on the lower left, with the original two rows of five cells and one full-height Scout tile. Counts represent living, active, deployed friendly units across the map. The panel uses custom line pictograms, small rounded translucent tiles, a muted palette and the existing menu font. No retail icon bitmap is loaded for this panel. Click a category, Scout, All, or Type (same underlying type as the active company, including paired transformation states); Shift+click adds to the transient group. Escape leaves group mode as before. Numbered group membership is never overwritten. Group movement uses the existing group command machinery; no new movement, attack or save logic.
+The canvas-only 276 x 74 DIP panel sits above the retail HUD on the lower left, with the original two rows of five cells and a sixth column for Scout and Heal. Counts represent living, active, deployed friendly units across the map. The panel uses custom line pictograms, small rounded translucent tiles, a muted palette and the existing menu font. No retail icon bitmap is loaded for this panel. Click a category, Scout, All, or Type (same underlying type as the active company, including paired transformation states); Shift+click adds to the transient group. Escape leaves group mode as before. Numbered group membership is never overwritten. Group movement uses the existing group command machinery; no new movement, attack or save logic.
 
 The new top-level Units menu exposes every selection command independently of panel visibility. Mobile infantry follows the live air/ground layer for category counts and selection. Hover Type to see the reference unit name.
 
@@ -21,3 +21,6 @@ For selected groups, compact directional action pairs appear above the main pane
 
 ## Scout role
 Scout is an overlapping selection containing Rangers (2), Hummer (29), MI24 (32) and both UDES states (35/36). It does not change their regular categories, unit stats, upgrade requirements or All counts. Both the menu and the panel use the shared matcher for counts and selection. Check Scout with no reference unit, mixed states, Shift+click and UDES turret actions; ensure a Scout click never triggers a neighboring selection or map order.
+
+## Heal selected units
+The twelfth tile (under Scout) and Units > Heal selected units are commands, not selection filters. Their target is the current temporary/numbered group, or the single selected unit if group mode is off. Only active living friendly units with full positive AP, wounds or repairable damage, no panic/paralysis/freeze and no pending animation can heal. Native Heal() consumes the whole AP pool and does not resurrect casualties. The tile counts eligible selected companies; zero is disabled and leaves selection unchanged. Verify mixed healthy/wounded/damaged/partial AP units, a HUD reference outside the group, no selection, single selection, repeated clicks, enemy turn, animation and movement guards, and AP/range refresh. Panel remains 276 x 74 DIP.

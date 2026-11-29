@@ -1090,6 +1090,9 @@ public:
         bool CanQuickSelectUnit(MapUnit* u);
         bool CanQuickSelectGroup();
         int SelectQuickUnitGroup(const std::vector<int>& ids, bool append = false);
+        bool CanQuickHealUnit(MapUnit* u);
+        int CountQuickHealUnits();
+        int HealQuickSelectedUnits();
         enum class QuickGroupAction : int
         {
             Deploy, Undeploy, Takeoff, Land, RadarOn, RadarOff, TurretUp, TurretDown

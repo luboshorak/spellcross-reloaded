@@ -3257,6 +3257,9 @@ MainFrame::MainFrame(SpellMap* map, SpellData* spelldata):wxFrame(NULL, wxID_ANY
         menuUnits->Append(ID_QuickSelectFirst + i, quickCommands[i]);
     }
 
+    menuUnits->Append(ID_QuickHeal,
+        spellcross_ui_locale::Tr("quick_units.menu.heal", "Heal selected units"));
+
     auto* menuGroupActions = new wxMenu;
     const wxString groupActions[] = {
         spellcross_ui_locale::Tr("quick_units.action.deploy", "Deploy"),
@@ -3464,6 +3467,7 @@ Bind(wxEVT_MENU, [this](wxCommandEvent&)
     Bind(wxEVT_MENU, [this](wxCommandEvent& event) {
         RunQuickAction(event.GetId() - ID_QuickActionFirst);
     }, ID_QuickActionFirst, ID_QuickActionLast);
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) { HealQuickSelection(); }, ID_QuickHeal);
 
     Bind(wxEVT_MENU,&MainFrame::OnViewLayer,this,ID_HighlighObj);
 
@@ -6651,13 +6655,14 @@ wxRect MainFrame::QuickUnitPanelRect()
     return wxRect(x, hudTop - h - gap, w, h);
 }
 
-// Keep all ten established tile positions. The new Scout role occupies a
-// single full-height narrow column on their right, not an extra panel row.
+// Keep the established ten tiles in place. Scout and Heal share the
+// sixth column; Heal is a command, not another selection category.
+static constexpr int QuickHealTile = spellcross_tactical::QuickSelectionCount;
 static wxRect QuickSelectionCell(const wxRect& panel, int index)
 {
     const int cw = panel.width / 6, ch = panel.height / 2;
-    if (index == spellcross_tactical::QuickScout)
-        return wxRect(panel.x + 5*cw, panel.y, cw, panel.height);
+    if (index == spellcross_tactical::QuickScout || index == QuickHealTile)
+        return wxRect(panel.x + 5*cw, panel.y + (index == QuickHealTile ? ch : 0), cw, ch);
     return wxRect(panel.x + (index % 5)*cw, panel.y + (index / 5)*ch, cw, ch);
 }
 
@@ -6695,6 +6700,14 @@ void MainFrame::RunQuickAction(int action)
     if (action < 0 || action >= 8 || !QuickUnitPanelAvailable() || m_inspectUnit)
         return;
     spell_map->RunQuickGroupAction(static_cast<SpellMap::QuickGroupAction>(action));
+    if (canvas) canvas->Refresh(false);
+}
+
+void MainFrame::HealQuickSelection()
+{
+    if (!QuickUnitPanelAvailable() || m_inspectUnit)
+        return;
+    spell_map->HealQuickSelectedUnits();
     if (canvas) canvas->Refresh(false);
 }
 
@@ -6796,6 +6809,11 @@ static void DrawQuickUnitGlyph(wxDC& dc, int category, int x, int y, int size,
         poly({{15,9},{20,9},{23,17},{23,20},{13,20},{13,17}},true);
         line(10,12,14,12); line(10,14,14,14);
         circle(6,19,5); circle(18,19,5); break;
+    case QuickHealTile: // medical cross on a field repair/aid kit
+        rect(2,6,22,22); rect(8,2,16,6);
+        poly({{10,9},{14,9},{14,13},{18,13},{18,17},{14,17},
+            {14,21},{10,21},{10,17},{6,17},{6,13},{10,13}},true);
+        break;
     }
 }
 
@@ -6814,12 +6832,13 @@ void MainFrame::DrawQuickUnitPanel(wxDC& dc)
         spellcross_ui_locale::Tr("quick_units.other", "Other"),
         spellcross_ui_locale::Tr("quick_units.all", "All"),
         spellcross_ui_locale::Tr("quick_units.same", "Type"),
-        spellcross_ui_locale::Tr("quick_units.scout", "Scout")
+        spellcross_ui_locale::Tr("quick_units.scout", "Scout"),
+        spellcross_ui_locale::Tr("quick_units.heal", "Heal")
     };
     static_assert(sizeof(labels) / sizeof(labels[0]) ==
-        spellcross_tactical::QuickSelectionCount, "Quick panel label count");
-    int counts[spellcross_tactical::QuickSelectionCount] = {};
-    int marked[spellcross_tactical::QuickSelectionCount] = {};
+        spellcross_tactical::QuickSelectionCount + 1, "Quick panel label count");
+    int counts[spellcross_tactical::QuickSelectionCount + 1] = {};
+    int marked[spellcross_tactical::QuickSelectionCount + 1] = {};
     MapUnit* current = spell_map->GetSelectedUnit();
     const int same = spell_map->CanQuickSelectUnit(current) ? current->unit->type_id : -1;
     for (auto* u : spell_map->units)
@@ -6841,12 +6860,13 @@ void MainFrame::DrawQuickUnitPanel(wxDC& dc)
     dc.SetFont(font);
     dc.SetBackgroundMode(wxTRANSPARENT);
     const bool ready = !m_inspectUnit && spell_map->CanQuickSelectGroup();
+    counts[QuickHealTile] = ready ? spell_map->CountQuickHealUnits() : 0;
     const wxPoint mouse = canvas->ScreenToClient(wxGetMousePosition());
-    for (int i = 0; i < spellcross_tactical::QuickSelectionCount; ++i)
+    for (int i = 0; i <= QuickHealTile; ++i)
     {
         const wxRect cell = QuickSelectionCell(panel, i);
         const bool enabled = counts[i] > 0 && ready;
-        const bool selected = counts[i] > 0 && marked[i] == counts[i];
+        const bool selected = i != QuickHealTile && counts[i] > 0 && marked[i] == counts[i];
         const bool hovered = enabled && cell.Contains(mouse);
         const wxColour background = selected ? wxColour(42, 64, 30, 218) :
             (hovered ? wxColour(39, 52, 30, 218) : wxColour(19, 27, 16, 174));
@@ -6873,15 +6893,10 @@ void MainFrame::DrawQuickUnitPanel(wxDC& dc)
         const int iconSize = (std::max)(1, (std::min)(FromDIP(19),
             (std::min)(labelY - tile.y - FromDIP(2),
                 tile.width - dc.GetTextExtent(number).x - FromDIP(7))));
-        if (i == spellcross_tactical::QuickScout)
-        {
-            const int scoutSize = (std::min)(FromDIP(27), tile.width - FromDIP(8));
-            DrawQuickUnitGlyph(dc, i, tile.x + (tile.width - scoutSize) / 2,
-                tile.y + (tile.height - scoutSize) / 2, scoutSize, text);
-        }
-        else
-            DrawQuickUnitGlyph(dc, i, tile.x + FromDIP(4), tile.y + FromDIP(2),
-                iconSize, text);
+        const wxColour glyphColour = i == QuickHealTile && enabled
+            ? wxColour(157, 213, 144) : text;
+        DrawQuickUnitGlyph(dc, i, tile.x + FromDIP(4), tile.y + FromDIP(2),
+            iconSize, glyphColour);
     }
 
     const auto actions = QuickActionTiles();
@@ -6962,6 +6977,11 @@ bool MainFrame::HandleQuickUnitPanelClick(wxMouseEvent& event)
     // Every click, including a disabled or empty category, is consumed.
     if (!event.LeftDown())
         return true;
+    if (QuickSelectionCell(panel, QuickHealTile).Contains(event.GetPosition()))
+    {
+        HealQuickSelection();
+        return true;
+    }
     for (int i = 0; i < spellcross_tactical::QuickSelectionCount; ++i)
         if (QuickSelectionCell(panel, i).Contains(event.GetPosition()))
         {

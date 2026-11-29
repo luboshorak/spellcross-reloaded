@@ -102,6 +102,7 @@ public:
     std::vector<QuickActionTile> QuickActionTiles();
     bool QuickUnitOverlayContains(const wxPoint& point);
     void RunQuickAction(int action);
+    void HealQuickSelection();
     int QuickUnitCategory(MapUnit* unit);
     void ToggleQuickUnitPanel();
     void SelectQuickUnits(int cell, bool append = false);
@@ -501,7 +502,8 @@ enum
     ID_QuickSelectFirst,
     ID_QuickSelectLast = ID_QuickSelectFirst + 10,
     ID_QuickActionFirst,
-    ID_QuickActionLast = ID_QuickActionFirst + 7
+    ID_QuickActionLast = ID_QuickActionFirst + 7,
+    ID_QuickHeal
 };
 
 
