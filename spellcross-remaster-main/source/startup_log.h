@@ -24,7 +24,8 @@ namespace spellcross_startup_log
         return session;
     }
 
-    inline std::filesystem::path Begin(const std::filesystem::path& config) noexcept
+    inline std::filesystem::path Begin(const std::filesystem::path& config,
+        const std::filesystem::path& runtime_root = {}) noexcept
     {
         try
         {
@@ -34,7 +35,9 @@ namespace spellcross_startup_log
             session.path.clear();
             session.started = std::chrono::steady_clock::now();
             std::error_code ec;
-            auto directory = std::filesystem::absolute(config, ec).parent_path();
+            auto directory = runtime_root.empty()
+                ? std::filesystem::absolute(config, ec).parent_path()
+                : std::filesystem::absolute(runtime_root, ec);
             for (int attempt = 0; attempt < 2; ++attempt)
             {
                 if (attempt == 1)
@@ -44,7 +47,10 @@ namespace spellcross_startup_log
                 }
                 if (ec || directory.empty())
                     continue;
-                const auto path = directory / "Spellcross-startup.log";
+                const auto debug_directory = directory / "debug";
+                std::filesystem::create_directories(debug_directory, ec);
+                if (ec) continue;
+                const auto path = debug_directory / "Spellcross-startup.log";
                 session.stream.clear();
                 session.stream.open(path, std::ios::binary | std::ios::trunc);
                 if (!session.stream)

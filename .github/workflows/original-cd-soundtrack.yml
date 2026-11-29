@@ -1,0 +1,35 @@
+name: Original CD soundtrack regression
+on:
+  push:
+    branches: [main, feature/original-cd-soundtrack]
+    paths:
+      - 'spellcross-remaster-main/source/*music*'
+      - 'spellcross-remaster-main/source/spell_midi.*'
+      - 'spellcross-remaster-main/tests/test_original_music_rules.cpp'
+      - 'spellcross-remaster-main/tests/test_original_cd_decoder.cpp'
+      - 'packaging/music/**'
+      - 'third_party/stb/**'
+      - '.github/workflows/original-cd-soundtrack.yml'
+  pull_request:
+    paths:
+      - 'spellcross-remaster-main/source/*music*'
+      - 'spellcross-remaster-main/source/spell_midi.*'
+      - 'spellcross-remaster-main/tests/test_original_music_rules.cpp'
+      - 'spellcross-remaster-main/tests/test_original_cd_decoder.cpp'
+      - 'packaging/music/**'
+      - 'third_party/stb/**'
+      - '.github/workflows/original-cd-soundtrack.yml'
+  workflow_dispatch:
+jobs:
+  music-rules-and-decoder:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate alias routing and loop playback
+        run: |
+          c++ -std=c++17 -O2 -Wall -Wextra -pedantic spellcross-remaster-main/tests/test_original_music_rules.cpp -o /tmp/spellcross-music-rules
+          /tmp/spellcross-music-rules
+      - name: Decode all six actual soundtrack files
+        run: |
+          c++ -std=c++17 -O2 spellcross-remaster-main/tests/test_original_cd_decoder.cpp -o /tmp/spellcross-cd-decoder
+          /tmp/spellcross-cd-decoder packaging/music

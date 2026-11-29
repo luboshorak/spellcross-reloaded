@@ -28,7 +28,20 @@ int main()
         info << "Git commit: abcdef1234567890\n";
         info << "Spellcross.exe SHA256: deadbeef01234567\n";
     }
+    spellcross_diag::SetVerbose(false);
     spellcross_diag::Initialize(directory, "diagnostic-test");
+    const auto debug = directory / "debug";
+    spellcross_diag::Log(spellcross_diag::Level::Info, "WORKER", "QUIET_SKIP");
+    spellcross_diag::Log(spellcross_diag::Level::Warning, "WORKER", "QUIET_KEEP");
+    {
+        std::ifstream quiet(debug / "debug.log", std::ios::binary);
+        const std::string log((std::istreambuf_iterator<char>(quiet)), std::istreambuf_iterator<char>());
+        if (log.find("QUIET_SKIP") != std::string::npos ||
+            log.find("QUIET_KEEP") == std::string::npos ||
+            log.find("Game started") == std::string::npos) return 13;
+        if (fs::exists(directory / "debug.log")) return 14;
+    }
+    spellcross_diag::SetVerbose(true);
     std::vector<std::thread> writers;
     for (int t = 0; t < 4; ++t)
         writers.emplace_back([t]()
@@ -50,7 +63,7 @@ int main()
     size_t total = 0;
     for (int i = 0; i <= spellcross_diag::kRotatedFiles; ++i)
     {
-        const fs::path path = directory / (i == 0 ? "debug.log" :
+        const fs::path path = debug / (i == 0 ? "debug.log" :
             ("debug." + std::to_string(i) + ".log"));
         if (!fs::exists(path)) continue;
         const auto size = fs::file_size(path);
@@ -63,7 +76,7 @@ int main()
     }
     if (total > spellcross_diag::kLogBytes * (spellcross_diag::kRotatedFiles + 1))
         return 3;
-    const auto active = directory / "debug.log";
+    const auto active = debug / "debug.log";
     std::ifstream input(active, std::ios::binary);
     const std::string log((std::istreambuf_iterator<char>(input)),
         std::istreambuf_iterator<char>());
@@ -74,11 +87,11 @@ int main()
     // Simulate the Windows unhandled-exception callback without crashing the
     // CI process. This tests the *actual* report and minidump writer.
     {
-        std::ofstream oldReport(directory / "crash-last.txt");
+        std::ofstream oldReport(debug / "crash-last.txt");
         oldReport << "OLD_REPORT";
     }
     {
-        std::ofstream oldDump(directory / "crash-last.dmp", std::ios::binary);
+        std::ofstream oldDump(debug / "crash-last.dmp", std::ios::binary);
         oldDump << "OLD_DUMP";
     }
     auto fail = [](int code, const char* reason) {
@@ -102,7 +115,7 @@ int main()
     pointers.ContextRecord = &context;
     if (spellcross_diag::OnUnhandledException(&pointers) != EXCEPTION_CONTINUE_SEARCH)
         return fail(6, "unexpected SEH disposition");
-    const fs::path reportPath = directory / "crash-last.txt";
+    const fs::path reportPath = debug / "crash-last.txt";
     if (!fs::exists(reportPath)) return fail(7, "crash-last.txt missing");
     std::ifstream reportFile(reportPath, std::ios::binary);
     const std::string report((std::istreambuf_iterator<char>(reportFile)),
@@ -113,14 +126,14 @@ int main()
         report.find("Stack (") == std::string::npos ||
         report.find("#00") == std::string::npos)
         { std::cerr << "Report contents: " << report << "\n"; return fail(8, "missing exception, stack, or build metadata"); }
-    std::ifstream previous(directory / "crash-prev.txt");
+    std::ifstream previous(debug / "crash-prev.txt");
     std::string previousLine;
     std::getline(previous, previousLine);
     if (previousLine != "OLD_REPORT") return fail(9, "crash report rotation incorrect");
-    if (!fs::exists(directory / "crash-last.dmp") ||
-        fs::file_size(directory / "crash-last.dmp") < 1024)
+    if (!fs::exists(debug / "crash-last.dmp") ||
+        fs::file_size(debug / "crash-last.dmp") < 1024)
         return fail(10, "minidump missing or truncated");
-    if (!fs::exists(directory / "crash-prev.dmp")) return fail(11, "minidump rotation incorrect");
+    if (!fs::exists(debug / "crash-prev.dmp")) return fail(11, "minidump rotation incorrect");
     std::ifstream updatedLog(active, std::ios::binary);
     const std::string completeLog((std::istreambuf_iterator<char>(updatedLog)),
         std::istreambuf_iterator<char>());

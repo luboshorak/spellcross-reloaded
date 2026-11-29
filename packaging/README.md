@@ -114,7 +114,7 @@ LICENSE-Map-Editor.txt
 third-party-licenses/libsmacker-LGPL-2.1.txt
 ```
 
-When SFX generation is enabled, `setup/` also contains the installer icon and branding. `BUILD-INFO.txt` records the source commit, release label, numeric version, executable SHA-256 and packaged PDB SHA-256. The package also contains `symbols/Spellcross.pdb` so an unexpected Windows crash can be recorded with a source-level call stack in `crash-last.txt`, alongside `crash-last.dmp` and `debug.log`. Including the PDB increases package size; players do not need to send the EXE to report a crash. The packager excludes personal settings, saves and imported retail archives.
+When SFX generation is enabled, `setup/` also contains the installer icon and branding. `BUILD-INFO.txt` records the source commit, release label, numeric version, executable SHA-256 and packaged PDB SHA-256. The package also contains `symbols/Spellcross.pdb` so an unexpected Windows crash can be recorded with a source-level call stack in `debug/crash-last.txt`, alongside `debug/crash-last.dmp` and `debug/debug.log`. Including the PDB increases package size; players do not need to send the EXE to report a crash. The packager excludes personal settings, saves and imported retail archives.
 
 Game and editor keep separate configurations. The editor's `Editor/data/COMMON.fs` contains editor resources; it is distinct from the original game's `COMMON.FS`.
 
@@ -190,3 +190,5 @@ available; resolve the conflict without force-pushing.
 ## Attribution and corresponding source
 
 Each package includes the CPAL attribution, original MIT and third-party license notices, plus `SOURCE-CODE.zip` with game/editor build inputs and LGPL source. `SOURCE-AND-RELINKING.txt` explains rebuilding with modified LGPL libraries. The universal builder snapshots the actual local source before reverting any temporary version metadata. A `-SkipBuild` package must only be redistributed when the existing binaries match the supplied source. The separate editor retains MIT. No original commercial game data is added. See [LICENSING.md](../docs/legal/LICENSING.md).
+
+The game build and both release packagers place all six original OGG files in `data/music`. Compiler intermediates and `.tlog` directories are not release assets. Runtime diagnostics are created in `debug/` on the player's machine, not included from the developer's output folder.

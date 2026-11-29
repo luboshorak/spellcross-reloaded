@@ -1,7 +1,7 @@
 name: Fullscreen menu regression
 on:
   push:
-    branches: [main, feature/fullscreen-menu, experimental-features, experiment/advanced-rendering]
+    branches: [main, feature/fullscreen-menu, experimental-features, experiment/advanced-rendering, feature/original-cd-soundtrack]
   pull_request:
     paths:
       # This job runs the entire Python regression suite: changes to tests
@@ -28,11 +28,19 @@ on:
       - 'spellcross-remaster-main/source/spell_map_event.h'
       - 'spellcross-remaster-main/tests/test_worker_thread_safety.py'
       - 'spellcross-remaster-main/source/runtime_diagnostics.h'
+      - 'spellcross-remaster-main/source/startup_log.h'
+      - 'spellcross-remaster-main/source/spellcross_map_editor.vcxproj'
+      - 'spellcross-remaster-main/tests/test_startup_log.cpp'
+      - 'packaging/music/**'
       - 'spellcross-remaster-main/tests/test_runtime_diagnostics.cpp'
       - 'spellcross-remaster-main/tests/test_tactical_zoom.cpp'
       - 'spellcross-remaster-main/tests/test_tactical_box_selection.cpp'
       - 'spellcross-remaster-main/source/game_menu_bar.h'
       - 'spellcross-remaster-main/source/game_audio_settings.h'
+      - 'spellcross-remaster-main/source/spell_midi.cpp'
+      - 'spellcross-remaster-main/source/spell_midi.h'
+      - 'spellcross-remaster-main/source/original_music_rules.h'
+      - 'third_party/stb/**'
       - 'spellcross-remaster-main/source/game_dialogs.h'
       - 'spellcross-remaster-main/source/display_settings.h'
       - 'spellcross-remaster-main/source/game_controls.h'
@@ -142,6 +150,33 @@ jobs:
           if (!$core -or !$setup -or !$header) { throw 'wxWidgets release headers or libraries missing' }
           $include = $header.Directory.Parent.FullName
           $setupInclude = $setup.Directory.Parent.FullName
+          # Exercise the actual game MSBuild asset target without requiring a full game link.
+          $assetOut = Join-Path $env:RUNNER_TEMP 'spellcross-assets-test'
+          New-Item -ItemType Directory -Force -Path $assetOut | Out-Null
+          foreach ($dir in @('spellcro.1f9bd075.tlog','spellcro.1f9bd075_MD.tlog')) {
+            New-Item -ItemType Directory -Force -Path (Join-Path $assetOut $dir) | Out-Null
+          }
+          $msbuild = Join-Path $vs 'MSBuild/Current/Bin/MSBuild.exe'
+          & $msbuild 'spellcross-remaster-main/source/spellcross_map_editor.vcxproj' /t:CopyBundledRuntimeData /p:Configuration=Release /p:Platform=x64 "/p:OutDir=$assetOut/" /v:minimal
+          if ($LASTEXITCODE -ne 0) { throw 'MSBuild runtime assets target failed' }
+          foreach ($track in 2..7) {
+            $name = "Spellcross [$track].ogg"
+            $src = Join-Path 'packaging/music' $name
+            $dst = Join-Path (Join-Path $assetOut 'data/music') $name
+            if (!(Test-Path -LiteralPath $dst) -or
+                (Get-FileHash -LiteralPath $src).Hash -ne (Get-FileHash -LiteralPath $dst).Hash) {
+              throw "Missing or corrupted staged music: $name"
+            }
+          }
+          foreach ($dir in @('spellcro.1f9bd075.tlog','spellcro.1f9bd075_MD.tlog')) {
+            if (Test-Path -LiteralPath (Join-Path $assetOut $dir)) { throw "Legacy tracking directory remained: $dir" }
+          }
+          $startupLogTest = Join-Path $env:RUNNER_TEMP 'spellcross-startup-log-test.exe'
+          & cl.exe /nologo /std:c++23 /EHsc /MD /D_CRT_SECURE_NO_WARNINGS spellcross-remaster-main/tests/test_startup_log.cpp "/Fe:$startupLogTest"
+          if ($LASTEXITCODE -ne 0) { throw 'Startup log compilation failed' }
+          $startupTestDir = Join-Path $env:RUNNER_TEMP 'spellcross-startup-test'
+          & $startupLogTest $startupTestDir
+          if ($LASTEXITCODE -ne 0) { throw 'Startup log test failed' }
           $binary = Join-Path $env:RUNNER_TEMP 'spellcross-menu-test.exe'
           $advancedRenderTest = Join-Path $env:RUNNER_TEMP 'spellcross-render-test.exe'
           & cl.exe /nologo /std:c++23 /EHsc /MD spellcross-remaster-main/tests/test_advanced_rendering.cpp "/Fe:$advancedRenderTest"
@@ -194,7 +229,7 @@ jobs:
           & $boxSelectionTest
           if ($LASTEXITCODE -ne 0) { throw 'Box-selection test failed' }
           $source = Join-Path $PWD 'spellcross-remaster-main/source'
-          foreach ($file in @('main.cpp', 'map.cpp', 'spell_units.cpp', 'spell_map_event.cpp', 'forms/form_level.cpp', 'forms/form_video_box.cpp', 'forms/form_mmenu.cpp', 'forms/form_about.cpp')) {
+          foreach ($file in @('main.cpp', 'map.cpp', 'spell_units.cpp', 'spell_map_event.cpp', 'forms/form_level.cpp', 'forms/form_video_box.cpp', 'forms/form_mmenu.cpp', 'forms/form_about.cpp', 'spell_midi.cpp', 'spellcross.cpp')) {
             $object = Join-Path $env:RUNNER_TEMP ([IO.Path]::GetFileName($file) + '.obj')
             & cl.exe /nologo /c /std:c++23 /EHsc /MD /utf-8 /D_UNICODE /DUNICODE /D__WXMSW__ /DWXUSINGDLL /DNOMINMAX /D_HAS_STD_BYTE=0 /D_WINSOCKAPI_ /D__WINDOWS_DS__ /D_CRT_SECURE_NO_WARNINGS "/I$source" "/I$include" "/I$setupInclude" (Join-Path $source $file) "/Fo:$object"
             if ($LASTEXITCODE -ne 0) { throw "Tactical source compilation failed: $file" }

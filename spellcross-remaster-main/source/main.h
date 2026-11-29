@@ -164,6 +164,7 @@ public:
     // Window-flow helpers: only one game layer is interactable at a time.
     void ShowMainMenuWindow();
     void ShowTacticalWindow();
+    void UpdateTacticalMusic(bool restart = false);
     void HideTacticalWindow();
 
     // Shared game-save dialogs used by both the tactical/main window and the

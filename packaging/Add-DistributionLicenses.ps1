@@ -31,6 +31,7 @@ foreach ($name in @('AUTHORS.md','NOTICE.md','LICENSING.md','THIRD_PARTY_NOTICES
 }
 Copy-Item -LiteralPath (Join-Path $legalRoot 'LICENSES') -Destination $Stage -Recurse -Force
 Copy-Notice (Join-Path $Root 'third_party\libsmacker\COPYING') (Join-Path $licenses 'libsmacker-LGPL-2.1.txt')
+Copy-Notice (Join-Path $Root 'third_party\stb\LICENSE.txt') (Join-Path $licenses 'stb_vorbis.txt')
 Copy-Notice (Join-Path $legalRoot 'LICENSES\LGPL-2.0.txt') (Join-Path $licenses 'XMIDI-LGPL-2.0.txt')
 # Extract the full copyright + permission + disclaimer from vendored headers.
 $headers = @{
@@ -80,6 +81,11 @@ try {
     Copy-Notice (Join-Path $EditorRoot 'LICENSE') (Join-Path $editorSource 'LICENSE')
     Copy-CodeTree $legalRoot (Join-Path $temp 'docs\legal')
     Copy-Item -LiteralPath (Join-Path $Stage 'data') -Destination $gameSource -Recurse -Force
+    # The source archive is buildable but should not duplicate the soundtrack.
+    $sourceMusic = Join-Path $gameSource 'data\music'
+    if (Test-Path -LiteralPath $sourceMusic) {
+        Remove-Item -LiteralPath $sourceMusic -Recurse -Force
+    }
     Copy-Item -LiteralPath (Join-Path $Stage 'locales') -Destination $gameSource -Recurse -Force
     Copy-Item -LiteralPath (Join-Path $Stage 'Editor\data') -Destination $editorSource -Recurse -Force
     # Source-only build instructions work without a Git checkout or a remote.

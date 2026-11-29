@@ -2395,6 +2395,7 @@ void MainFrame::StartTacticalGame()
         "Mission start map=%s units=%llu", mission.c_str(),
         static_cast<unsigned long long>(spell_map->units.size()));
     spell_map->SetGameMode(1);
+    UpdateTacticalMusic(true);
     if (spell_map->saves) spell_map->saves->Clear(spell_map->GetTacticalSaveLimit());
     if (spell_map->events) spell_map->events->ResetEvents();
 
@@ -2870,6 +2871,14 @@ bool MyApp::OnInit()
         }
     }
 
+    // Release diagnostics keep warnings and important lifecycle records.
+    // Opt in to the full gameplay trace without rebuilding the executable.
+    const bool verboseDiagnostics = ini.GetBoolValue("STATE", "debug_verbose", false);
+    spellcross_diag::SetVerbose(verboseDiagnostics);
+    wxLog::SetVerbose(verboseDiagnostics);
+    if (!verboseDiagnostics)
+        wxLog::SetLogLevel(wxLOG_Warning);
+
     // Restore the shared mode before creating any game window. Existing
     // configs without this key start fullscreen just like a fresh install.
     spellcross_window::Fullscreen() = ini.GetBoolValue("STATE", "fullscreen", true);
@@ -3060,8 +3069,13 @@ bool MyApp::OnInit()
 
     // play default MIDI (a no-op when MUSIC.FS was intentionally skipped)
     string midi_name = ini.GetValue("STATE","default_midi","");
-    if (spell_data->midi)
-        spell_data->midi->Play(midi_name);
+    if (spell_data->midi) {
+        spell_data->midi->SetLegacyMusic(midi_name);
+        spell_data->midi->SetCdMode(ini.GetBoolValue("STATE", "original_cd_music", true));
+        spell_data->midi->SetOriginalContext("menu", "MUS00");
+        if (!spell_data->midi->IsCdMode() && !midi_name.empty())
+            spell_data->midi->Play(midi_name);
+    }
 
     // default window size
     int win_x_size = ini.GetLongValue("STATE","win_x_size",1600);
@@ -3114,8 +3128,10 @@ int MyApp::OnExit()
     // store sound/midi volumes
     if (spell_data && spell_data->sounds && spell_data->sounds->channels)
         ini.SetLongValue("STATE", "sound_volume", 100.0*spell_data->sounds->channels->GetVolume());
-    if (spell_data && spell_data->midi)
+    if (spell_data && spell_data->midi) {
         ini.SetLongValue("STATE", "music_volume", 100.0*spell_data->midi->GetVolume());
+        ini.SetBoolValue("STATE", "original_cd_music", spell_data->midi->IsCdMode());
+    }
 
     // Persist display settings outside campaign saves: same visual preferences
     // apply on every tactical map and strategic chapter.
@@ -4403,8 +4419,63 @@ void MainFrame::CenterDeploymentOnStartSquares()
     canvas->Refresh();
 }
 
+static std::string FindLevelDefContainingMission(const std::string&, const SpellData*);
+static std::string MissionFamilyToken(const std::string&);
+static bool StrategicContextMatchesLoadedMission(const StrategicLevelFrame*, SpellMap*);
+
+// Route using the actual mission stage, not the physical DTA terrain alone.
+static std::string ResolveOriginalMissionMusic(const LevelData& level,
+                                               const std::string& token,
+                                               int territoryId)
+{
+    using namespace spellcross_original_music;
+    const auto exact = Normalize(std::filesystem::path(token).stem().string());
+    const LevelMission* mission = nullptr;
+    for (const auto& candidate : level.missions)
+        if (Normalize(candidate.name) == exact) { mission = &candidate; break; }
+    if (!mission && exact == MissionFamilyToken(exact))
+        for (const auto& candidate : level.missions)
+            if (Normalize(candidate.name) == exact + "A") { mission = &candidate; break; }
+
+    const LevelTerritory* territory = nullptr;
+    for (const auto& candidate : level.territories) {
+        if (territoryId >= 0 ? candidate.id == territoryId :
+            (MissionFamilyToken(candidate.mission) == MissionFamilyToken(exact) ||
+             MissionFamilyToken(candidate.intro_mission) == MissionFamilyToken(exact))) {
+            territory = &candidate;
+            break;
+        }
+    }
+    return MissionAlias(mission ? mission->music : std::string(),
+                        territory ? territory->music : std::string());
+}
+
+void MainFrame::UpdateTacticalMusic(bool restart)
+{
+    if (spell_data && spell_data->midi && spell_map && spell_map->IsLoaded() && spell_map->isGameMode()) {
+        std::string token = std::filesystem::path(spell_map->map_path).stem().string();
+        std::string alias;
+        if (StrategicContextMatchesLoadedMission(m_strategicLevel, spell_map)) {
+            const auto& pending = m_strategicLevel->m_pendingMission;
+            token = pending.mission_token;
+            alias = ResolveOriginalMissionMusic(m_strategicLevel->m_level, token, pending.territory_id);
+        } else {
+            auto path = FindLevelDefContainingMission(token, spell_data);
+            if (path.empty())
+                path = FindLevelDefContainingMission(token + "A", spell_data);
+            LevelData level;
+            LevelLoader loader;
+            if (!path.empty() && loader.LoadLevelDef(path, level))
+                alias = ResolveOriginalMissionMusic(level, token, -1);
+        }
+        if (restart) spell_data->midi->InvalidateOriginalContext();
+        spell_data->midi->SetOriginalContext("battle:" + spellcross_original_music::Normalize(token), alias);
+    }
+}
+
 void MainFrame::ShowTacticalWindow()
 {
+    UpdateTacticalMusic();
     ShowGameDestination(this,form_mmenu?form_mmenu->GetWindow():nullptr);
     if (auto* menu = spellcross_menu::Model(this))
         menu->Check(ID_OptionsAutoDeploy, spellcross_autodeploy::Enabled());
@@ -4450,6 +4521,9 @@ void MainFrame::OnOpenMainMenu(wxCommandEvent& event)
     // may return to that battle when closed. At startup/after strategic there
     // is deliberately no tactical surface to fall back to.
     m_mainMenuReturnToTactical = IsShown() && spell_map && spell_map->IsLoaded() && spell_map->isGameMode();
+
+    if (spell_data && spell_data->midi)
+        spell_data->midi->SetOriginalContext("menu", "MUS00");
 
     form_mmenu = new FormMainMenu(canvas, ID_MMENU_WIN, spell_map, spell_data,
         [this](FormMainMenuAction action) { OnMainMenuAction(action); });
@@ -4512,6 +4586,7 @@ void MainFrame::SyncUiAfterTacticalLoad()
     ResetDeploymentUI();
     m_inspectUnit = false;
     if (!spell_map || !spell_map->isGameMode()) return;
+    UpdateTacticalMusic(true);
     SetTitle(BuildSpellcrossWindowTitle(spell_map));
     wxCommandEvent ignored;
     OnViewLayer(ignored);

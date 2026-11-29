@@ -1,7 +1,8 @@
 # Runtime crash diagnostics
 
-Spellcross Reloaded writes rotating game-session breadcrumbs to `debug.log` in
-its writable runtime folder (normally next to `Spellcross.exe`). The four
+Spellcross Reloaded writes rotating game-session breadcrumbs to `debug/debug.log` in
+its writable runtime folder (normally next to `Spellcross.exe`). All new startup logs,
+crash reports and dumps are also written into `debug/`. The four
 `debug*.log` files are limited to about 2 MiB total: 512 KiB each, with three
 older files `debug.1.log` through `debug.3.log`. This log does not save the
 campaign or change the Continue behavior.
@@ -37,6 +38,12 @@ not full process RAM; a minidump may still include private strings or paths.
 
 ## What is logged while playing
 
+By default, the release writes warnings, errors, fatal reports and sparse session,
+build, startup and music records. Set `debug_verbose = true` in `[STATE]` of
+`config.ini` and restart to enable the full gameplay trace below. Ordinary wxWidgets
+informational/debug messages are suppressed in quiet mode. The detailed startup
+loader log remains available as `debug/Spellcross-startup.log`.
+
 - Game startup and build identity.
 - Mission/map transitions, save/load, victory/loss and relevant strategic actions.
 - AI turn start/end and significant movements/attacks.
@@ -49,7 +56,7 @@ not full process RAM; a minidump may still include private strings or paths.
 
 1. Do not restart the game many times before copying crash files; the two
    most recent crash reports are retained and older logs rotate.
-2. Send `debug.log` and `crash-last.txt` from the game folder. If the text
+2. Send `debug.log` and `crash-last.txt` from the game's `debug/` folder. If the text
    does not explain the crash, send `crash-last.dmp` as well. Older
    `debug.1.log`–`debug.3.log` or `crash-prev.*` can help with regressions.
 3. Mention which mission/map was running and what action you performed.

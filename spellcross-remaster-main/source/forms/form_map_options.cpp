@@ -75,7 +75,11 @@ FormMapOptions::FormMapOptions(wxPanel* parent,wxWindowID win_id,SpellMap* spell
     scroll_music->Bind(wxEVT_SCROLL_THUMBTRACK,&FormMapOptions::OnScroll,this,wxID_SCROLL_MUSIC);
     scroll_music->Bind(wxEVT_SCROLL_LINEUP,&FormMapOptions::OnScroll,this,wxID_SCROLL_MUSIC);
     scroll_music->Bind(wxEVT_SCROLL_LINEDOWN,&FormMapOptions::OnScroll,this,wxID_SCROLL_MUSIC);
-    scroll_music->SetRange(51);
+    scroll_music->Bind(wxEVT_SCROLL_PAGEUP,&FormMapOptions::OnScroll,this,wxID_SCROLL_MUSIC);
+    scroll_music->Bind(wxEVT_SCROLL_PAGEDOWN,&FormMapOptions::OnScroll,this,wxID_SCROLL_MUSIC);
+    scroll_music->Bind(wxEVT_SCROLL_THUMBRELEASE,&FormMapOptions::OnScroll,this,wxID_SCROLL_MUSIC);
+    scroll_music->Bind(wxEVT_SCROLL_CHANGED,&FormMapOptions::OnScroll,this,wxID_SCROLL_MUSIC);
+    scroll_music->SetScrollbar(0, 1, 51, 5);
     double music_volume = m_spelldata->midi->GetVolume();
     scroll_music->SetThumbPosition(music_volume*50);
 
@@ -141,8 +145,9 @@ void FormMapOptions::OnScroll(wxScrollEvent& event)
     }
     else if(event.GetId() == wxID_SCROLL_MUSIC)
     {
-        // update music volume        
-        double volume = 0.02*(double)scroll->GetThumbPosition();
+        // The scroll event carries the new position even on native backends
+        // that update the thumb only after dispatch.
+        double volume = 0.02*(double)event.GetPosition();
         m_spelldata->midi->SetVolume(volume);
         form->Refresh();
     }

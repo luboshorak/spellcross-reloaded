@@ -222,6 +222,9 @@ FormVideoBox::FormVideoBox(wxPanel* parent,wxWindowID win_id,SpellData* spell_da
         m_background_mute = std::make_unique<SoundChannels::BackgroundMute>(
             *m_spelldata->sounds->channels);
 
+    if (m_spelldata->midi)
+        m_music_mute = std::make_unique<SpellMIDI::BackgroundMute>(*m_spelldata->midi);
+
     m_sound = new SpellSound(m_spelldata->sounds->channels, m_video->GetSound(), true);
     // Advance the image on the GUI thread using the sound stream clock.
     m_sound->Play(false, false, nullptr, 0.010);
@@ -297,6 +300,7 @@ void FormVideoBox::StopPlayback()
     }
     m_sound = NULL;
     m_background_mute.reset();
+    m_music_mute.reset();
 }
 
 //// funkcni blok pro ukonceni formu (a posilani zpravy rodici)

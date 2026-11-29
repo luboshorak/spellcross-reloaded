@@ -322,6 +322,15 @@ foreach ($f in @('C_NAMES.DEF','DEVAST.fs','PUST.fs','T11.FS',
     }
 }
 Copy-Item -LiteralPath (Join-Path $gameAssets 'menu') -Destination $gameData -Recurse -Force
+
+# Retain the physical CD track numbers, not playlist order.
+$musicSource = Join-Path $root 'packaging\music'
+$musicTarget = Join-Path $gameData 'music'
+New-Item -ItemType Directory -Path $musicTarget -Force | Out-Null
+foreach ($track in 2..7) {
+    $trackFile = "Spellcross [$track].ogg"
+    Copy-Required (Join-Path $musicSource $trackFile) (Join-Path $musicTarget $trackFile)
+}
 # UI translations are project-authored files, independent of licensed retail assets.
 # Keep them editable beside Spellcross.exe so additional translations require no rebuild.
 $localeSource = Join-Path $game 'locales'
@@ -450,8 +459,8 @@ Editor\data\COMMON.fs with the original game's COMMON.FS archive.
 Requires Microsoft Visual C++ Redistributable x64 on systems without it:
 https://aka.ms/vc14/vc_redist.x64.exe
 
-Crash diagnostics: after a crash, send debug.log and crash-last.txt (plus
-crash-last.dmp if needed). The included symbols\\Spellcross.pdb allows the
+Crash diagnostics: after a crash, send debug\debug.log and debug\crash-last.txt (plus
+debug\crash-last.dmp if needed). The included symbols\\Spellcross.pdb allows the
 crash report to include source file/line information when available.
 Minidumps can contain private game/user data; review before sharing.
 
