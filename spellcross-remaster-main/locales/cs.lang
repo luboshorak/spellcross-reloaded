@@ -523,3 +523,16 @@ screen.post.contrast=Kontrastní křivka (%)
 screen.post.vignette=Vinětace (%)
 screen.post.grain=Filmové zrno (%)
 screen.post.hint=Hodnota 0 efekt vypne. Úpravy pouze na viditelném bojišti.
+
+# Compact tactical selection panel
+menu.quick_units=Rychlý výběr jednotek
+quick_units.infantry=Pěch.
+quick_units.apc=OT
+quick_units.tanks=Tanky
+quick_units.artillery=Děla
+quick_units.aa=PVO
+quick_units.radar=Radar
+quick_units.air=Let.
+quick_units.other=Jiné
+quick_units.all=Vše
+quick_units.same=Typ

@@ -3225,6 +3225,9 @@ MainFrame::MainFrame(SpellMap* map, SpellData* spelldata):wxFrame(NULL, wxID_ANY
     menuGame->AppendCheckItem(ID_TacticalInfoPanel,
         spellcross_ui_locale::Tr("menu.tactical_info", "Tactical information (I)"));
     menuGame->Check(ID_TacticalInfoPanel, m_tacticalInfoVisible);
+    menuGame->AppendCheckItem(ID_QuickUnitPanel,
+        spellcross_ui_locale::Tr("menu.quick_units", "Quick unit selection") + "\tCtrl+U");
+    menuGame->Check(ID_QuickUnitPanel, m_quickUnitPanelVisible);
 
     // Help menu
     wxMenu* menuHelp = spellcross_help::BuildMenu();
@@ -3408,6 +3411,7 @@ Bind(wxEVT_MENU, [this](wxCommandEvent&)
     Bind(wxEVT_MENU,&MainFrame::OnResetUnitView,this,ID_mmResetViewMap);
     Bind(wxEVT_MENU,&MainFrame::OnSelectUnitView,this,ID_mmUnitViewMode);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { ToggleTacticalInfoPanel(); }, ID_TacticalInfoPanel);
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) { ToggleQuickUnitPanel(); }, ID_QuickUnitPanel);
 
     Bind(wxEVT_MENU,&MainFrame::OnViewLayer,this,ID_HighlighObj);
 
@@ -3491,6 +3495,15 @@ Bind(wxEVT_MENU, [this](wxCommandEvent&)
                 wxCommandEvent toggle(wxEVT_MENU, ID_OptionsConfineCursor);
                 ProcessWindowEvent(toggle);
             }
+            return;
+        }
+
+        if (event.ControlDown() && !event.AltDown() && !event.ShiftDown() &&
+            (consoleKey == 'U' || consoleKey == 'u' || consoleKey == 21) &&
+            QuickUnitPanelAvailable())
+        {
+            if (!event.IsAutoRepeat())
+                ToggleQuickUnitPanel();
             return;
         }
 
@@ -5760,6 +5773,11 @@ void MainFrame::UpdateTacticalEdgePan(std::chrono::steady_clock::time_point now)
         direction = spellcross_tactical::KeyboardPanDirection(left, right, up, down);
     else
     {
+        if (QuickUnitPanelRect().Contains(canvas->ScreenToClient(wxGetMousePosition())))
+        {
+            m_edgePan.Reset();
+            return;
+        }
         const wxMouseState buttons = wxGetMouseState();
         if (buttons.LeftIsDown() || (buttons.RightIsDown() && !m_rightRangeActive))
         {
@@ -6014,7 +6032,7 @@ void MainFrame::OnTimer(wxTimerEvent& event)
         const bool enemyPhaseBefore = spell_map->IsEnemyTurnRunning();
         const int roundBefore = spell_map->GetTacticalRound();
         const bool changed = spell_map->Tick();
-        if (changed || (m_tacticalInfoVisible &&
+        if (changed || ((m_tacticalInfoVisible || m_quickUnitPanelVisible) &&
             (enemyPhaseBefore != spell_map->IsEnemyTurnRunning() ||
              roundBefore != spell_map->GetTacticalRound())))
             canvas->Refresh();
@@ -6548,6 +6566,198 @@ bool MainFrame::CanHealTacticalInfoUnit(MapUnit* u)
         u->GetMaxAP() > 0 && u->HasMaxAP() && u->HasWounded();
 }
 
+// Keep the panel above the native left HUD. Its size follows UI DPI, never
+// tactical map zoom. In tiny windows it simply disappears rather than covering
+// the original controls.
+bool MainFrame::QuickUnitPanelAvailable()
+{
+    return canvas && spell_map && spell_map->IsLoaded() && spell_map->isGameMode() &&
+        !inSubForm() && !m_deployment_active && !m_mission_end_flow &&
+        !m_mission_result_visible && !m_tutorial_stage;
+}
+
+wxRect MainFrame::QuickUnitPanelRect()
+{
+    if (!m_quickUnitPanelVisible || !QuickUnitPanelAvailable())
+        return wxRect();
+    const int x = FromDIP(5), gap = FromDIP(3);
+    const int w = 5 * FromDIP(46), h = 2 * FromDIP(37);
+    const wxSize size = canvas->GetClientSize();
+    if (size.x < w * 2 || size.y < h * 4)
+        return wxRect();
+    int hudTop = size.y;
+    for (int px = spellcross_display::ToLogical(x);
+         px <= spellcross_display::ToLogical(x + w - 1); ++px)
+    {
+        const int top = spellcross_display::ToDevice(spell_map->GetHUDtop(px));
+        if (top > 0) hudTop = (std::min)(hudTop, top);
+    }
+    if (hudTop - h - gap < size.y / 3)
+        return wxRect();
+    return wxRect(x, hudTop - h - gap, w, h);
+}
+
+void MainFrame::ToggleQuickUnitPanel()
+{
+    if (QuickUnitPanelAvailable())
+        m_quickUnitPanelVisible = !m_quickUnitPanelVisible;
+    if (auto* menu = spellcross_menu::Model(this))
+        menu->Check(ID_QuickUnitPanel, m_quickUnitPanelVisible);
+    if (canvas) canvas->Refresh(false);
+}
+
+// Retail type IDs are stable across the Czech/English definitions. The
+// strategic catalog is authoritative when available; the fallback IDs come
+// from data/units.json for standalone missions. Air/radar are actual unit
+// capabilities, and MLRS is the artillery exception listed as Other there.
+int MainFrame::QuickUnitCategory(MapUnit* u)
+{
+    if (!u || !u->unit) return 7;
+    auto* rec = u->unit;
+    const int id = rec->type_id;
+    if (rec->isAir()) return 6;
+    if (rec->isActionToggleRadar() || id == 30 || id == 31) return 5;
+    if (id == 28) return 3;
+    if (m_strategicLevel)
+    {
+        const auto cat = m_strategicLevel->GetUnitCategoryName(id);
+        if (cat == "Infantry") return 0;
+        if (cat == "Transporters") return 1;
+        if (cat == "Tanks") return 2;
+        if (cat == "Artillery") return 3;
+        if (cat == "AA units") return 4;
+        if (cat == "Aerial guns") return 6;
+    }
+    if (id >= 0 && id <= 9) return 0;
+    if (id == 15 || id == 16 || (id >= 18 && id <= 20) || id == 33 || id == 34) return 1;
+    if ((id >= 10 && id <= 14) || id == 17 || id == 35 || id == 36 || id == 73) return 2;
+    if (id >= 24 && id <= 27) return 3;
+    if (id >= 21 && id <= 23) return 4;
+    return 7;
+}
+
+void MainFrame::DrawQuickUnitPanel(wxDC& dc)
+{
+    const wxRect panel = QuickUnitPanelRect();
+    if (panel.IsEmpty() || !spell_data || !spell_data->units) return;
+    const wxString labels[] = {
+        spellcross_ui_locale::Tr("quick_units.infantry", "Inf."),
+        spellcross_ui_locale::Tr("quick_units.apc", "APC"),
+        spellcross_ui_locale::Tr("quick_units.tanks", "Tanks"),
+        spellcross_ui_locale::Tr("quick_units.artillery", "Arty"),
+        spellcross_ui_locale::Tr("quick_units.aa", "AA"),
+        spellcross_ui_locale::Tr("quick_units.radar", "Radar"),
+        spellcross_ui_locale::Tr("quick_units.air", "Air"),
+        spellcross_ui_locale::Tr("quick_units.other", "Other"),
+        spellcross_ui_locale::Tr("quick_units.all", "All"),
+        spellcross_ui_locale::Tr("quick_units.same", "Type")
+    };
+    const int representative[] = {0, 18, 11, 25, 22, 30, 32, 29};
+    int counts[10] = {}, marked[10] = {};
+    SpellUnitRec* icons[10] = {};
+    MapUnit* current = spell_map->GetSelectedUnit();
+    const int same = spell_map->CanQuickSelectUnit(current) ? current->unit->type_id : -1;
+    if (same >= 0) icons[9] = current->unit;
+    for (auto* u : spell_map->units)
+    {
+        if (!spell_map->CanQuickSelectUnit(u)) continue;
+        const int category = QuickUnitCategory(u);
+        const bool active = spell_map->IsUnitInActiveGroup(u);
+        ++counts[category];
+        ++counts[8];
+        if (active) { ++marked[category]; ++marked[8]; }
+        if (!icons[category]) icons[category] = u->unit;
+        if (u->unit->type_id == same)
+        {
+            ++counts[9];
+            if (active) ++marked[9];
+        }
+    }
+
+    const wxFont font = GetToolBar() && GetToolBar()->GetFont().IsOk() ?
+        GetToolBar()->GetFont() : spellcross_menu::MenuFont();
+    dc.SetFont(font);
+    dc.SetBackgroundMode(wxTRANSPARENT);
+    const int cw = panel.width / 5, ch = panel.height / 2;
+    const bool ready = !m_inspectUnit && spell_map->CanQuickSelectGroup();
+    const wxPoint mouse = canvas->ScreenToClient(wxGetMousePosition());
+    for (int i = 0; i < 10; ++i)
+    {
+        const wxRect cell(panel.x + (i % 5) * cw, panel.y + (i / 5) * ch, cw, ch);
+        const bool enabled = counts[i] > 0 && ready;
+        const bool selected = counts[i] > 0 && marked[i] == counts[i];
+        const wxColour background = selected ? wxColour(42, 57, 28) :
+            (enabled && cell.Contains(mouse) ? wxColour(35, 44, 25) : wxColour(19, 26, 15));
+        dc.SetPen(wxPen(selected ? wxColour(139, 173, 82) : wxColour(91, 94, 68)));
+        dc.SetBrush(wxBrush(background));
+        dc.DrawRectangle(cell);
+        const wxColour text = enabled ? wxColour(210, 221, 185) : wxColour(105, 117, 91);
+        dc.SetTextForeground(text);
+        const int labelY = cell.GetBottom() - dc.GetCharHeight() - FromDIP(1);
+        wxString label = labels[i];
+        while (!label.empty() && dc.GetTextExtent(label).x > cw - FromDIP(4))
+            label.RemoveLast();
+        dc.DrawText(label, cell.x + (cw - dc.GetTextExtent(label).x) / 2, labelY);
+        const wxString number = wxString::Format("%d", counts[i]);
+        dc.SetTextForeground(enabled ? wxColour(233, 208, 112) : text);
+        dc.DrawText(number, cell.GetRight() - dc.GetTextExtent(number).x - FromDIP(2), cell.y + FromDIP(1));
+
+        if (!icons[i] && i < 8)
+            icons[i] = spell_data->units->GetUnit(representative[i]);
+        if (icons[i] && icons[i]->icon_glyph)
+        {
+            auto* glyph = icons[i]->icon_glyph;
+            if (glyph->x_size <= 0 || glyph->y_size <= 0) continue;
+            // Directly reuse the original COMMON.FS icon, with nearest-neighbour
+            // scaling; ownership of Render's returned bitmap is local.
+            auto* bmp = glyph->Render(true);
+            if (bmp && bmp->IsOk())
+            {
+                wxImage img = bmp->ConvertToImage();
+                if (img.IsOk())
+                {
+                    const int maxW = (std::max)(1, cw - dc.GetTextExtent(number).x - FromDIP(5));
+                    const int maxH = (std::max)(1, labelY - cell.y - FromDIP(2));
+                    const double scale = (std::min)(double(maxW) / img.GetWidth(),
+                        double(maxH) / img.GetHeight());
+                    if (!enabled) img = img.ConvertToGreyscale();
+                    img.Rescale((std::max)(1, int(img.GetWidth() * scale)),
+                        (std::max)(1, int(img.GetHeight() * scale)), wxIMAGE_QUALITY_NEAREST);
+                    dc.DrawBitmap(wxBitmap(img), cell.x + FromDIP(2),
+                        cell.y + FromDIP(1), true);
+                }
+            }
+            delete bmp;
+        }
+    }
+}
+
+bool MainFrame::HandleQuickUnitPanelClick(wxMouseEvent& event)
+{
+    const wxRect panel = QuickUnitPanelRect();
+    if (!panel.Contains(event.GetPosition()) || panel.IsEmpty()) return false;
+    // Every click, including a disabled or empty category, is consumed.
+    if (!event.LeftDown() || m_inspectUnit || !spell_map->CanQuickSelectGroup())
+        return true;
+    const int col = (event.GetX() - panel.x) / (panel.width / 5);
+    const int row = (event.GetY() - panel.y) / (panel.height / 2);
+    const int cell = row * 5 + col;
+    if (cell < 0 || cell >= 10) return true;
+    MapUnit* current = spell_map->GetSelectedUnit();
+    const int same = spell_map->CanQuickSelectUnit(current) ? current->unit->type_id : -1;
+    std::vector<int> ids;
+    for (auto* u : spell_map->units)
+    {
+        if (!spell_map->CanQuickSelectUnit(u)) continue;
+        if (cell == 8 || (cell == 9 && u->unit->type_id == same) ||
+            (cell < 8 && QuickUnitCategory(u) == cell))
+            ids.push_back(u->id);
+    }
+    spell_map->SelectQuickUnitGroup(ids, event.ShiftDown());
+    if (canvas) canvas->Refresh(false);
+    return true;
+}
+
 void MainFrame::DrawTacticalInfoPanel(wxDC& dc)
 {
     const wxSize size = canvas->GetClientSize();
@@ -7061,6 +7271,8 @@ void MainFrame::OnPaintCanvas(wxPaintEvent& event)
         if (m_tacticalInfoVisible && !m_mission_result_visible &&
             !m_mission_end_flow && !inSubForm() && spell_map->isGameMode())
             DrawTacticalInfoPanel(pdc);
+        if (renderResult == 0 && m_quickUnitPanelVisible)
+            DrawQuickUnitPanel(pdc);
         if (m_mission_result_visible)
             DrawMissionResultOverlay(pdc);
         else if(profiling && !inSubForm())
@@ -7606,6 +7818,13 @@ void MainFrame::SyncTemporaryRangeViewMode()
 
 void MainFrame::OnCanvasRMouse(wxMouseEvent& event)
 {
+    if (QuickUnitPanelRect().Contains(event.GetPosition()))
+    {
+        if (m_rightPressActive || m_boxSelectPending)
+            ResetTransientTacticalPointerState("quick-unit-panel-right-click");
+        if (canvas) canvas->Refresh(false);
+        return;
+    }
     if (m_boxSelectPending)
     {
         ResetBoxSelectionGesture();
@@ -7733,6 +7952,8 @@ void MainFrame::OnCanvasLMouseDown(wxMouseEvent& event)
     if (m_boxSelectPending ||
         (m_rightPressActive && !event.RightIsDown()))
         ResetTransientTacticalPointerState("new-left-down-with-stale-gesture");
+    if (HandleQuickUnitPanelClick(event))
+        return;
     if (m_tacticalInfoVisible && !m_tacticalInfoHealRect.IsEmpty() &&
         m_tacticalInfoHealRect.Contains(event.GetPosition()) &&
         !inSubForm() && !m_deployment_active && !m_mission_result_visible)
@@ -8077,7 +8298,9 @@ void MainFrame::OnCanvasMouseMove(wxMouseEvent& event)
 		}
 	}
     static bool last_in_hud = false;
-    if (spellcross_display::ToLogical(event.GetY()) >=
+    if ((!m_boxSelectPending && !m_rightPressActive &&
+            QuickUnitPanelRect().Contains(event.GetPosition())) ||
+        spellcross_display::ToLogical(event.GetY()) >=
         spell_map->GetHUDtop(spellcross_display::ToLogical(event.GetX())))
     {
         if (!m_rightRangeActive && !m_rangeMoveKeyDown && !m_rangeAttackKeyDown)
@@ -8146,6 +8369,8 @@ void MainFrame::OnCanvasMouseWheel(wxMouseEvent& event)
         return; // never zoom the battlefield under a result overlay
     }
     if (!spell_map || !spell_map->IsLoaded() || !event.GetWheelDelta())
+        return;
+    if (QuickUnitPanelRect().Contains(event.GetPosition()))
         return;
     if (!spell_map->isGameMode())
     {

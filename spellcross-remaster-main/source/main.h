@@ -88,6 +88,14 @@ public:
     MissionResultStage m_mission_result_stage = MissionResultStage::None;
     bool m_mission_result_visible = false;
     bool m_tacticalInfoVisible = false;
+    // Optional, canvas-only quick selection; no saved-game fields.
+    bool m_quickUnitPanelVisible = false;
+    bool QuickUnitPanelAvailable();
+    wxRect QuickUnitPanelRect();
+    int QuickUnitCategory(MapUnit* unit);
+    void ToggleQuickUnitPanel();
+    void DrawQuickUnitPanel(wxDC& dc);
+    bool HandleQuickUnitPanelClick(wxMouseEvent& event);
     wxRect m_tacticalInfoHealRect;
     wxRect m_tacticalInfoScrollRect;
     int m_tacticalInfoScrollOffset = 0;
@@ -477,7 +485,8 @@ enum
     ID_OptionsConfineCursor,
     ID_mmOpenMapEditor,
     ID_OptionsAutoDeploy,
-    ID_TacticalInfoPanel
+    ID_TacticalInfoPanel,
+    ID_QuickUnitPanel
 };
 
 

@@ -523,3 +523,16 @@ screen.post.contrast=Contrast curve (%)
 screen.post.vignette=Vignette (%)
 screen.post.grain=Film grain (%)
 screen.post.hint=0 disables an effect. Only visible battlefield pixels are processed.
+
+# Compact tactical selection panel
+menu.quick_units=Quick unit selection
+quick_units.infantry=Inf.
+quick_units.apc=APC
+quick_units.tanks=Tanks
+quick_units.artillery=Arty
+quick_units.aa=AA
+quick_units.radar=Radar
+quick_units.air=Air
+quick_units.other=Other
+quick_units.all=All
+quick_units.same=Type

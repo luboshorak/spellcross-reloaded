@@ -1084,6 +1084,9 @@ public:
 		void AddAllUnitsToActiveGroup();
 		MapUnit* GetGroupCursorUnit(bool air_only, TScroll* scroll = NULL);
 		int SelectUnitsInScreenRect(const spellcross_tactical::SelectionRect& rect);
+        bool CanQuickSelectUnit(MapUnit* u);
+        bool CanQuickSelectGroup();
+        int SelectQuickUnitGroup(const std::vector<int>& ids, bool append = false);
 
 
 		MapUnit* GetUnit(int id);		

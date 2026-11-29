@@ -8711,6 +8711,51 @@ int SpellMap::SelectUnitsInScreenRect(const spellcross_tactical::SelectionRect& 
 	return static_cast<int>(box_group_units.size());
 }
 
+// The quick panel is another way to create an existing transient group.
+// Do not modify the numbered formations, AP, pathfinding or saved state.
+bool SpellMap::CanQuickSelectUnit(MapUnit* u)
+{
+    if (!u || !u->unit || u->is_enemy || u->isDead() || !u->isActive() ||
+        u->hide || !u->coor.IsSelected() || (!show_map_cheat && u->is_visible < 2))
+        return false;
+    return u->coor.x >= 0 && u->coor.x < x_size &&
+           u->coor.y >= 0 && u->coor.y < y_size;
+}
+
+bool SpellMap::CanQuickSelectGroup()
+{
+    return isGameMode() && !deployment_mode && !enemy_turn_running &&
+        !panic_turn_running && !reaction_fire_active && reaction_fire_queue.empty() &&
+        !group_move_active &&
+        (!unit_selection || (!unit_selection->isMoving() && !unit_selection->isAttacker()));
+}
+
+int SpellMap::SelectQuickUnitGroup(const std::vector<int>& ids, bool append)
+{
+    if (!CanQuickSelectGroup() || ids.empty())
+        return -1;
+
+    std::vector<int> members;
+    const auto* previous = append ? ActiveGroupUnits() : nullptr;
+    for (auto* u : units)
+    {
+        if (!CanQuickSelectUnit(u))
+            continue;
+        if (std::find(ids.begin(), ids.end(), u->id) != ids.end() ||
+            (previous && std::find(previous->begin(), previous->end(), u->id) != previous->end()))
+            members.push_back(u->id);
+    }
+    if (members.empty())
+        return 0;
+    std::sort(members.begin(), members.end());
+    members.erase(std::unique(members.begin(), members.end()), members.end());
+    active_group = 0;
+    box_group_units.swap(members);
+    box_group_active = true;
+    InvalidateHUDbuttons();
+    return static_cast<int>(box_group_units.size());
+}
+
 void SpellMap::RemoveUnitFromAllGroups(int unit_id)
 {
 	for (int g = 1; g <= 8; g++)
