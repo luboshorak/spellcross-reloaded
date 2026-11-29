@@ -7,6 +7,13 @@ int main()
 {
     using namespace spellcross_display;
     const Settings defaults = Current();
+    assert(defaults.gpu_acceleration == DefaultGpuAcceleration);
+    assert(Preset(GraphicsPreset::Defaults,defaults).gpu_acceleration == DefaultGpuAcceleration);
+    // New/legacy configurations opt in; migrated settings preserve an explicit opt-out.
+    assert(GpuAccelerationForConfig(false,false) == DefaultGpuAcceleration);
+    assert(GpuAccelerationForConfig(false,true) == DefaultGpuAcceleration);
+    assert(!GpuAccelerationForConfig(true,false));
+    assert(GpuAccelerationForConfig(true,true) == DefaultGpuAcceleration);
     assert(!(defaults.post_bloom||defaults.post_contrast||defaults.post_vignette||defaults.post_grain));
     Settings custom=defaults;custom.brightness=125;custom.scale_percent=100;custom.gpu_acceleration=true;
     const auto maximum=Preset(GraphicsPreset::Maximum,custom);

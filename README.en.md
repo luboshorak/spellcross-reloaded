@@ -39,7 +39,7 @@ Open **Options → Screen** to choose original graphics or an effects preset, th
 - **Terrain and water:** procedural surface detail and enhanced water rendering.
 - **Atmosphere:** optional mist, dust, rain and snow effects.
 - **Image processing:** scaling filters, dithering reduction, sharpening, bloom, contrast, vignette and film grain.
-- **Your display:** interface scale, brightness, gamma and color temperature. Optional Direct3D 11 acceleration has a CPU fallback.
+- **Your display:** interface scale, brightness, gamma and color temperature. Direct3D 11 acceleration is enabled by default on Windows, with a CPU fallback. Disabling it while graphics effects are enabled may make the game unplayable.
 
 Mix or disable effects to suit your taste, including keeping the original look. Performance depends on your settings and hardware.
 

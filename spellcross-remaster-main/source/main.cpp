@@ -2910,7 +2910,15 @@ bool MyApp::OnInit()
         settings.water_v2=ini.GetBoolValue("STATE","water_v2",false);
         settings.water_intensity=static_cast<int>(ini.GetLongValue("STATE","water_intensity",60));
         settings.procedural_upscaling = ini.GetBoolValue("STATE", "procedural_upscaling", false);
-        settings.gpu_acceleration = ini.GetBoolValue("STATE","gpu_acceleration",false);
+        // Migrate old opt-in configurations once; later explicit choices are respected.
+        settings.gpu_acceleration = spellcross_display::GpuAccelerationForConfig(
+            ini.GetBoolValue("STATE","gpu_acceleration_default_v2",false),
+            ini.GetBoolValue("STATE","gpu_acceleration",spellcross_display::DefaultGpuAcceleration));
+#ifdef _WIN32
+        // Keep both keys consistent if the source wizard saves the INI during startup.
+        ini.SetBoolValue("STATE","gpu_acceleration",settings.gpu_acceleration);
+        ini.SetBoolValue("STATE","gpu_acceleration_default_v2",true);
+#endif
         settings.tactical_filter = static_cast<int>(ini.GetLongValue("STATE", "tactical_filter", 0));
         settings.tactical_dedither = ini.GetBoolValue("STATE", "tactical_dedither", false);
         settings.tactical_sharpen = static_cast<int>(ini.GetLongValue("STATE", "tactical_sharpen", 0));
@@ -3145,6 +3153,9 @@ int MyApp::OnExit()
     ini.SetLongValue("STATE","water_intensity",screen.water_intensity);
     ini.SetBoolValue("STATE", "procedural_upscaling", screen.procedural_upscaling);
     ini.SetBoolValue("STATE","gpu_acceleration",screen.gpu_acceleration);
+#ifdef _WIN32
+    ini.SetBoolValue("STATE","gpu_acceleration_default_v2",true);
+#endif
     ini.SetLongValue("STATE", "tactical_filter", screen.tactical_filter);
     ini.SetBoolValue("STATE", "tactical_dedither", screen.tactical_dedither);
     ini.SetLongValue("STATE", "tactical_sharpen", screen.tactical_sharpen);
