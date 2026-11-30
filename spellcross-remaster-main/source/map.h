@@ -375,6 +375,7 @@ public:
 		bool MoveEnemyToRefuge(MapUnit* enemy, MapXY goal, int movement_ap_limit = -1);
 		void PrepareEnemyGroupWaypoints(AITacticalGroup& group, MapXY goal);
 		bool MoveEnemyGroupFollower(MapUnit* enemy, const AITacticalGroup& group, MapXY goal);
+		bool EnemyCanFireFromPosition(MapUnit* enemy, const MapUnit* target);
 		bool MoveEnemyRandomly(MapUnit* enemy, const AITacticalGroup& group);
 		MapXY ResolveEnemyGroupGoal(AITacticalGroup& group);
 		void SetGroupOrder(AITacticalGroup& group, AIGroupOrder order, int target_unit_id = -1, int target_group_id = -1, int target_point_index = -1);

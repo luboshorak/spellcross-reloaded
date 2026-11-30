@@ -206,7 +206,9 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("if (group.phase_waypoints_prepared)", prepare)
         self.assertIn("group.unit_ids.size() < 2 || group.speed <= 0", prepare)
         self.assertIn("!UsesRoutedAIJoin(group)", prepare)
-        self.assertIn("!joining && group.order != AIGroupOrder::MOVE_TO", prepare)
+        self.assertIn("AIOrderUsesSharedWaypoints(static_cast<unsigned>(group.order))", prepare)
+        self.assertIn("AIOrderUsesAttackWaypoints(static_cast<unsigned>(group.order))", prepare)
+        self.assertIn("(joining || combat)", prepare)
         self.assertIn("AISelectGroupWaypoints(", prepare)
         self.assertIn("group.phase_leader_goal = path[indices.leader].pos;", prepare)
         self.assertIn("group.phase_follower_goal = path[indices.followers].pos;", prepare)
@@ -230,10 +232,42 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertEqual(orders.count("PrepareEnemyGroupWaypoints(*group, goal)"), 2)
         self.assertEqual(orders.count("MoveEnemyGroupFollower(enemy, *group, goal)"), 2)
         self.assertIn("MoveEnemyToward(enemy, group->phase_leader_goal, false)", orders)
-        retreat = step.split("case AIGroupOrder::RETREAT:", 1)[1].split(
+        retreat_and_direct = step.split("case AIGroupOrder::RETREAT:", 1)[1].split(
+            "case AIGroupOrder::MOVE_ATTACK:", 1)[0]
+        self.assertNotIn("PrepareEnemyGroupWaypoints", retreat_and_direct)
+        self.assertNotIn("MoveEnemyGroupFollower", retreat_and_direct)
+        assault = step.split("case AIGroupOrder::MOVE_ATTACK:", 1)[1].split(
+            "case AIGroupOrder::MOBILE_DEFENCE:", 1)[0]
+        self.assertIn("case AIGroupOrder::KAMIKAZE_MOVE_ATTACK:", assault)
+        self.assertIn("if (EnemyCanFireFromPosition(enemy, target))", assault)
+        self.assertIn("PrepareEnemyGroupWaypoints(*group, goal)", assault)
+        self.assertIn("MoveEnemyGroupFollower(enemy, *group, goal)", assault)
+        self.assertIn("MoveEnemyToward(enemy, goal, true)", assault)
+        self.assertIn("MoveEnemyToward(enemy, goal, combat)", follower)
+
+    def test_defence_uses_real_fire_positions_and_keeps_anti_stall_exception(self):
+        plan = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+            "MapXY SpellMap::ResolveEnemyGroupGoal", 1)[0]
+        defend = plan.split("auto defensive_order = [&]()", 1)[1].split(
+            "const unsigned attack_order", 1)[0]
+        self.assertIn("EnemyCanFireFromPosition(defender, target)", defend)
+        self.assertIn("defender->GetMaxFireCount() <= 0", defend)
+        self.assertIn("defender->GetWalkAP() > 0", defend)
+        self.assertIn("AIChooseDefenceOrder(", defend)
+        self.assertEqual(plan.count("SetGroupOrder(group, defensive_order(), target->id)"), 2)
+        fire = MAP.split("bool SpellMap::EnemyCanFireFromPosition(", 1)[1].split(
+            "void SpellMap::PrepareEnemyGroupWaypoints(", 1)[0]
+        self.assertIn("CanUnitFireFromTerrain(enemy)", fire)
+        self.assertIn("enemy->unit->canAttack(target->unit)", fire)
+        self.assertIn("unit_view->CalcAttackRange(enemy, true)", fire)
+        self.assertIn("enemy->attack_map[index] != 0", fire)
+        self.assertNotRegex(fire, r"action_points\s*=(?!=)")
+        mobile = MAP.split("bool SpellMap::EnemyTurnStep()", 1)[1].split(
+            "case AIGroupOrder::MOBILE_DEFENCE:", 1)[1].split(
             "case AIGroupOrder::NONE:", 1)[0]
-        self.assertNotIn("PrepareEnemyGroupWaypoints", retreat)
-        self.assertNotIn("MoveEnemyGroupFollower", retreat)
+        self.assertIn("!EnemyCanFireFromPosition(enemy, GetUnit(group->target_unit_id))", mobile)
+        self.assertIn("MoveEnemyToward(enemy, goal, true)", mobile)
+        self.assertNotIn("dist > fire_range", mobile)
 
     def test_initial_short_route_is_scoped_to_new_normal_ground_groups(self):
         route = MAP.split("bool SpellMap::CanFormInitialEnemyAIGroup(", 1)[1].split(
@@ -248,8 +282,13 @@ class TacticalAIGroupWiring(unittest.TestCase):
         builder, attach = MAP.split("void SpellMap::BuildEnemyAIGroups()", 1)[1].split(
             "void SpellMap::AttachUnassignedEnemyUnits()", 1)
         self.assertIn("CanFormInitialEnemyAIGroup(alive[i], alive[j], behavior)", builder)
-        self.assertNotIn("CanFormInitialEnemyAIGroup",
-                         attach.split("void SpellMap::EnsureEnemyAIGroups()", 1)[0])
+        reinforcement = attach.split("void SpellMap::EnsureEnemyAIGroups()", 1)[0]
+        self.assertIn("CanFormInitialEnemyAIGroup(unit, mate, behavior)", reinforcement)
+        self.assertIn("if (group.behavior != behavior)", reinforcement)
+        self.assertIn("if (d < best_dist && CanFormInitialEnemyAIGroup(unit, mate, behavior))", reinforcement)
+        self.assertIn("FindEnemyAIGroupForUnit(unit)", reinforcement)
+        self.assertIn("best->unit_ids.push_back(unit->id)", reinforcement)
+        self.assertIn("enemy_ai_groups.push_back(std::move(group))", reinforcement)
 
     def test_route_preview_never_changes_enemy_ap(self):
         movement = MAP.split("bool SpellMap::MoveEnemyToward(", 1)[1].split(
@@ -270,8 +309,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("AIUnexposedRouteSteps(path,", planner)
         self.assertIn("ensure_retreat_threat();", planner)
         self.assertNotIn("FindPathToNeighbor(leader, goal, max_ap)", planner)
-        self.assertIn("can_hold_and_fire ? AIGroupOrder::STATIC_DEFENCE : AIGroupOrder::MOBILE_DEFENCE",
-                      planner)
+        self.assertIn("SetGroupOrder(group, defensive_order(), target->id)", planner)
         goal = MAP.split("MapXY SpellMap::ResolveEnemyGroupGoal", 1)[1].split(
             "MapUnit* SpellMap::SelectGroupAttackTarget", 1)[0]
         self.assertIn("group.order == AIGroupOrder::RETREAT && group.behavior == MapUnitType::NormalUnit", goal)
