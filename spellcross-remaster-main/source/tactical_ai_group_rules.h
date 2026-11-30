@@ -108,6 +108,23 @@ int AIJoinApproachSteps(const std::vector<int>& distance, int width, int height,
     return best;
 }
 
+// Exact tile distance for an authored tactical post, as distinct from the
+// occupied-target approach used for a company or a group.
+inline int AITacticalPostSteps(const std::vector<int>& distances, int width, int height, MapXY goal)
+{
+    if (!goal.IsSelected() || width <= 0 || height <= 0 || goal.x >= width || goal.y >= height)
+        return -1;
+    const auto i = static_cast<std::size_t>(goal.y) * width + goal.x;
+    return i < distances.size() ? distances[i] : -1;
+}
+
+// DOS idle assault pass prefers known groups not already claimed by attack
+// orders. Keep the legacy global fallback only when no group is known.
+inline bool AIEligiblePrincipal(bool known, bool claimed, bool any_known)
+{
+    return !claimed && (known || !any_known);
+}
+
 // A rendezvous is feasible if at least one of the reciprocal leaders can
 // approach the other. The reachable leader can close the gap even if the
 // other movement class cannot cross the same terrain.

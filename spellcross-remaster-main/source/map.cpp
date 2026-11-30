@@ -10343,6 +10343,17 @@ void SpellMap::PlanEnemyAIGroups()
         if (group.order == AIGroupOrder::SCOUT && direct_contact)
             SetGroupOrder(group, AIGroupOrder::NONE, seen_target ? seen_target->id : -1);
 
+        // DOS invalidates an order-11 group reference (0xc9591..0xc95b6).
+        // Our save stores a representative unit rather than a persistent
+        // Alliance group ID. If it disappears, release the idle assignment
+        // instead of retaining a MOVE_ATTACK that can no longer resolve a goal.
+        if (group.order == AIGroupOrder::MOVE_ATTACK && !direct_contact)
+        {
+            auto* target = GetUnit(group.target_unit_id);
+            if (!target || target->is_enemy || target->isDead())
+                SetGroupOrder(group, AIGroupOrder::NONE);
+        }
+
         const bool committed_move = (group.order == AIGroupOrder::MOVE_TO || group.order == AIGroupOrder::JOIN ||
                                      group.order == AIGroupOrder::RETREAT || group.order == AIGroupOrder::DEEP_SCOUT ||
                                      group.order == AIGroupOrder::MOVE_ATTACK);
@@ -10508,10 +10519,36 @@ void SpellMap::PlanEnemyAIGroups()
         group.contacted = true;
     }
 
-    // DOS planner pass around 0x9a243: map-authored Other Side counter-attack
-    // positions are assigned one-by-one to the closest still-unordered group as
-    // order 10 (PRESUN NA MIESTO).  These are not patrol waypoints; they are a
-    // distinct tactical-planning layer and therefore are only consumed here.
+    // Cache one static terrain flood per eligible leader for the idle
+    // assignment passes. No live AP or unit occupancy is modified.
+    std::vector<std::vector<int>> idle_routes(enemy_ai_groups.size());
+    std::vector<uint8_t> idle_route_ready(enemy_ai_groups.size(), 0);
+    auto idle_distance = [&](AITacticalGroup& g, MapXY goal, bool occupied_target) -> double
+    {
+        if (!IsTacticalMovementTile(goal))
+            return -1.0;
+        if (!UsesRoutedAIJoin(g))
+        {
+            // Preserve the previous policy for unsupported movement modes.
+            const MapXY center = GetAIGroupCenter(g);
+            return center.IsSelected() ? center.Distance(goal) : -1.0;
+        }
+        const auto i = static_cast<std::size_t>(&g - enemy_ai_groups.data());
+        if (!idle_route_ready[i])
+        {
+            idle_routes[i] = BuildEnemyAIJoinDistances(g);
+            idle_route_ready[i] = 1;
+        }
+        if (!occupied_target)
+            return spellcross_tactical::AITacticalPostSteps(idle_routes[i], x_size, y_size, goal);
+        return spellcross_tactical::AIJoinApproachSteps(idle_routes[i], x_size, y_size, goal,
+            [this](MapXY pos, int dir) { return GetNeighborTile8D(pos, dir); });
+    };
+
+    // DOS planner pass around 0x9a243: EN file 0xc8edc..0xc8f79 and
+    // 0xc9327..0xc93c4 assign authored tactical points by shortest valid
+    // route, consuming one eligible group per point. Static hop counts
+    // are a Reloaded approximation of the DOS route mode 4.
     std::vector<int> claimed_posts;
     for (const auto& g : enemy_ai_groups)
         if (g.order == AIGroupOrder::MOVE_TO && g.target_point_index >= 0)
@@ -10527,11 +10564,8 @@ void SpellMap::PlanEnemyAIGroups()
         {
             if (g.order != AIGroupOrder::NONE || g.behavior != MapUnitType::NormalUnit || g.contacted)
                 continue;
-            MapXY center = GetAIGroupCenter(g);
-            if (!center.IsSelected())
-                continue;
-            const double d = center.Distance(counter_attack_post_enemy[pi]);
-            if (d < best_dist)
+            const double d = idle_distance(g, counter_attack_post_enemy[pi], false);
+            if (d >= 0.0 && d < best_dist)
             {
                 best_dist = d;
                 best_group = &g;
@@ -10544,67 +10578,108 @@ void SpellMap::PlanEnemyAIGroups()
         }
     }
 
-    // DOS planner pass around 0x9a38a: from the groups still at order 0, choose
-    // a group which is strong enough against the principal Alliance cluster and
-    // assign order 11 (PRESUN S UTOKOM).  The executable then chooses the
-    // nearest qualifying group.  Use the same 0.8 combat-ratio gate recovered
-    // from the attack planner rather than a remake-only aggression threshold.
-    const std::vector<MapUnit*>* principal = nullptr;
-    int principal_strength = INT_MIN;
-    for (auto& cluster : alliance)
+    // DOS planner pass around 0x9a38a: EN file 0xc8fbb..0xc910f
+    // chooses the strongest known, not-yet-claimed Alliance group, then
+    // sends one idle group with ratio > 0.8 based on its route length.
+    struct AssaultCandidate
+    {
+        const std::vector<MapUnit*>* members;
+        MapUnit* representative;
+        int power;
+        bool known;
+        bool claimed;
+    };
+    std::vector<AssaultCandidate> candidates;
+    bool any_known = false;
+    for (const auto& cluster : alliance)
     {
         int score = 0;
+        int strongest = INT_MIN;
+        int strongest_visible = INT_MIN;
+        MapUnit* representative = nullptr;
+        MapUnit* visible_representative = nullptr;
         for (auto* u : cluster)
         {
             if (!u || u->isDead() || !u->unit)
                 continue;
-            score += spellcross_tactical::AICompanyPower(
+            const int power = spellcross_tactical::AICompanyPower(
                 u->GetAttack(MapUnit::TARGET_TYPE::LIGHT),
                 u->GetAttack(MapUnit::TARGET_TYPE::ARMOR),
                 u->GetAttack(MapUnit::TARGET_TYPE::AIR));
+            score += power;
+            if (power > strongest)
+            {
+                strongest = power;
+                representative = u;
+            }
+            if (power > strongest_visible)
+            {
+                for (auto* observer : units)
+                {
+                    if (observer && observer->is_enemy && !observer->isDead() && observer->unit &&
+                        unit_view->HasDirectSight(observer, u->coor))
+                    {
+                        strongest_visible = power;
+                        visible_representative = u;
+                        break;
+                    }
+                }
+            }
         }
-        if (score > principal_strength)
+        if (!representative)
+            continue;
+        const bool known = visible_representative != nullptr;
+        any_known = any_known || known;
+        // DOS 0xc8374..0xc83c3 marks groups targeted by orders 2/3.
+        // Count pending order 11 too: it already owns this assignment
+        // in Reloaded, whose phase execution and group IDs differ.
+        bool claimed = false;
+        for (const auto& g : enemy_ai_groups)
         {
-            principal_strength = score;
-            principal = &cluster;
+            if (g.order != AIGroupOrder::FREE_ATTACK && g.order != AIGroupOrder::BOUND_ATTACK &&
+                g.order != AIGroupOrder::MOVE_ATTACK)
+                continue;
+            auto* target = GetUnit(g.target_unit_id);
+            if (target && std::find(cluster.begin(), cluster.end(), target) != cluster.end())
+            {
+                claimed = true;
+                break;
+            }
         }
+        candidates.push_back({ &cluster, known ? visible_representative : representative,
+            score, known, claimed });
+    }
+    const AssaultCandidate* principal = nullptr;
+    for (const auto& candidate : candidates)
+    {
+        // Current side-wide sight approximates DOS's known flag. In the
+        // absence of any known group, keep global strategic pursuit.
+        if (!spellcross_tactical::AIEligiblePrincipal(candidate.known, candidate.claimed, any_known))
+            continue;
+        if (!principal || candidate.power > principal->power)
+            principal = &candidate;
     }
 
-    if (principal && !principal->empty())
+    if (principal)
     {
-        const MapXY pc = GetAllianceClusterCenter(*principal);
+        const MapXY goal = principal->representative->coor;
         AITacticalGroup* assault = nullptr;
         double best_dist = 1e30;
         for (auto& g : enemy_ai_groups)
         {
             if (g.order != AIGroupOrder::NONE || g.behavior != MapUnitType::NormalUnit || g.contacted)
                 continue;
-            if (EstimateAIGroupStrengthRatio(g, *principal) <= 0.8)
+            if (EstimateAIGroupStrengthRatio(g, *principal->members) <= 0.8)
                 continue;
-            MapXY gc = GetAIGroupCenter(g);
-            if (!gc.IsSelected() || !pc.IsSelected())
-                continue;
-            const double d = gc.Distance(pc);
-            if (d < best_dist)
+            const double d = idle_distance(g, goal, true);
+            if (d >= 0.0 && d < best_dist)
             {
                 best_dist = d;
                 assault = &g;
             }
         }
         if (assault)
-        {
-            MapUnit* target = nullptr;
-            double td = 1e30;
-            const MapXY gc = GetAIGroupCenter(*assault);
-            for (auto* u : *principal)
-            {
-                if (!u || u->isDead())
-                    continue;
-                const double d = gc.IsSelected() ? gc.Distance(u->coor) : 0.0;
-                if (d < td) { td = d; target = u; }
-            }
-            SetGroupOrder(*assault, AIGroupOrder::MOVE_ATTACK, target ? target->id : -1);
-        }
+            SetGroupOrder(*assault, AIGroupOrder::MOVE_ATTACK, principal->representative->id);
     }
 
     // Any NormalUnit groups which remain unassigned are handled by the

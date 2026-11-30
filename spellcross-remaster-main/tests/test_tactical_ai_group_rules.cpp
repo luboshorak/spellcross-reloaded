@@ -6,6 +6,11 @@
 
 using namespace spellcross_tactical;
 
+static_assert(AIEligiblePrincipal(true, false, true));
+static_assert(!AIEligiblePrincipal(true, true, true));
+static_assert(!AIEligiblePrincipal(false, false, true));
+static_assert(AIEligiblePrincipal(false, false, false));
+static_assert(!AIEligiblePrincipal(false, true, false));
 static_assert(AICompanyPower(10, 20, 30) == 110);
 static_assert(AICompanyPower(20, 0, 0) < AICompanyPower(0, 11, 0));
 static_assert(AICompanyPower(0, 0, 0) == 0);
@@ -165,7 +170,12 @@ static bool TestJoinRoutes()
     const auto detour = BuildAIJoinDistances(from, 10, 10, neighbor, bridge);
     const int across_steps = AIJoinApproachSteps(detour, 10, 10, across, neighbor);
     const int nearer_route = AIJoinApproachSteps(detour, 10, 10, farther, neighbor);
-    return AIJoinApproachSteps(blocked, 10, 10, across, neighbor) == -1 &&
+    return AITacticalPostSteps(blocked, 10, 10, across) == -1 &&
+        AITacticalPostSteps(detour, 10, 10, across) > AITacticalPostSteps(detour, 10, 10, farther) &&
+        AITacticalPostSteps(detour, 10, 10, from) == 0 &&
+        AITacticalPostSteps(detour, 10, 10, {-1, 0}) == -1 &&
+        AITacticalPostSteps(detour, 10, 10, {10, 0}) == -1 &&
+        AIJoinApproachSteps(blocked, 10, 10, across, neighbor) == -1 &&
         across_steps > nearer_route && nearer_route == 2 &&
         AIJoinApproachSteps(detour, 10, 10, {2, 2}, neighbor) == 0 &&
         AIJoinApproachSteps(detour, 10, 10, {-1, 0}, neighbor) == -1 &&

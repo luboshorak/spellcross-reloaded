@@ -145,6 +145,24 @@ from `0x116c00`. Neither the binary nor its resources are in this change.
   route with a zero sum leads to order 8 (`0xc8cc4–0xc8cef`); the alternative
   writes order 4 at `0xc8d13`. The bit count is evidence of a route scoring
   term, not a verified full model of threats along the route.
+- **Idle tactical orders 10/11 use route-based selection and target claims.**
+  In the EN planner, `0xc8dd1–0xc8e39` builds an idle nonempty group list.
+  `0xc8edc–0xc8f03` and `0xc9327–0xc934e` call `0xa4874` mode 4
+  for tactical points and compare positive route lengths. The helper
+  `0xa48db–0xa48fc` treats the second argument as a tile in this mode.
+  The selected group is removed from the idle list and receives order 10
+  (`0xc8f0f–0xc8f79`, `0xc935a–0xc93c4`).
+  `0xc833e–0xc83c3` clears the Alliance claim flag 0x04 and sets it for
+  existing Other Side orders 2/3. `0xc8fbb–0xc9005` selects the strongest
+  Alliance group with known bit 0x01 and without claim bit 0x04.
+  `0xc9073–0xc9087` requires a ratio greater than 0.8, then
+  `0xc90a3–0xc90bf` ranks route results (mode 1); `0xc90d8–0xc910f`
+  writes order 11 with the selected representative and group reference.
+  `0xc9591–0xc95b6` clears order 11 when its target group ID is -1.
+  The mode-1 caller does not itself test for a positive path result;
+  its precise failure convention and mode-specific distances are not
+  asserted here. Orders 9/10/11 and the final idle-to-defence pass require
+  further lifecycle analysis; this is a scoped change to assignment.
 - **One idle consolidation branch also ranks routes.** It calls
   `0xa4874` at `0xc9ab3`, stores the result in the pair at `0xc9ac4`,
   sorts the pairs and can write reciprocal JOIN orders at `0xc9bb4` and
@@ -264,6 +282,21 @@ default reporter. The labels and their Reloaded handling are:
   for no known route or unsupported movement types; this preserves global
   late-battle pursuit rather than imposing a new fog-of-war restriction.
   The larger sole-group no-contact special branch is not changed.
+- **Idle assignment follow-up:** ordinary mobile ground leaders use cached
+  static terrain hop distances for authored order-10 positions and order-11
+  approach to the selected representative. A blocked route cannot win;
+  zero is allowed for already-reached targets. Special movement groups
+  retain geometric ordering. The strongest known unclaimed Alliance cluster
+  is preferred, with direct side-wide sight standing in for the DOS memory
+  flag. An already assigned order 11 is also considered a claim so it is
+  not duplicated next round. With no currently known groups, the established
+  global pursuit fallback remains; the real DOS unknown-group estimates
+  and memory are not ported. For a known cluster, the representative is
+  its strongest currently seen company; otherwise use the strongest live
+  member. Loss of the representative releases an inactive order-11
+  assignment (Reloaded stores a unit ID, not persistent Alliance groups).
+  The remaining execution behavior, campaign scripts, saved data and all
+  order IDs are unchanged.
 - With `debug_verbose = true`, `debug/debug.log` reports contacted groups'
   ratios plus each planned group's ID, order, membership count, leader,
   strongest member, nominal speed, strength and target IDs.
@@ -307,5 +340,11 @@ weights, sole-group contact override, unchanged multi-group threshold,
 weaker qualifying target selection, blocked/shortest route ordering and
 preserved no-contact fallback. A runtime test should compare a large final
 group and multiple small groups separated from targets by rivers.
+Idle assignment tests cover blocked and reachable tactical post routes,
+long detours and known/claimed candidate filtering; source checks guard
+one cached flood per leader, the existing ratio gate, and release of an
+invalid order 11. Live comparison should include two disconnected
+groups competing for a tactical post and two separate Alliance clusters
+where one is already attacked.
 The scoped DOS dispatch observations do not establish full
 execution parity for any of the four attack and scouting orders.
