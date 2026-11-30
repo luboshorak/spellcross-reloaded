@@ -106,6 +106,36 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertNotIn("MorphUnit(", evaluator)
         self.assertNotIn("rand(", evaluator)
 
+    def test_original_group_power_and_movement_priority_leader(self):
+        stats = MAP.split("void SpellMap::RefreshEnemyAIGroupStats()", 1)[1].split(
+            "bool SpellMap::GroupHasDirectContact", 1)[0]
+        self.assertIn("AICompanyPower(", stats)
+        self.assertIn("group.strength += score;", stats)
+        self.assertIn("AIGroupLeaderPriority(u->unit->utype)", stats)
+        self.assertIn("if (lscore < leader_score)", stats)
+        self.assertNotIn("experience_level", stats)
+        self.assertNotIn("GetDefence()", stats)
+        self.assertNotIn("u->man", stats)
+        planning = MAP.split("// DOS planner pass around 0x9a38a", 1)[1].split(
+            "MapXY SpellMap::ResolveEnemyGroupGoal", 1)[0]
+        self.assertIn("AICompanyPower(", planning)
+
+    def test_late_battle_uses_single_group_contact_and_known_routes(self):
+        phase = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+            "// Complete pending JOINs", 1)[0]
+        self.assertIn("enemy_ai_groups.size() == 1", phase)
+        self.assertIn("GroupHasDirectContact(enemy_ai_groups.front())", phase)
+        self.assertIn("AIUseKamikaze(enemy_ai_groups.size(), max_group_size, sole_contact)", phase)
+        self.assertIn("AIPreferSoleGroupTarget(", phase)
+        self.assertIn("EstimateAIGroupStrengthRatio(g, *candidate.members)", phase)
+        self.assertIn("observer->is_enemy", phase)
+        self.assertIn("unit_view->HasDirectSight(observer, u->coor)", phase)
+        self.assertIn("score > strongest", phase)
+        self.assertIn("BuildEnemyAIJoinDistances(g)", phase)
+        self.assertIn("AIJoinApproachSteps(distances, x_size, y_size, goal", phase)
+        self.assertIn("FindNearestPlayerUnit(GetAIGroupCenter(g), false, nullptr)", phase)
+        self.assertIn("SetGroupOrder(g, AIGroupOrder::KAMIKAZE_MOVE_ATTACK", phase)
+
     def test_initial_short_route_is_scoped_to_new_normal_ground_groups(self):
         route = MAP.split("bool SpellMap::CanFormInitialEnemyAIGroup(", 1)[1].split(
             "void SpellMap::BuildEnemyAIGroups()", 1)[0]

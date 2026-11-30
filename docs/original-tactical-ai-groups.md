@@ -52,8 +52,20 @@ from `0x116c00`. Neither the binary nor its resources are in this change.
   order 14. A separate branch for exactly one Other Side group starts at
   `0xc7dc4`; it can also assign 14 for other reasons. Thus replacing the
   maximum with a total-company cap would contradict this EN evidence.
-  This change keeps the existing trigger and targeting while documenting
-  these remaining differences.
+  The follow-up verified the single-group branch in detail: if the
+  known-group list is nonempty, it starts with the first known Alliance
+  group, replacing it only if another has lower group power and ratio
+  greater than 0.8 (`0xc7e24–0xc7e8a`; double at file `0x11b0f0`).
+  Both subsequent ratio-test outcomes write order 14
+  (`0xc7f03` and `0xc7f81`), independent of own group size.
+  With no known group, the at-most-two case still writes 14
+  (`0xc7fac–0xc803a`); the larger no-contact case uses a separate
+  per-unit word test and can write order 1 (`0xc803f–0xc80c7`).
+  The meaning of that word has not yet been established.
+  The multi-group route loop only ranks groups in the known list
+  (`0xc7d73–0xc7dc2`, `0xc821e–0xc8274`), but its default group
+  and subsequent first-live-unit fallback can still target without
+  direct group sight (`0xc81e6`, `0xc829a–0xc8316`).
 - **Contact has decaying memory in the original.** `0x5458f–0x545e5`
   tests a per-tile flag and writes unit byte 2 plus a stored position
   and counter 10. `0x545eb–0x5462f` decrements both nonzero counters
@@ -70,6 +82,21 @@ from `0x116c00`. Neither the binary nor its resources are in this change.
   bytes, or yields zero for a zero movement divisor. `0xc7490–0xc749e`
   takes the minimum and `0xc74c8` stores it. The diagnostic also reports
   group strength, strongest company and leader separately.
+- **The separate power and leader statistics are also reconstructed.**
+  `0xc74ee–0xc7542` calls `0xaa7e0` for weapon indices 0/1/2,
+  returning their weighted sum 1:2:2. The weapon indices correspond
+  to light, armour and air (`0xab5e6–0xab634`). Other Side sums the
+  score and retains the highest-scoring company
+  (`0xc73a5–0xc73ce`, `0xc74a7–0xc74db`); defence and health are
+  not part of this separate statistic. It selects a leader by the
+  lowest movement-mode priority, not experience
+  (`0xc73d2–0xc7447`): mask 0x0e; ordinary/default 0, walking or
+  hover 2, combined 0x0a 3, flight 4. Equal priorities retain the
+  first encountered company. The Alliance group uses the strongest
+  marked company as the representative (`0xc7063–0xc7098`,
+  `0xc716b–0xc7175`); unmarked companies contribute a separate
+  average-strength estimate (`0xc6f39–0xc6fb3`, `0xc7192–0xc71c9`).
+  The exact Alliance unknown-company estimate is not yet ported.
 - **Static vs. mobile defence has an RNG call, but this branch is not
   effectively random in this executable.** `0xc8ac9–0xc8b18` tests the
   range 0.5 through 0.8. `0xc8b29` calls the bounded RNG at `0x861dc`
@@ -145,7 +172,7 @@ default reporter. The labels and their Reloaded handling are:
 | 11 | `MOVE_ATTACK` | Approaches and attacks; an idle planning pass can assign it. |
 | 12 | `SUICIDE_DEFENCE` | Fixed DEF defender; holds and fires. |
 | 13 | `WAIT_CONTACT` | Dormant until sight or being attacked. |
-| 14 | `KAMIKAZE_MOVE_ATTACK` | Late-battle attack assigned by the existing small-group override. |
+| 14 | `KAMIKAZE_MOVE_ATTACK` | Late-battle attack for small groups or one remaining group with contact. |
 
 ## What changes in Reloaded
 
@@ -221,6 +248,22 @@ default reporter. The labels and their Reloaded handling are:
   Reloaded approximations, not a reconstruction of every DOS JOIN branch.
   Contact-driven replanning, reinforcement attachment and save layout remain
   unchanged.
+- **Group power/leader and late-battle targeting:** the separate power
+  statistic and principal Alliance cluster ranking now use the weighted
+  weapon values through existing GetAttack modifiers. Group leaders use
+  movement priority with roster-order ties. This affects all consumers
+  of the existing group fields; no extra fields are saved. A sole Other
+  Side group with direct contact now switches to 14 even when larger than
+  two. The known-cluster selection uses the first cluster then the weaker
+  qualifying replacement as above; multiple small groups rank known
+  representatives by the shortest static leader approach. The known
+  representative is the strongest directly seen company; the actual
+  DOS two/ten-counter memory and its partial-knowledge strength estimate
+  are not yet implemented. Static hop lengths and full cluster power
+  are Reloaded approximations. The previous nearest-unit fallback remains
+  for no known route or unsupported movement types; this preserves global
+  late-battle pursuit rather than imposing a new fog-of-war restriction.
+  The larger sole-group no-contact special branch is not changed.
 - With `debug_verbose = true`, `debug/debug.log` reports contacted groups'
   ratios plus each planned group's ID, order, membership count, leader,
   strongest member, nominal speed, strength and target IDs.
@@ -259,5 +302,10 @@ maximum, fire bonus, single-man damage, per-pair truncation, asymmetric
 health weighting, both-zero ratio and alternate-form contribution. A real
 campaign comparison is especially important because every contact/assault
 decision now uses this revised ratio.
+The late-battle tests cover the original movement priorities, weapon
+weights, sole-group contact override, unchanged multi-group threshold,
+weaker qualifying target selection, blocked/shortest route ordering and
+preserved no-contact fallback. A runtime test should compare a large final
+group and multiple small groups separated from targets by rivers.
 The scoped DOS dispatch observations do not establish full
 execution parity for any of the four attack and scouting orders.

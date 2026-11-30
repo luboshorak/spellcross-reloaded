@@ -172,6 +172,41 @@ bool HasShortAIGroupRoute(MapXY from, MapXY to, Neighbor neighbor, Passable pass
     return false;
 }
 
+// EN DOS 0xc74ee: the group's separate power statistic weights light,
+// armour and air weapons 1:2:2. It is not the matchup ratio.
+constexpr int AICompanyPower(int light, int armour, int air)
+{
+    return light + 2 * armour + 2 * air;
+}
+
+// EN DOS 0xc73d2..0xc7447: choose the first company with the
+// lowest movement-mode priority, not the most experienced company.
+constexpr int AIGroupLeaderPriority(int unit_type)
+{
+    switch (unit_type & 0x0e)
+    {
+        case 0x02:
+        case 0x08: return 2;
+        case 0x0a: return 3;
+        case 0x04: return 4;
+        default: return 0;
+    }
+}
+
+constexpr bool AIUseKamikaze(std::size_t group_count, std::size_t largest_group,
+    bool sole_group_has_contact)
+{
+    return group_count != 0 && largest_group != 0 &&
+        (largest_group <= 2 || (group_count == 1 && sole_group_has_contact));
+}
+
+// EN DOS 0xc7e24..0xc7e8a: after the first known Alliance group,
+// replace it with a strictly weaker group only if its ratio exceeds 0.8.
+constexpr bool AIPreferSoleGroupTarget(int current_power, int candidate_power, double ratio)
+{
+    return candidate_power < current_power && ratio > 0.8;
+}
+
 // Base movement potential on a flat, ordinary tile. Actual paths still pay
 // for terrain, diagonal steps and obstacles and use the AP left this turn.
 constexpr int AIBaseTilesPerTurn(int max_ap, int walk_ap)
