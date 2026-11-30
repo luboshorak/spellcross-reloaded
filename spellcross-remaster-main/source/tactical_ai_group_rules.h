@@ -120,7 +120,7 @@ inline int AITacticalPostSteps(const std::vector<int>& distances, int width, int
 
 // DOS idle assault pass prefers known groups not already claimed by attack
 // orders. Keep the legacy global fallback only when no group is known.
-inline bool AIEligiblePrincipal(bool known, bool claimed, bool any_known)
+constexpr bool AIEligiblePrincipal(bool known, bool claimed, bool any_known)
 {
     return !claimed && (known || !any_known);
 }
