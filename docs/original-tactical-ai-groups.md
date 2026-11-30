@@ -146,9 +146,15 @@ from `0x116c00`. Neither the binary nor its resources are in this change.
   comparison sends `0.5 / ratio <= 1` to order 4 at `0xc8b76`;
   the other successor writes order 5 at `0xc8b67`. This is a property
   of this branch and build, not proof that order 5 is dead everywhere
-  or that the Czech executable behaves identically. Reloaded retains
-  its existing anti-stall behaviour instead of adding a random coin flip
-  or forcing short-range troops to sit out of range.
+  or that the Czech executable behaves identically. The final pass
+  rechecked this branch directly. The later defensive preparation shares
+  orders 4/5/12 (dispatch at `0xbcb85–0xbcb8d`, `0xbcb26–0xbcb2e`);
+  `0xbd1f9–0xbd201` exempts order 12 from part of the decision.
+  One subsequent test at `0xbd35a–0xbd3ac` compares the group ratio
+  with double 0.8 (data +0x406c) and can select a bound-attack
+  working order. Thus static defence is not necessarily perpetual.
+  Reloaded now prefers static when a nominal legal firing position
+  exists, while preserving its anti-stall mobile exception.
 - **Attacks and scouting are distinct order IDs.** Both free and bound
   attack diagnostics read a target group. `0xc9625–0xc9655` uses the
   evaluator and writes 2 if its value exceeds a stored double 1.2
@@ -366,8 +372,9 @@ default reporter. The labels and their Reloaded handling are:
   flight, teleport and immobile groups retain the legacy JOIN policy.
   Hop counts, the approach radius and either-direction criterion are
   Reloaded approximations, not a reconstruction of every DOS JOIN branch.
-  Contact-driven replanning, reinforcement attachment and save layout remain
-  unchanged.
+  Contact-driven replanning and save layout remain unchanged. The final
+  pass also applies the startup short-route rule to new normal-ground
+  reinforcement attachments (see below).
 - **Group power/leader and late-battle targeting:** the separate power
   statistic and principal Alliance cluster ranking now use the weighted
   weapon values through existing GetAttack modifiers. Group leaders use
@@ -430,9 +437,10 @@ default reporter. The labels and their Reloaded handling are:
   literal DOS route-array copy. Live AP, collision rules, attack-first
   execution and reaction fire remain unchanged. RETREAT, attack
   orders 11/14 and exceptional movement types retain their previous
-  execution; they need separate gameplay validation before extending
-  this change. The DOS follower sort key and retry/requeue sequence
-  are not yet reconstructed.
+  execution in that pass. The final pass extends the shared 10/11/14
+  preparation to the two attack-movement orders, as described below.
+  The DOS follower sort key and retry/requeue sequence are not yet
+  reconstructed.
 - **Targeted order lifecycle follow-up:** before copying current sight
   into the target field, keep existing free/bound attacks with a
   living Alliance representative. This also prevents an unrelated
@@ -450,6 +458,36 @@ default reporter. The labels and their Reloaded handling are:
   global idle pursuit, active retreat safeguards, other valid orders
   and v8 saves are intentionally unchanged. No order-9 activation or
   terminal idle-to-static fallback is introduced here.
+- **Final defence, attack movement and reinforcement pass:** ordinary
+  contact ratios 0.5..0.8 and no-safe-refuge cases now select order 4
+  whenever at least one group member has a nominal legal firing
+  position, or no member with an applicable weapon can advance.
+  Otherwise retain order 5 as a deliberate anti-stall exception.
+  The fire-map worker includes terrain, slopes and indirect-fire
+  constraints; the same check in the mobile executor avoids stopping
+  merely because geometric distance is within nominal range. No AP
+  is consumed by this projection. This is not a full port of DOS
+  defensive positioning or its mid-phase transitions.
+  For normal mobile ground groups, order 11 and 14 now use the same
+  shared route references as 10, with an occupied-target approach
+  rather than pathing onto the enemy. Their leader moves to the near
+  reference and followers apply the recovered distance less than 5.
+  Existing useful firing positions are preserved and normal firing
+  still precedes movement. Without a prepared route or live leader,
+  the legacy individual attack movement remains available. Orders
+  2/3, retreat, scripted defence and exceptional movement retain
+  their previous movement policies.
+  Finally, unassigned normal ground companies now reuse the initial
+  proximity + traversable route rule (EN `0xc67e7–0xc6904`) before
+  joining the nearest compatible existing group. A blocked candidate
+  is skipped; if none qualifies, a new group is created as before.
+  The original EN grouping routine initializes orders and group IDs
+  (`0xc6a63–0xc6bf4`), but an independent reinforcement attachment
+  algorithm was not identified. This last change is explicitly a
+  Reloaded consistency safeguard, not proven DOS reinforcement parity.
+  Special behavior, already-assigned companies and the save format
+  are not changed. The final source-level tests cover all three areas;
+  full campaign parity is not asserted.
 - **Stabilization: aircraft morphs and special actions respect order
   context.** The EN file dispatch at `0xbee30–0xbee38` enters
   JOIN/RETREAT execution at `0xc2fa6`; `0xc3202` calls the
@@ -559,6 +597,11 @@ the two radii, holding position and missing/lagging followers. A live
 test should compare mixed-speed ordinary ground groups on a long route,
 including an obstructed bridge, a leader lost to reaction fire, and
 an older tactical save. No save-layout changes were made.
+Final-pass checks cover the four defence-policy outcomes, shared
+waypoint order eligibility, the existing shot-first path and
+reinforcement short-route wiring. Runtime comparisons should cover
+ranged defence behind cover, melee under long-range fire, multiple
+mobile assault companies, and event-spawned groups across a bridge.
 Stabilization tests cover order context with/without contact,
 travel takeoff without a target, a landing veto even when the combat
 comparator prefers ground, legitimate combat landing and non-aircraft
