@@ -9734,7 +9734,9 @@ void SpellMap::AttachUnassignedEnemyUnits()
                 if (!mate || mate->isDead())
                     continue;
                 double d = unit->coor.Distance(mate->coor);
-                if (d < best_dist)
+                // Reuse startup connectivity for newly spawned companies:
+                // a Reloaded consistency fix, not proven DOS attachment parity.
+                if (d < best_dist && CanFormInitialEnemyAIGroup(unit, mate, behavior))
                 {
                     best_dist = d;
                     best = &group;
@@ -10439,6 +10441,30 @@ void SpellMap::PlanEnemyAIGroups()
         spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
             "Group contact id=%d target=%d ratio=%.3f",
             group.id, target->id, ratio);
+        // DOS normally assigns order 4 in this ratio band. Retain
+        // the anti-stall exception when a mobile weapon could engage
+        // from another position. Use a real fire map, not just distance.
+        auto defensive_order = [&]() {
+            bool can_hold_and_fire = false;
+            bool can_advance_and_fire = false;
+            for (int uid : group.unit_ids)
+            {
+                auto* defender = GetUnit(uid);
+                if (!defender || defender->isDead() || !defender->unit || !target->unit ||
+                    !defender->unit->canAttack(target->unit) || defender->GetMaxFireCount() <= 0)
+                    continue;
+                if (EnemyCanFireFromPosition(defender, target))
+                {
+                    can_hold_and_fire = true;
+                    break;
+                }
+                if (defender->GetWalkAP() > 0)
+                    can_advance_and_fire = true;
+            }
+            return static_cast<AIGroupOrder>(spellcross_tactical::AIChooseDefenceOrder(
+                can_hold_and_fire, can_advance_and_fire));
+        };
+
         const unsigned attack_order = spellcross_tactical::AIContactAttackOrder(ratio);
         if (attack_order != 0)
         {
@@ -10446,18 +10472,7 @@ void SpellMap::PlanEnemyAIGroups()
         }
         else if (ratio >= 0.5)
         {
-            // A contacted group that cannot currently win an aggressive exchange
-            // must not become a helpless stationary target outside its own weapon
-            // envelope.  The previous order-4 mapping made exactly that happen:
-            // long-range Alliance fire could wake a group, the group would advance
-            // for a turn, then re-plan to STATIC_DEFENCE and simply dig in while
-            // being shot from beyond its range.
-            //
-            // Keep the defensive intent, but use the original order 5 semantics:
-            // close only until the target enters the group's effective fire range,
-            // then hold ground and fight.  Mission-authored fixed defence orders
-            // (SUICIDE_DEFENCE) remain untouched.
-            SetGroupOrder(group, AIGroupOrder::MOBILE_DEFENCE, target->id);
+            SetGroupOrder(group, defensive_order(), target->id);
         }
         else
         {
@@ -10534,39 +10549,7 @@ void SpellMap::PlanEnemyAIGroups()
             }
             else
             {
-                // A weak group with nowhere to retreat may hold only if at least
-                // one surviving member can actually engage the known target from
-                // its current position.  The previous unconditional STATIC_DEFENCE
-                // fallback was fatal for the Other Side's range-1 troops (Orcs,
-                // Ka-orcs, Wolves, etc.): after contact they could freeze several
-                // tiles away, entrench to level 6 and let ranged Alliance units
-                // destroy them without ever attempting to close the distance.
-                //
-                // Mission-authored fixed defenders are represented by
-                // SUICIDE_DEFENCE and are intentionally unaffected by this rule.
-                bool can_hold_and_fire = false;
-                for (int uid : group.unit_ids)
-                {
-                    MapUnit* defender = GetUnit(uid);
-                    if (!defender || defender->isDead() || !defender->unit || !target->unit)
-                        continue;
-                    if (!defender->unit->canAttack(target->unit))
-                        continue;
-
-                    const double d = defender->coor.Distance(target->coor);
-                    const int range = GetEffectiveFireRange(defender, target->coor);
-                    if (range <= 0 || d > (double)range)
-                        continue;
-                    if (defender->unit->isIndirectFire() && target->unit->isLand() && d <= 2.0)
-                        continue;
-
-                    can_hold_and_fire = true;
-                    break;
-                }
-
-                SetGroupOrder(group,
-                    can_hold_and_fire ? AIGroupOrder::STATIC_DEFENCE : AIGroupOrder::MOBILE_DEFENCE,
-                    target->id);
+                SetGroupOrder(group, defensive_order(), target->id);
             }
         }
         group.contacted = true;
@@ -10937,10 +10920,21 @@ bool SpellMap::MoveEnemyToRefuge(MapUnit* enemy, MapXY goal, int movement_ap_lim
     return advance != enemy->coor && StartMove_NoRangeCheck(enemy, advance);
 }
 
-// Prepare the two shared reference tiles once when this group begins
-// movement, after earlier groups have had a chance to move. A fresh
-// phase/order invalidates them. Ordinary ground JOIN and MOVE_TO only;
-// preserve existing combat, retreat and exceptional movement policies.
+// Test the nominal current firing position without consuming AP.
+bool SpellMap::EnemyCanFireFromPosition(MapUnit* enemy, const MapUnit* target)
+{
+    if (!unit_view || !enemy || !enemy->unit || !target || !target->unit ||
+        enemy->isDead() || target->isDead() || !enemy->unit->canAttack(target->unit) ||
+        enemy->GetMaxFireCount() <= 0 || !CanUnitFireFromTerrain(enemy) ||
+        !IsTacticalMovementTile(enemy->coor) || !IsTacticalMovementTile(target->coor))
+        return false;
+    unit_view->CalcAttackRange(enemy, true);
+    const auto index = static_cast<std::size_t>(target->coor.y) * x_size + target->coor.x;
+    return index < enemy->attack_map.size() && enemy->attack_map[index] != 0;
+}
+
+// Prepare shared references once per phase/order for normal ground
+// JOIN and 10/11/14. Preserve RETREAT and ordinary 2/3 attack policies.
 void SpellMap::PrepareEnemyGroupWaypoints(AITacticalGroup& group, MapXY goal)
 {
     if (group.phase_waypoints_prepared)
@@ -10950,16 +10944,17 @@ void SpellMap::PrepareEnemyGroupWaypoints(AITacticalGroup& group, MapXY goal)
         !IsTacticalMovementTile(goal) || !UsesRoutedAIJoin(group))
         return;
     const bool joining = group.order == AIGroupOrder::JOIN;
-    if (!joining && group.order != AIGroupOrder::MOVE_TO)
+    if (!spellcross_tactical::AIOrderUsesSharedWaypoints(static_cast<unsigned>(group.order)))
         return;
+    const bool combat = spellcross_tactical::AIOrderUsesAttackWaypoints(static_cast<unsigned>(group.order));
     auto* leader = GetUnit(group.leader_unit_id);
     if (!leader || leader->isDead())
         return;
 
-    auto path = joining
+    auto path = (joining || combat)
         ? unit_range->FindPathToNeighbor(leader, goal, spellcross_tactical::kAIRetreatRouteBudget)
         : unit_range->FindPath(leader, goal, spellcross_tactical::kAIRetreatRouteBudget);
-    if (path.empty() && !joining)
+    if (path.empty() && !joining && !combat)
         path = unit_range->FindPathToNeighbor(leader, goal, spellcross_tactical::kAIRetreatRouteBudget);
     if (path.size() < 2)
         return;
@@ -10972,19 +10967,20 @@ void SpellMap::PrepareEnemyGroupWaypoints(AITacticalGroup& group, MapXY goal)
 bool SpellMap::MoveEnemyGroupFollower(MapUnit* enemy, const AITacticalGroup& group, MapXY goal)
 {
     const bool joining = group.order == AIGroupOrder::JOIN;
+    const bool combat = spellcross_tactical::AIOrderUsesAttackWaypoints(static_cast<unsigned>(group.order));
     const auto* leader = GetUnit(group.leader_unit_id);
     if (!unit_range || !leader || leader->isDead() ||
         !IsTacticalMovementTile(leader->coor) ||
         !group.phase_follower_goal.IsSelected())
     {
         // Invalid/blocked preparation must not strand the group.
-        return joining ? MoveEnemyToRefuge(enemy, goal) : MoveEnemyToward(enemy, goal, false);
+        return joining ? MoveEnemyToRefuge(enemy, goal) : MoveEnemyToward(enemy, goal, combat);
     }
 
-    auto path = joining
+    auto path = (joining || combat)
         ? unit_range->FindPathToNeighbor(enemy, goal, spellcross_tactical::kAIRetreatRouteBudget)
         : unit_range->FindPath(enemy, goal, spellcross_tactical::kAIRetreatRouteBudget);
-    if (path.empty() && !joining)
+    if (path.empty() && !joining && !combat)
         path = unit_range->FindPathToNeighbor(enemy, goal, spellcross_tactical::kAIRetreatRouteBudget);
     if (path.size() == 1)
         return false; // already at the attainable objective
@@ -11909,28 +11905,45 @@ bool SpellMap::EnemyTurnStep()
 
         case AIGroupOrder::FREE_ATTACK:
         case AIGroupOrder::BOUND_ATTACK:
-        case AIGroupOrder::MOVE_ATTACK:
-        case AIGroupOrder::KAMIKAZE_MOVE_ATTACK:
             goal = ResolveEnemyGroupGoal(*group);
             if (goal.IsSelected())
                 moved = MoveEnemyToward(enemy, goal, true);
             break;
 
-        case AIGroupOrder::MOBILE_DEFENCE:
-            // Mobile defence closes only far enough to establish a firing
-            // position.  Do not clamp the stop distance to two tiles: melee /
-            // range-1 units (Ka-orcs, Orcs, etc.) would otherwise halt one tile
-            // outside their legal attack range and become passive targets again.
-            // MoveEnemyToward(..., true) already handles the indirect-fire
-            // minimum range while choosing the actual stopping hex.
+        case AIGroupOrder::MOVE_ATTACK:
+        case AIGroupOrder::KAMIKAZE_MOVE_ATTACK:
             goal = ResolveEnemyGroupGoal(*group);
             if (goal.IsSelected())
             {
-                const double dist = enemy->coor.Distance(goal);
-                const int fire_range = (std::max)(1, GetEffectiveFireRange(enemy, goal));
-                if (dist > fire_range)
+                // Do not change the attack movement of single-company or
+                // special/mixed groups that are outside the recovered scope.
+                if (group->unit_ids.size() < 2 || !UsesRoutedAIJoin(*group))
+                {
+                    moved = MoveEnemyToward(enemy, goal, true);
+                    break;
+                }
+                const auto* target = GetUnit(group->target_unit_id);
+                // Attacks are attempted first by the scheduler above.
+                // Keep a useful firing position instead of spending AP
+                // just to follow a shared movement reference.
+                if (EnemyCanFireFromPosition(enemy, target))
+                    break;
+                PrepareEnemyGroupWaypoints(*group, goal);
+                if (group->phase_leader_goal.IsSelected() && enemy->id == group->leader_unit_id)
+                    moved = MoveEnemyToward(enemy, group->phase_leader_goal, false);
+                else if (group->phase_follower_goal.IsSelected())
+                    moved = MoveEnemyGroupFollower(enemy, *group, goal);
+                else
                     moved = MoveEnemyToward(enemy, goal, true);
             }
+            break;
+
+        case AIGroupOrder::MOBILE_DEFENCE:
+            // Terrain can block LOS, slopes can forbid fire and artillery
+            // has a minimum range. Geometric range alone is not enough.
+            goal = ResolveEnemyGroupGoal(*group);
+            if (goal.IsSelected() && !EnemyCanFireFromPosition(enemy, GetUnit(group->target_unit_id)))
+                moved = MoveEnemyToward(enemy, goal, true);
             break;
 
         case AIGroupOrder::NONE:

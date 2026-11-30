@@ -283,6 +283,24 @@ constexpr unsigned AIContactAttackOrder(double ratio)
     return ratio > 1.2 ? 2 : (ratio > 0.8 ? 3 : 0);
 }
 
+// DOS 0xc8ac9..0xc8b7d selects static defence in the normal
+// intermediate-ratio branch. Retain the deliberate anti-stall exception
+// only when an applicable mobile weapon cannot fire from here.
+constexpr unsigned AIChooseDefenceOrder(bool can_hold_and_fire, bool can_advance_and_fire)
+{
+    return !can_hold_and_fire && can_advance_and_fire ? 5u : 4u;
+}
+
+constexpr bool AIOrderUsesSharedWaypoints(unsigned order)
+{
+    return order == 7 || order == 10 || order == 11 || order == 14;
+}
+
+constexpr bool AIOrderUsesAttackWaypoints(unsigned order)
+{
+    return order == 11 || order == 14;
+}
+
 // EN DOS 0xbde77..0xbdf1d (orders 10/11/14) and
 // 0xbea8d..0xbeb33 (7/8) select two positions on the leader's route.
 // Reloaded routes contain the source at index zero and the attainable
