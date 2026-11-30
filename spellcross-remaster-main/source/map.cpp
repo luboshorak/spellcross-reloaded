@@ -10328,6 +10328,27 @@ void SpellMap::PlanEnemyAIGroups()
     {
         MapUnit* seen_target = nullptr;
         const bool direct_contact = GroupHasDirectContact(group, &seen_target);
+        // Validate the existing representative before refreshing it
+        // from the closest contact. DOS validates target references
+        // before fresh assignment (0xc7ce3..0xc7d6c); its allocator
+        // only processes order 0 (0xc83fc). Keeping a valid 2/3 order
+        // avoids changing objectives or retreating solely because
+        // another enemy is now nearer or the ratio changed this turn.
+        const auto* assigned = GetUnit(group.target_unit_id);
+        const bool valid_target = assigned && !assigned->is_enemy &&
+            !assigned->isDead() && assigned->unit;
+        const auto lifecycle = spellcross_tactical::AIValidateAttackOrder(
+            static_cast<unsigned>(group.order), valid_target);
+        if (lifecycle == spellcross_tactical::AIAttackOrderLifecycle::Keep)
+            continue;
+        if (lifecycle == spellcross_tactical::AIAttackOrderLifecycle::Release)
+        {
+            SetGroupOrder(group, AIGroupOrder::NONE);
+            // Without fresh contact, enter the idle allocator again
+            // rather than immediately reusing stale contact to pick a
+            // new omniscient nearest target. Global idle pursuit stays.
+            group.contacted = direct_contact;
+        }
         if (seen_target)
             group.target_unit_id = seen_target->id;
 
@@ -10370,17 +10391,6 @@ void SpellMap::PlanEnemyAIGroups()
             continue;
         if (group.order == AIGroupOrder::SCOUT && direct_contact)
             SetGroupOrder(group, AIGroupOrder::NONE, seen_target ? seen_target->id : -1);
-
-        // DOS invalidates an order-11 group reference (0xc9591..0xc95b6).
-        // Our save stores a representative unit rather than a persistent
-        // Alliance group ID. If it disappears, release the idle assignment
-        // instead of retaining a MOVE_ATTACK that can no longer resolve a goal.
-        if (group.order == AIGroupOrder::MOVE_ATTACK && !direct_contact)
-        {
-            auto* target = GetUnit(group.target_unit_id);
-            if (!target || target->is_enemy || target->isDead())
-                SetGroupOrder(group, AIGroupOrder::NONE);
-        }
 
         const bool committed_move = (group.order == AIGroupOrder::MOVE_TO || group.order == AIGroupOrder::JOIN ||
                                      group.order == AIGroupOrder::RETREAT || group.order == AIGroupOrder::DEEP_SCOUT ||
@@ -10426,9 +10436,10 @@ void SpellMap::PlanEnemyAIGroups()
         spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
             "Group contact id=%d target=%d ratio=%.3f",
             group.id, target->id, ratio);
-        if (ratio >= 0.8)
+        const unsigned attack_order = spellcross_tactical::AIContactAttackOrder(ratio);
+        if (attack_order != 0)
         {
-            SetGroupOrder(group, ratio >= 1.2 ? AIGroupOrder::FREE_ATTACK : AIGroupOrder::BOUND_ATTACK, target->id);
+            SetGroupOrder(group, static_cast<AIGroupOrder>(attack_order), target->id);
         }
         else if (ratio >= 0.5)
         {
@@ -12112,7 +12123,22 @@ int SpellMap::Attack(MapXY pos, int prefer_air)
 		if (auto* group = FindEnemyAIGroupForUnit(target))
 		{
 			group->contacted = true;
-			group->target_unit_id = unit->id;
+			// Incoming fire wakes the group but should not replace a
+			// still-valid attack objective with an unrelated shooter.
+			const auto* assigned = GetUnit(group->target_unit_id);
+			const bool valid_target = assigned && !assigned->is_enemy &&
+				!assigned->isDead() && assigned->unit;
+			if (spellcross_tactical::AIValidateAttackOrder(static_cast<unsigned>(group->order),
+				valid_target) != spellcross_tactical::AIAttackOrderLifecycle::Keep)
+			{
+				// For an invalid attack order, release it now while
+				// retaining this real new contact for the next plan.
+				if (spellcross_tactical::AIOrderRequiresAllianceTarget(static_cast<unsigned>(group->order)) &&
+					!valid_target)
+					SetGroupOrder(*group, AIGroupOrder::NONE, unit->id);
+				else
+					group->target_unit_id = unit->id;
+			}
 			if (group->order == AIGroupOrder::WAIT_CONTACT)
 				SetGroupOrder(*group, AIGroupOrder::NONE, unit->id);
 		}

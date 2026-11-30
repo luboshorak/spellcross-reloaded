@@ -252,6 +252,37 @@ constexpr bool AIPreferSoleGroupTarget(int current_power, int candidate_power, d
     return candidate_power < current_power && ratio > 0.8;
 }
 
+// EN DOS 0xc7ce3..0xc7d6c and 0xc952d..0xc95b6 validate
+// targeted orders separately from allocating fresh orders. Reloaded
+// represents the Alliance group reference by a single company ID.
+constexpr bool AIOrderRequiresAllianceTarget(unsigned order)
+{
+    return order == 2 || order == 3 || order == 9 || order == 11;
+}
+
+enum class AIAttackOrderLifecycle { Ordinary, Release, Keep };
+
+constexpr AIAttackOrderLifecycle AIValidateAttackOrder(unsigned order, bool valid_target)
+{
+    if (!AIOrderRequiresAllianceTarget(order))
+        return AIAttackOrderLifecycle::Ordinary;
+    if (!valid_target)
+        return AIAttackOrderLifecycle::Release;
+    // The main DOS contact allocator (0xc83fc) only examines order 0.
+    // Preserve assigned orders 2/3; their specialized execution may
+    // change them later. Do not infer persistence for other orders.
+    if (order == 2 || order == 3)
+        return AIAttackOrderLifecycle::Keep;
+    return AIAttackOrderLifecycle::Ordinary;
+}
+
+// 0xc8982..0xc899c and 0xc9625..0xc9655 use strict comparisons
+// to the stored double constants 0.8 and 1.2 respectively.
+constexpr unsigned AIContactAttackOrder(double ratio)
+{
+    return ratio > 1.2 ? 2 : (ratio > 0.8 ? 3 : 0);
+}
+
 // DOS group preparation queues the leader before other companies for
 // orders 1, 7/8 and 10/11/14. Do not reorder the stored membership: roster
 // order remains significant for leader/strongest ties and existing saves.
