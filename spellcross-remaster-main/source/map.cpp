@@ -10866,9 +10866,9 @@ bool SpellMap::MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_r
     return best_advance.IsSelected() && StartMove_NoRangeCheck(enemy, best_advance);
 }
 
-bool SpellMap::MoveEnemyToRefuge(MapUnit* enemy, MapXY goal)
+bool SpellMap::MoveEnemyToRefuge(MapUnit* enemy, MapXY goal, int movement_ap_limit)
 {
-    if (!enemy || !goal.IsSelected() || enemy->action_points <= 0)
+    if (!enemy || !goal.IsSelected() || enemy->action_points <= 0 || movement_ap_limit == 0)
         return false;
 
     // Use the same destination radius as the planner, even when the leader
@@ -10876,7 +10876,11 @@ bool SpellMap::MoveEnemyToRefuge(MapUnit* enemy, MapXY goal)
     const auto path = unit_range->FindPathToNeighbor(enemy, goal, spellcross_tactical::kAIRetreatRouteBudget);
     MapXY advance = enemy->coor;
     for (size_t i = 1; i < path.size() && path[i].g_cost <= enemy->action_points; ++i)
+    {
+        if (movement_ap_limit >= 0 && path[i].g_cost > movement_ap_limit)
+            break;
         advance = path[i].pos;
+    }
     return advance != enemy->coor && StartMove_NoRangeCheck(enemy, advance);
 }
 
@@ -10958,7 +10962,12 @@ void SpellMap::StartEnemyTurn()
             static_cast<unsigned long long>(group.unit_ids.size()), group.leader_unit_id,
             group.strongest_unit_id, group.speed, group.strength, group.target_unit_id,
             group.target_group_id, group.target_point_index);
-        for (int uid : group.unit_ids)
+        // DOS prepares a leader-first action list for several moving
+        // orders. Keep the saved membership order intact and preserve
+        // the existing per-company animation/reaction-fire scheduler.
+        const auto roster = spellcross_tactical::AIGroupExecutionRoster(
+            group.unit_ids, group.leader_unit_id, static_cast<unsigned>(group.order));
+        for (int uid : roster)
         {
             MapUnit* u = GetUnit(uid);
             if (u && u->is_enemy && !u->isDead())
@@ -11729,8 +11738,20 @@ bool SpellMap::EnemyTurnStep()
             const auto* destination = FindEnemyAIGroupById(group->target_group_id);
             goal = ResolveEnemyGroupGoal(*group);
             if (goal.IsSelected())
-                moved = destination && UsesRoutedAIJoin(*group) && UsesRoutedAIJoin(*destination)
-                    ? MoveEnemyToRefuge(enemy, goal) : MoveEnemyToward(enemy, goal, false);
+            {
+                if (destination && UsesRoutedAIJoin(*group) && UsesRoutedAIJoin(*destination))
+                {
+                    // The DOS 7/8 preparation branch exempts RETREAT
+                    // from the leader's group-speed AP clamp.
+                    const int movement_ap_limit = enemy->id == group->leader_unit_id
+                        ? spellcross_tactical::AIJoinLeaderMovementAP(group->speed,
+                            enemy->GetWalkAP(), enemy->GetMaxAP(), enemy->action_points)
+                        : -1;
+                    moved = MoveEnemyToRefuge(enemy, goal, movement_ap_limit);
+                }
+                else
+                    moved = MoveEnemyToward(enemy, goal, false);
+            }
             break;
         }
 

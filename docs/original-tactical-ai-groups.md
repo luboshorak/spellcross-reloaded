@@ -82,6 +82,27 @@ from `0x116c00`. Neither the binary nor its resources are in this change.
   bytes, or yields zero for a zero movement divisor. `0xc7490–0xc749e`
   takes the minimum and `0xc74c8` stores it. The diagnostic also reports
   group strength, strongest company and leader separately.
+- **The group-speed field has a concrete execution role.** In the EN
+  file, the dispatch at `0xbcb04–0xbcba8` sends order 1 to `0xbcd72`,
+  10/11/14 to `0xbd9e0`, and 7/8 to `0xbe837`. Their preparation
+  paths append the movement-priority leader before the rest of the
+  roster (`0xbcf05–0xbcf40`, `0xbdccd–0xbdd08`,
+  `0xbe9d9–0xbea14`). They also read the speed byte stored at
+  `0xc74c8` to select intermediate route tiles
+  (`0xbcf94–0xbd03a`, `0xbde77–0xbdf1d`,
+  `0xbea8d–0xbeb33`).
+  In the 7/8 shared branch, `0xbeb39–0xbeb41` explicitly bypasses
+  an AP-related clamp for order 8. For order 7,
+  `0xbeb43–0xbebae` multiplies the leader's movement AP divisor by
+  group speed and clamps the leader's byte at +0x19
+  (absolute operand `0x43e51f`). The earlier `0xbc116–0xbc169`
+  subtracts the adjacent byte +0x1a before dividing by movement cost,
+  supporting the allowance/spent interpretation. The later leader
+  path fallback at `0xc3661–0xc36a4` also limits the candidate
+  prefix by group speed. This establishes leader-specific coordination,
+  not a blanket cap on every unit or every movement order. The
+  remaining shared waypoint/follower selection and sort key need
+  additional analysis.
 - **The separate power and leader statistics are also reconstructed.**
   `0xc74ee–0xc7542` calls `0xaa7e0` for weapon indices 0/1/2,
   returning their weighted sum 1:2:2. The weapon indices correspond
@@ -210,7 +231,9 @@ default reporter. The labels and their Reloaded handling are:
 - `RefreshEnemyAIGroupStats` reports the slowest company's nominal
   `GetMaxAP() / GetWalkAP()` base tiles per turn, including zero for an
   immobile company. Actual movement still uses remaining AP and real terrain
-  cost. The derived speed is for diagnostics, not a new movement limit.
+  cost. The initial implementation only used the derived speed for
+  diagnostics; the JOIN leader now also uses it for the scoped movement
+  allowance described below.
 - **Reachability approximation:** for normal groups already within the
   existing six-tile centre distance, new and pending JOIN orders require a
   member of either group to be within, or able to path within, the occupied-tile
@@ -297,6 +320,20 @@ default reporter. The labels and their Reloaded handling are:
   assignment (Reloaded stores a unit ID, not persistent Alliance groups).
   The remaining execution behavior, campaign scripts, saved data and all
   order IDs are unchanged.
+- **Group movement follow-up:** orders 1, 7/8 and 10/11/14 put their
+  live leader first in the per-phase execution list without changing
+  persistent group membership order. The other members retain roster
+  order; their DOS-specific sorting and shared waypoint calculation
+  are not ported. For routed normal ground JOIN, the leader's movement
+  preview is limited to the remaining portion of group speed times
+  its ordinary movement AP. Already spent AP is subtracted so repeated
+  callbacks cannot reset the allowance; actual AP is not modified
+  and legal fire keeps the existing rules. The same path still pays
+  actual terrain costs. This movement-only translation avoids
+  rewriting Reloaded's combined AP state and is not a literal port
+  of the DOS allowance byte. Followers, RETREAT and all other orders
+  retain their previous movement budgets. Special and mixed movement
+  groups retain their previous JOIN movement policy. No save changes.
 - With `debug_verbose = true`, `debug/debug.log` reports contacted groups'
   ratios plus each planned group's ID, order, membership count, leader,
   strongest member, nominal speed, strength and target IDs.
@@ -346,5 +383,10 @@ one cached flood per leader, the existing ratio gate, and release of an
 invalid order 11. Live comparison should include two disconnected
 groups competing for a tactical post and two separate Alliance clusters
 where one is already attacked.
+Movement tests cover leader-first and unchanged-order rosters, missing
+leaders, repeated allowance consumption, exhausted AP, and the scoped
+JOIN path budget without a RETREAT or shooting restriction.
+A runtime comparison should use a fast leader and slower mobile
+companies crossing both ordinary and high-cost terrain.
 The scoped DOS dispatch observations do not establish full
 execution parity for any of the four attack and scouting orders.

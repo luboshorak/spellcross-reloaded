@@ -224,6 +224,46 @@ constexpr bool AIPreferSoleGroupTarget(int current_power, int candidate_power, d
     return candidate_power < current_power && ratio > 0.8;
 }
 
+// DOS group preparation queues the leader before other companies for
+// orders 1, 7/8 and 10/11/14. Do not reorder the stored membership: roster
+// order remains significant for leader/strongest ties and existing saves.
+constexpr bool AIOrderLeaderFirst(unsigned order)
+{
+    return order == 1 || order == 7 || order == 8 ||
+        order == 10 || order == 11 || order == 14;
+}
+
+inline std::vector<int> AIGroupExecutionRoster(const std::vector<int>& members,
+    int leader, unsigned order)
+{
+    auto result = members;
+    if (AIOrderLeaderFirst(order))
+    {
+        const auto it = std::find(result.begin(), result.end(), leader);
+        if (it != result.end())
+            std::rotate(result.begin(), it, it + 1);
+    }
+    return result;
+}
+
+// EN DOS JOIN at 0xbeb39..0xbebae clamps the leader's total AP
+// allowance to group speed * leader normal-step AP. Reloaded tracks
+// remaining AP rather than DOS allowance/spent bytes. Limit only the
+// movement preview (not actual AP or fire eligibility). Counting spent
+// AP also prevents successive animation callbacks from resetting the cap.
+constexpr int AIJoinLeaderMovementAP(int group_speed, int leader_walk_ap,
+    int max_ap, int remaining_ap)
+{
+    if (group_speed <= 0 || leader_walk_ap <= 0 || max_ap <= 0 || remaining_ap <= 0)
+        return 0;
+    const auto allowance = (std::min)(static_cast<long long>(max_ap),
+        static_cast<long long>(group_speed) * leader_walk_ap);
+    const auto spent = (std::max)(0LL,
+        static_cast<long long>(max_ap) - remaining_ap);
+    return static_cast<int>((std::min)(static_cast<long long>(remaining_ap),
+        (std::max)(0LL, allowance - spent)));
+}
+
 // Base movement potential on a flat, ordinary tile. Actual paths still pay
 // for terrain, diagonal steps and obstacles and use the AP left this turn.
 constexpr int AIBaseTilesPerTurn(int max_ap, int walk_ap)

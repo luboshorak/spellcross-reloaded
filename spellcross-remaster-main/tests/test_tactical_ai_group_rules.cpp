@@ -6,6 +6,29 @@
 
 using namespace spellcross_tactical;
 
+static_assert(AIOrderLeaderFirst(1));
+static_assert(AIOrderLeaderFirst(7));
+static_assert(AIOrderLeaderFirst(8));
+static_assert(AIOrderLeaderFirst(10));
+static_assert(AIOrderLeaderFirst(11));
+static_assert(AIOrderLeaderFirst(14));
+static_assert(!AIOrderLeaderFirst(0));
+static_assert(!AIOrderLeaderFirst(2));
+static_assert(!AIOrderLeaderFirst(3));
+static_assert(!AIOrderLeaderFirst(4));
+static_assert(!AIOrderLeaderFirst(5));
+static_assert(!AIOrderLeaderFirst(6));
+static_assert(!AIOrderLeaderFirst(9));
+static_assert(!AIOrderLeaderFirst(12));
+static_assert(!AIOrderLeaderFirst(13));
+static_assert(AIJoinLeaderMovementAP(4, 7, 70, 70) == 28);
+static_assert(AIJoinLeaderMovementAP(4, 7, 70, 63) == 21);
+static_assert(AIJoinLeaderMovementAP(4, 7, 70, 42) == 0);
+static_assert(AIJoinLeaderMovementAP(4, 7, 70, 30) == 0);
+static_assert(AIJoinLeaderMovementAP(4, 7, 21, 14) == 14);
+static_assert(AIJoinLeaderMovementAP(0, 7, 70, 70) == 0);
+static_assert(AIJoinLeaderMovementAP(4, 0, 70, 70) == 0);
+static_assert(AIJoinLeaderMovementAP(4, 7, 70, 0) == 0);
 static_assert(AIEligiblePrincipal(true, false, true));
 static_assert(!AIEligiblePrincipal(true, true, true));
 static_assert(!AIEligiblePrincipal(false, false, true));
@@ -187,6 +210,19 @@ static bool TestJoinRoutes()
 
 int main()
 {
+    const std::vector<int> roster{9, 3, 5, 6};
+    const std::vector<int> leader_first{5, 9, 3, 6};
+    if (AIGroupExecutionRoster(roster, 5, 7) != leader_first ||
+        AIGroupExecutionRoster(roster, 5, 8) != leader_first ||
+        AIGroupExecutionRoster(roster, 5, 11) != leader_first ||
+        AIGroupExecutionRoster(roster, 5, 2) != roster ||
+        AIGroupExecutionRoster(roster, -1, 7) != roster ||
+        AIGroupExecutionRoster(roster, 9, 7) != roster ||
+        roster != std::vector<int>{9, 3, 5, 6})
+    {
+        std::cerr << "Unexpected leader-first execution roster.\n";
+        return 1;
+    }
     const std::array known_routes{-1, 12, 3, 3};
     const auto closest = SelectAIRetreatRefuge(known_routes, [](int steps, int) { return steps; });
     if (closest != known_routes.begin() + 2)
