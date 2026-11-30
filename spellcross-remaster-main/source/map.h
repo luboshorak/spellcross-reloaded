@@ -368,7 +368,7 @@ public:
 		std::vector<std::vector<MapUnit*>> BuildAllianceClusters() const;
 		MapUnit* SelectGroupAttackTarget(MapUnit* enemy, const AITacticalGroup& group);
 		bool MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_range);
-		bool MoveEnemyToRefuge(MapUnit* enemy, MapXY goal);
+		bool MoveEnemyToRefuge(MapUnit* enemy, MapXY goal, int movement_ap_limit = -1);
 		bool MoveEnemyRandomly(MapUnit* enemy, const AITacticalGroup& group);
 		MapXY ResolveEnemyGroupGoal(AITacticalGroup& group);
 		void SetGroupOrder(AITacticalGroup& group, AIGroupOrder order, int target_unit_id = -1, int target_group_id = -1, int target_point_index = -1);

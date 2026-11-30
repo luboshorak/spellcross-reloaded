@@ -89,7 +89,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         executor = MAP.split("bool SpellMap::EnemyTurnStep()", 1)[1].split(
             "case AIGroupOrder::JOIN:", 1)[1].split("case AIGroupOrder::RETREAT:", 1)[0]
         self.assertIn("UsesRoutedAIJoin(*group) && UsesRoutedAIJoin(*destination)", executor)
-        self.assertIn("MoveEnemyToRefuge(enemy, goal)", executor)
+        self.assertIn("MoveEnemyToRefuge(enemy, goal, movement_ap_limit)", executor)
 
     def test_dos_group_score_uses_asymmetric_integer_contributions(self):
         evaluator = MAP.split("double SpellMap::EstimateAIGroupStrengthRatio(", 1)[1].split(
@@ -152,6 +152,28 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("group.order == AIGroupOrder::MOVE_ATTACK && !direct_contact", plan)
         self.assertIn("if (!target || target->is_enemy || target->isDead())", plan)
         self.assertNotIn("center.Distance(counter_attack_post_enemy[pi])", plan)
+
+    def test_group_motion_queues_leader_and_caps_only_routed_join_leader(self):
+        turn = MAP.split("void SpellMap::StartEnemyTurn()", 1)[1].split(
+            "void SpellMap::EndEnemyTurn()", 1)[0]
+        self.assertIn("AIGroupExecutionRoster(", turn)
+        self.assertIn("group.unit_ids, group.leader_unit_id, static_cast<unsigned>(group.order)", turn)
+        self.assertIn("for (int uid : roster)", turn)
+        self.assertNotIn("std::rotate(group.unit_ids", turn)
+        step = MAP.split("bool SpellMap::EnemyTurnStep()", 1)[1]
+        join = step.split("case AIGroupOrder::JOIN:", 1)[1].split("case AIGroupOrder::RETREAT:", 1)[0]
+        self.assertIn("enemy->id == group->leader_unit_id", join)
+        self.assertIn("AIJoinLeaderMovementAP(group->speed,", join)
+        self.assertIn("enemy->GetWalkAP(), enemy->GetMaxAP(), enemy->action_points", join)
+        self.assertIn("MoveEnemyToRefuge(enemy, goal, movement_ap_limit)", join)
+        retreat = step.split("case AIGroupOrder::RETREAT:", 1)[1].split("case AIGroupOrder::FREE_ATTACK:", 1)[0]
+        self.assertIn("MoveEnemyToRefuge(enemy, goal)", retreat)
+        self.assertNotIn("AIJoinLeaderMovementAP", retreat)
+        move = MAP.split("bool SpellMap::MoveEnemyToRefuge(", 1)[1].split(
+            "bool SpellMap::MoveEnemyRandomly(", 1)[0]
+        self.assertIn("path[i].g_cost > movement_ap_limit", move)
+        self.assertIn("path[i].g_cost <= enemy->action_points", move)
+        self.assertNotRegex(move, r"action_points\s*=(?!=)")
 
     def test_initial_short_route_is_scoped_to_new_normal_ground_groups(self):
         route = MAP.split("bool SpellMap::CanFormInitialEnemyAIGroup(", 1)[1].split(
