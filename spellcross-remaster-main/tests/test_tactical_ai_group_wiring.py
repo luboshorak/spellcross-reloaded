@@ -136,6 +136,23 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("FindNearestPlayerUnit(GetAIGroupCenter(g), false, nullptr)", phase)
         self.assertIn("SetGroupOrder(g, AIGroupOrder::KAMIKAZE_MOVE_ATTACK", phase)
 
+    def test_idle_tactical_posts_and_assaults_rank_routes_and_claims(self):
+        plan = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+            "MapXY SpellMap::ResolveEnemyGroupGoal", 1)[0]
+        self.assertIn("idle_routes[i] = BuildEnemyAIJoinDistances(g);", plan)
+        self.assertIn("if (!idle_route_ready[i])", plan)
+        self.assertIn("AITacticalPostSteps(idle_routes[i], x_size, y_size, goal)", plan)
+        self.assertIn("AIJoinApproachSteps(idle_routes[i], x_size, y_size, goal", plan)
+        self.assertIn("idle_distance(g, counter_attack_post_enemy[pi], false)", plan)
+        self.assertIn("AIEligiblePrincipal(candidate.known, candidate.claimed, any_known)", plan)
+        self.assertIn("idle_distance(g, goal, true)", plan)
+        self.assertIn("EstimateAIGroupStrengthRatio(g, *principal->members) <= 0.8", plan)
+        self.assertIn("SetGroupOrder(*assault, AIGroupOrder::MOVE_ATTACK, principal->representative->id)", plan)
+        self.assertIn("g.order != AIGroupOrder::FREE_ATTACK && g.order != AIGroupOrder::BOUND_ATTACK", plan)
+        self.assertIn("group.order == AIGroupOrder::MOVE_ATTACK && !direct_contact", plan)
+        self.assertIn("if (!target || target->is_enemy || target->isDead())", plan)
+        self.assertNotIn("center.Distance(counter_attack_post_enemy[pi])", plan)
+
     def test_initial_short_route_is_scoped_to_new_normal_ground_groups(self):
         route = MAP.split("bool SpellMap::CanFormInitialEnemyAIGroup(", 1)[1].split(
             "void SpellMap::BuildEnemyAIGroups()", 1)[0]
