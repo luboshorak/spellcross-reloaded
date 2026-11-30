@@ -239,6 +239,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         assault = step.split("case AIGroupOrder::MOVE_ATTACK:", 1)[1].split(
             "case AIGroupOrder::MOBILE_DEFENCE:", 1)[0]
         self.assertIn("case AIGroupOrder::KAMIKAZE_MOVE_ATTACK:", assault)
+        self.assertIn("group->unit_ids.size() < 2 || !UsesRoutedAIJoin(*group)", assault)
         self.assertIn("if (EnemyCanFireFromPosition(enemy, target))", assault)
         self.assertIn("PrepareEnemyGroupWaypoints(*group, goal)", assault)
         self.assertIn("MoveEnemyGroupFollower(enemy, *group, goal)", assault)

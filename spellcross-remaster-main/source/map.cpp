@@ -11915,6 +11915,13 @@ bool SpellMap::EnemyTurnStep()
             goal = ResolveEnemyGroupGoal(*group);
             if (goal.IsSelected())
             {
+                // Do not change the attack movement of single-company or
+                // special/mixed groups that are outside the recovered scope.
+                if (group->unit_ids.size() < 2 || !UsesRoutedAIJoin(*group))
+                {
+                    moved = MoveEnemyToward(enemy, goal, true);
+                    break;
+                }
                 const auto* target = GetUnit(group->target_unit_id);
                 // Attacks are attempted first by the scheduler above.
                 // Keep a useful firing position instead of spending AP
