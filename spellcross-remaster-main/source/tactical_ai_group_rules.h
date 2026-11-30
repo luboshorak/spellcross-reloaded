@@ -1,10 +1,68 @@
 #pragma once
 
+#include "map_types.h"
+
 #include <algorithm>
+#include <array>
 #include <cstddef>
 
 namespace spellcross_tactical
 {
+// The original startup check rejects distance or route length >= 6.
+constexpr int kAIInitialGroupDistanceLimit = 6;
+
+// Test terrain connectivity within five neighbor steps. This is intentionally
+// based on hop count, not current AP or the cost of the cheapest AP route.
+// Eight-direction neighbors on the staggered map shift x by at most 1 and y
+// by at most 2, so a small local queue suffices regardless of map size.
+template <typename Neighbor, typename Passable>
+bool HasShortAIGroupRoute(MapXY from, MapXY to, Neighbor neighbor, Passable passable)
+{
+    if (!from.IsSelected() || !to.IsSelected())
+        return false;
+    if (!passable(from) || !passable(to))
+        return false;
+    if (from == to)
+        return true;
+
+    constexpr int max_steps = kAIInitialGroupDistanceLimit - 1;
+    constexpr int width = 2 * max_steps + 1;
+    constexpr int height = 4 * max_steps + 1;
+    std::array<bool, width * height> seen{};
+    struct Node { MapXY pos; int steps; };
+    std::array<Node, width * height> queue;
+    std::size_t tail = 0;
+    auto enqueue = [&](MapXY pos, int steps) {
+        const int x = pos.x - from.x + max_steps;
+        const int y = pos.y - from.y + 2 * max_steps;
+        if (x < 0 || x >= width || y < 0 || y >= height)
+            return;
+        auto& visited = seen[y * width + x];
+        if (!visited)
+        {
+            visited = true;
+            queue[tail++] = {pos, steps};
+        }
+    };
+    enqueue(from, 0);
+    for (std::size_t head = 0; head < tail; ++head)
+    {
+        const auto [pos, steps] = queue[head];
+        if (steps == max_steps)
+            continue;
+        for (int dir = 0; dir < 8; ++dir)
+        {
+            MapXY next = neighbor(pos, dir);
+            if (!next.IsSelected() || !passable(next))
+                continue;
+            if (next == to)
+                return true;
+            enqueue(next, steps + 1);
+        }
+    }
+    return false;
+}
+
 // Base movement potential on a flat, ordinary tile. Actual paths still pay
 // for terrain, diagonal steps and obstacles and use the AP left this turn.
 constexpr int AIBaseTilesPerTurn(int max_ap, int walk_ap)

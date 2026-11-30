@@ -346,6 +346,7 @@ public:
 
 		void EnsureEnemyAIGroups();
 		void BuildEnemyAIGroups();
+		bool CanFormInitialEnemyAIGroup(MapUnit* a, MapUnit* b, MapUnitType behavior);
 		void PruneEnemyAIGroups();
 		void AttachUnassignedEnemyUnits();
 		void RefreshEnemyAIGroupStats();
@@ -847,6 +848,7 @@ public:
 			bool IsRangePending(const MapUnit* unit);
 			bool IsPaused() const; // atomic worker state: used for safe player-preview recovery
 			vector<AStarNode> FindPath(MapUnit* unit,MapXY target);
+			vector<AStarNode> FindPath(MapUnit* unit, MapXY target, int max_ap);
 			// EN group move: route is unlimited by default and can use an explicit
 			// budget for planning. If the target is blocked, return the closest
 			// reachable tile instead.

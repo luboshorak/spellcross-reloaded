@@ -8002,6 +8002,11 @@ vector<AStarNode> SpellMap::MoveRange::FindPath(MapUnit* unit, MapXY target)
 	return FindPathInternal(unit, target, unit ? unit->action_points : 0, false);
 }
 
+vector<AStarNode> SpellMap::MoveRange::FindPath(MapUnit* unit, MapXY target, int max_ap)
+{
+	return FindPathInternal(unit, target, max_ap, false);
+}
+
 // EN group movement uses the same terrain cost and collision rules as normal
 // movement, but the command point may be farther away than this round's AP.
 // Find the full route (or the reachable tile closest to the command point) and
@@ -8124,32 +8129,26 @@ vector<AStarNode> SpellMap::MoveRange::FindPathInternal(MapUnit* unit, MapXY tar
 			double ap_step_w = (double)unit->GetWalkAP();
 			double ap_step = ap_step_w;
 
-			int flag = map->tiles[n_idx].flags;
-			int is_bridge = (flag == 0x70);
-			int is_forest = (flag == 0x90);
-			int is_object = flag && !is_bridge && !is_forest;
-			int is_obstacle = flag && !is_bridge;
-			int is_hoverable = !is_obstacle || (flag == 0x60);
+			const int flag = map->tiles[n_idx].flags;
+			const bool hover = unit->unit->isHover();
+			const bool ignores_ground = unit->unit->isAir() || unit->unit->usingTeleportMove();
+			if (!spellcross_tactical::IsMovementTerrainPassable(flag, hover, ignores_ground,
+				unit->unit->isWalk()))
+				continue;
 
 			Sprite* spr = map->tiles[n_idx].L1;
 			int class_flags = spr->GetFlags();
 			int slope = spr->GetSlope();
 
-			if (unit->unit->isHover())
+			if (hover)
 			{
-				if (!is_hoverable)
-					continue;
 				if (slope != 'A' && current_slope != 'A')
 					ap_step = (ap_step_w * 11.0 / 9.0);
 			}
-			else if (!unit->unit->isAir() && !unit->unit->usingTeleportMove())
+			else if (!ignores_ground)
 			{
-				if (is_object)
-					continue;
-				if (unit->unit->isWalk() && is_forest)
+				if (flag == 0x90)
 					ap_step = (ap_step_w * 10.0 / 9.0);
-				else if (is_forest)
-					continue;
 				else if (slope != 'A' && current_slope != 'A')
 					ap_step = (ap_step_w * 11.0 / 9.0);
 
@@ -9586,6 +9585,38 @@ std::vector<std::vector<MapUnit*>> SpellMap::BuildAllianceClusters() const
     return clusters;
 }
 
+bool SpellMap::CanFormInitialEnemyAIGroup(MapUnit* a, MapUnit* b, MapUnitType behavior)
+{
+    if (a->coor.Distance(b->coor) >= spellcross_tactical::kAIInitialGroupDistanceLimit)
+        return false;
+
+    // Only change fresh normal mobile ground groups. Fixed DEF behavior,
+    // immobile companies, and air/teleport group policies stay as before.
+    auto mobile_ground = [](MapUnit* u) {
+        return u->unit && !u->unit->isAir() && !u->unit->isFly() &&
+            !u->unit->usingTeleportMove() && u->GetWalkAP() > 0;
+    };
+    if (behavior != MapUnitType::NormalUnit || !mobile_ground(a) || !mobile_ground(b))
+        return true;
+    if (!IsTacticalMovementTile(a->coor) || !IsTacticalMovementTile(b->coor))
+        return false;
+
+    // DOS checks a route under six steps (EN file 0xc67e7..0xc6904).
+    // Reloaded approximation: require terrain both companies can cross,
+    // ignoring transient unit occupancy so a column in a gap can form up.
+    const bool a_hover = a->unit->isHover(), a_walk = a->unit->isWalk();
+    const bool b_hover = b->unit->isHover(), b_walk = b->unit->isWalk();
+    return spellcross_tactical::HasShortAIGroupRoute(a->coor, b->coor,
+        [this](MapXY pos, int dir) { return GetNeighborTile8D(pos, dir); },
+        [&](MapXY pos) {
+            if (!IsTacticalMovementTile(pos))
+                return false;
+            const int flag = tiles[ConvXY(pos)].flags;
+            return spellcross_tactical::IsMovementTerrainPassable(flag, a_hover, false, a_walk) &&
+                spellcross_tactical::IsMovementTerrainPassable(flag, b_hover, false, b_walk);
+        });
+}
+
 void SpellMap::BuildEnemyAIGroups()
 {
     enemy_ai_groups.clear();
@@ -9627,10 +9658,7 @@ void SpellMap::BuildEnemyAIGroups()
             {
                 if (used[j] || _normalize_enemy_behavior(alive[j]) != behavior)
                     continue;
-                // DOS grouping first rejects candidates at distance >= 6.  It
-                // also performs a reachability check; the runtime pathfinder
-                // remains authoritative later when a group actually moves.
-                if (alive[i]->coor.Distance(alive[j]->coor) < 6.0)
+                if (CanFormInitialEnemyAIGroup(alive[i], alive[j], behavior))
                 {
                     used[j] = 1;
                     queue.push_back(j);
@@ -10436,10 +10464,9 @@ bool SpellMap::MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_r
 
     for (auto dest : destinations)
     {
-        const int saved_ap = enemy->action_points;
-        enemy->action_points = 200000;
-        auto path = unit_range->FindPath(enemy, dest);
-        enemy->action_points = saved_ap;
+        // Explore past the current turn without exposing temporary AP to the
+        // movement-range worker. The path prefix still obeys actual AP below.
+        auto path = unit_range->FindPath(enemy, dest, 200000);
         if (path.size() < 2)
             continue;
 

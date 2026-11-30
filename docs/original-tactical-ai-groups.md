@@ -1,6 +1,7 @@
-# Original tactical AI groups — first parity pass
+# Original tactical AI groups
 
-Reloaded baseline: `025f18aeb5da31318c223f21b20e0486caa7c989`.
+First-pass Reloaded baseline: `025f18aeb5da31318c223f21b20e0486caa7c989`.
+The reachability follow-up starts from the merged first pass at `1e833d3`.
 DOS evidence: supplied English retail `SPELL/SPELCROS.EXE`, 1,632,112 bytes,
 SHA-256 `ff6b6554a2a8c532a2a2ed2c6d437ce63b7fc6b480efb29e9f7e14f441837623`.
 The executable is DOS LE (LE header at file offset `0x2c80`), not plain MZ.
@@ -45,14 +46,25 @@ from `0x116c00`. Neither the binary nor its resources are in this change.
   no numbered target argument, while deep scouting's prints a group
   number (`0xc7849` versus `0xc78b8–0xc78e8`). These observations
   do not establish the full movement, firing or retargeting rules.
+  The separate execution dispatches confirm that 2 and 3 both enter
+  `0xbe0af` and `0xc0fea`, respectively (branches at `0xbcb6d–0xbcb7f`
+  and `0xbee48–0xbee5a`). A difference inside a downstream helper is not
+  ruled out. Order 6 enters dedicated paths at `0xbcbad` and `0xbee78`;
+  order 9 instead takes the shared defaults at `0xbecba` and `0xc3c0e`.
+  That second default can update a group target and assign order 3
+  (`0xc3ccc–0xc3cda`). Order 9 also shares the target-loss checks with
+  2/3 (`0xc7ce3–0xc7d43`, `0xc952d–0xc958d`). Reloaded does not assign
+  9 in its current planner; its legacy handling remains for restored orders
+  until the original fallback is understood well enough to change it.
 - **Grouping can require a route, not just proximity.** The startup code
   rejects geometric distance 6 or greater at `0xc67e7–0xc67f6`, then
   takes a mode-dependent branch. Several modes call `0xa477a`, which
   passes the two companies' tile coordinates into a path search and
   counts predecessor links on success, returning `-1` on failure
   (`0xa482b–0xa4867`). `0xc68f8–0xc6904` rejects `-1` or a
-  resulting length of at least 6. Another mode uses the geometric
-  result instead. These are startup observations, not evidence that
+  resulting length of at least 6. The movement bits are masked with
+  `0x0e` at `0xc67af–0xc67b5`; mode `0x04` uses the geometric
+  result instead (`0xc682f–0xc6862`). These are startup observations, not evidence that
   the later JOIN planner uses the same tests.
 
 The original diagnostic dispatch at `0xc7760–0xc7783` reads a 16-bit
@@ -96,9 +108,21 @@ default reporter. The labels and their Reloaded handling are:
   The check uses the existing pathfinder, including map boundaries, terrain
   and live blockers, without altering AP. It does not establish that all
   members can meet, and temporary congestion can block a join. This is a
-  local safety check, not an identified DOS algorithm. Initial formation
-  grouping, reinforcement assignment, distant JOIN selection and RETREAT
-  keep their old rules.
+  local safety check, not an identified DOS algorithm. Reinforcement
+  assignment, distant JOIN selection and RETREAT keep their old rules.
+- **Fresh initial grouping:** nearby normal mobile ground companies now need
+  a route of at most five neighbor steps through terrain both can cross.
+  The search is local, observes the existing playable map boundary and shares
+  the terrain eligibility rules used by regular movement. It ignores live
+  occupancy and AP: a temporarily occupied bridge is not a permanent
+  barrier. This is an approximation of the DOS path check, not a port of its
+  per-mode route selector. Air/flight, teleport, immobile and DEF-authored
+  non-normal behavior keep the old distance-only rule. Existing initialized
+  groups are not rebuilt on load. Different initial group sizes can affect
+  when the pre-existing small-group kamikaze rule applies.
+- AI movement can ask the pathfinder for a route beyond the current turn's
+  budget without temporarily overwriting the company's AP. Execution still
+  stops at the last step the company can afford.
 - With `debug_verbose = true`, `debug/debug.log` reports contacted groups'
   ratios plus each planned group's ID, order, membership count, leader,
   strongest member, nominal speed, strength and target IDs.
@@ -115,9 +139,12 @@ still change battle outcomes; source checks alone do not certify every mission.
 
 `test_tactical_ai_group_rules.cpp` covers count imbalance in both directions,
 mixed matchups, damage and zero-effect cases, and base movement budgets.
+It also covers an impassable barrier, a reachable detour, five/six-step
+boundaries and the infantry, vehicle, hover and air terrain cases.
 `test_tactical_ai_group_wiring.py` protects the 15 IDs, the v5+ payload field
-order, post-load refresh, fixed orders and the scope of the new JOIN check.
+order, post-load refresh, fixed orders, grouping scope and that route
+planning does not write a temporary AP value.
 The next runtime checks should load a pre-change tactical save, run a
 scripted patrol/ambush and compare nearby group pairs with and without a
-passable route. A DOS trace is still needed before changing the execution
-semantics for 2/3 and 6/9, and before claiming equivalent group reachability.
+passable route. The scoped DOS dispatch observations do not establish full
+execution parity for any of the four attack and scouting orders.

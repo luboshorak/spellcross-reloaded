@@ -63,6 +63,29 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("unit_range->FindPathToward(u, goal, max_ap)", reach)
         self.assertNotIn("action_points =", reach)
 
+    def test_initial_short_route_is_scoped_to_new_normal_ground_groups(self):
+        route = MAP.split("bool SpellMap::CanFormInitialEnemyAIGroup(", 1)[1].split(
+            "void SpellMap::BuildEnemyAIGroups()", 1)[0]
+        self.assertIn("behavior != MapUnitType::NormalUnit || !mobile_ground(a) || !mobile_ground(b)", route)
+        self.assertIn("!u->unit->isAir() && !u->unit->isFly()", route)
+        self.assertIn("!u->unit->usingTeleportMove() && u->GetWalkAP() > 0", route)
+        self.assertIn("HasShortAIGroupRoute(a->coor, b->coor,", route)
+        self.assertIn("if (!IsTacticalMovementTile(pos))", route)
+        self.assertIn("IsMovementTerrainPassable(flag, a_hover, false, a_walk)", route)
+        self.assertIn("IsMovementTerrainPassable(flag, b_hover, false, b_walk)", route)
+        builder, attach = MAP.split("void SpellMap::BuildEnemyAIGroups()", 1)[1].split(
+            "void SpellMap::AttachUnassignedEnemyUnits()", 1)
+        self.assertIn("CanFormInitialEnemyAIGroup(alive[i], alive[j], behavior)", builder)
+        self.assertNotIn("CanFormInitialEnemyAIGroup",
+                         attach.split("void SpellMap::EnsureEnemyAIGroups()", 1)[0])
+
+    def test_route_preview_never_changes_enemy_ap(self):
+        movement = MAP.split("bool SpellMap::MoveEnemyToward(", 1)[1].split(
+            "bool SpellMap::MoveEnemyRandomly(", 1)[0]
+        self.assertIn("unit_range->FindPath(enemy, dest, 200000)", movement)
+        self.assertIn("path[i].g_cost > enemy->action_points", movement)
+        self.assertNotRegex(movement, r"action_points\s*=(?!=)")
+
 
 if __name__ == "__main__":
     unittest.main()
