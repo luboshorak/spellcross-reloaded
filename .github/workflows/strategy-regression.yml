@@ -36,6 +36,7 @@ on:
       - 'spellcross-remaster-main/source/tactical_background_action_rules.h'
       - 'spellcross-remaster-main/source/tactical_cursor_rules.h'
       - 'spellcross-remaster-main/source/tactical_ai_group_rules.h'
+      - 'spellcross-remaster-main/source/tactical_navigation_rules.h'
       - 'spellcross-remaster-main/source/spell_graphics.cpp'
       - 'spellcross-remaster-main/source/spell_graphics.h'
       - 'spellcross-remaster-main/source/tactical_reaction_fire_rules.h'

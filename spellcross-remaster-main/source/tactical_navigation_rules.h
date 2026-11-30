@@ -14,6 +14,18 @@
 // Render and editor access must continue to cover the full DTA grid.
 namespace spellcross_tactical
 {
+    // Static terrain eligibility only. Occupancy, slope/road AP costs and
+    // per-order movement restrictions are handled by their respective callers.
+    constexpr bool IsMovementTerrainPassable(int flags, bool hover,
+        bool ignoresGroundTerrain, bool walks)
+    {
+        if (hover)
+            return flags == 0 || flags == 0x70 || flags == 0x60;
+        if (ignoresGroundTerrain)
+            return true;
+        return flags == 0 || flags == 0x70 || (flags == 0x90 && walks);
+    }
+
     // All 75 classic EN tactical DTAs use MNN_NN or MNN_NNX names.
     // In particular, M06_06, M06_12, M06_13 and M09_13 have LESS THAN
     // 80% PLA00 tiles on their boundary rows. A grey-tile quota is not a

@@ -1,4 +1,5 @@
 #include "../source/tactical_ai_group_rules.h"
+#include "../source/tactical_navigation_rules.h"
 
 #include <cmath>
 #include <iostream>
@@ -26,8 +27,54 @@ static_assert(AIGroupStrengthRatio(2.0, 0.0, 1, 4) == 2.0);
 static_assert(AIGroupStrengthRatio(0.0, 0.0, 0, 4) == 1.0);
 static_assert(AIGroupStrengthRatio(0.0, 0.0, 4, 0) == 1.0);
 
+static_assert(!IsMovementTerrainPassable(0x90, false, false, false)); // vehicle in forest
+static_assert(IsMovementTerrainPassable(0x90, false, false, true));   // infantry
+static_assert(IsMovementTerrainPassable(0x70, false, false, false));  // bridge
+static_assert(!IsMovementTerrainPassable(0x60, false, false, true));  // water
+static_assert(IsMovementTerrainPassable(0x60, true, false, false));   // hover
+static_assert(IsMovementTerrainPassable(0x60, false, true, false));   // air/teleport
+
+static bool TestShortRoutes()
+{
+    auto neighbor = [](MapXY p, int dir) {
+        switch (dir)
+        {
+        case 0: return MapXY(p.x + 1, p.y);
+        case 1: return MapXY(p.x - 1, p.y);
+        case 2: return MapXY(p.x, p.y + 1);
+        case 3: return MapXY(p.x, p.y - 1);
+        default: return MapXY{};
+        }
+    };
+    auto open = [](MapXY p) { return p.x < 10 && p.y < 10; };
+    auto wall = [&](MapXY p) { return open(p) && p.x != 3; };
+    auto gap_at = [&](int row) {
+        return [&, row](MapXY p) { return open(p) && (p.x != 3 || p.y == row); };
+    };
+    auto double_y = [](MapXY p, int dir) {
+        return dir == 0 ? MapXY(p.x, p.y + 2) : MapXY{};
+    };
+    auto tall = [](MapXY p) { return p.x < 10 && p.y < 25; };
+
+    return HasShortAIGroupRoute({0, 2}, {5, 2}, neighbor, open) &&   // exactly five steps
+        !HasShortAIGroupRoute({0, 2}, {6, 2}, neighbor, open) &&
+        !HasShortAIGroupRoute({2, 2}, {4, 2}, neighbor, wall) &&    // close but separated
+        HasShortAIGroupRoute({2, 2}, {4, 2}, neighbor, gap_at(3)) && // four-step detour
+        !HasShortAIGroupRoute({2, 2}, {4, 2}, neighbor, gap_at(4)) && // six-step detour
+        !HasShortAIGroupRoute({3, 2}, {4, 2}, neighbor, wall) &&    // impassable endpoint
+        !HasShortAIGroupRoute({0, 2}, {-1, 2}, neighbor, open) &&  // off the map
+        HasShortAIGroupRoute({0, 0}, {0, 10}, double_y, tall) &&    // staggered y edges
+        !HasShortAIGroupRoute({0, 0}, {0, 12}, double_y, tall);
+}
+
 int main()
 {
+    if (!TestShortRoutes())
+    {
+        std::cerr << "Unexpected result from short AI group route search.\n";
+        return 1;
+    }
+
     // Six pairings. The advantage multiplier does not replace the original
     // Reloaded matchup estimate, which must still affect the result.
     const double own = 6.0 + 0.0 + 2.0 + 2.0 + 5.0 + 9.0;
