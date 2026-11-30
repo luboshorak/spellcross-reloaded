@@ -74,4 +74,41 @@ int main()
     assert(NonOscillatingMagotarAction(48,1,2) == MagotarDecision::None);
     assert(NonOscillatingMagotarAction(47,2,1) == MagotarDecision::None);
     assert(NonOscillatingMagotarAction(8,2,2) == MagotarDecision::None);
+
+    // RETREAT/JOIN and pure movement cannot land even with an excellent
+    // ground combat recommendation. Takeoff needs no visible opponent.
+    for (unsigned order : {6u, 7u, 8u})
+    {
+        for (bool contact : {false, true})
+        {
+            const auto travel = AIFlightPolicyForOrder(order, contact);
+            assert(travel == AIFlightPolicy::Travel);
+            assert(AIFlightAction(7, travel, 2, 1) == MagotarDecision::TakeOff);
+            assert(AIFlightAction(8, travel, 2, 2) == MagotarDecision::None);
+            assert(AIAllowOffensiveSpecial(order) == (order == 6));
+        }
+    }
+    for (unsigned order : {1u, 10u, 11u, 14u})
+    {
+        assert(AIFlightPolicyForOrder(order, false) == AIFlightPolicy::Travel);
+        assert(AIFlightPolicyForOrder(order, true) == AIFlightPolicy::Combat);
+        assert(AIFlightAction(8, AIFlightPolicyForOrder(order, true), 2, 2) == MagotarDecision::Land);
+        assert(AIAllowOffensiveSpecial(order));
+    }
+    for (unsigned order : {0u, 2u, 3u, 4u, 5u, 9u, 12u})
+    {
+        assert(AIFlightPolicyForOrder(order, true) == AIFlightPolicy::Combat);
+        assert(AIAllowOffensiveSpecial(order));
+    }
+    assert(AIFlightAction(8, AIFlightPolicy::Combat, 2, 1) == MagotarDecision::None);
+    assert(AIFlightAction(7, AIFlightPolicy::Combat, 1, 1) == MagotarDecision::TakeOff);
+    assert(AIFlightAction(8, AIFlightPolicy::Disabled, 2, 2) == MagotarDecision::None);
+    assert(AIFlightPolicyForOrder(13, true) == AIFlightPolicy::Disabled);
+    assert(!AIAllowOffensiveSpecial(13));
+    // Other actions cannot accidentally be treated as aircraft morphs.
+    for (unsigned action : {1u, 2u, 3u, 4u, 5u, 6u, 9u, 11u, 12u, 13u, 14u, 15u, 16u, 17u})
+    {
+        assert(AIFlightAction(action, AIFlightPolicy::Travel) == MagotarDecision::None);
+        assert(AIFlightAction(action, AIFlightPolicy::Combat, 2, 2) == MagotarDecision::None);
+    }
 }

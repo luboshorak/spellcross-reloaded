@@ -11467,147 +11467,176 @@ bool SpellMap::MovePanickedEnemy(MapUnit* unit)
 bool SpellMap::TryEnemyMagotarStance(MapUnit* enemy, AITacticalGroup& group)
 {
     if (!enemy || !enemy->is_enemy || !enemy->unit || !unit_view ||
-        !enemy->coor.IsSelected() || !spelldata || !unit_range)
+        !enemy->coor.IsSelected() || !spelldata || !spelldata->units || !unit_range)
         return false;
     const int type = enemy->unit->type_id;
-    if ((type != 48 || !enemy->unit->isActionLand()) &&
-        (type != 47 || !enemy->unit->isActionTakeOff()))
+    const bool takeoff = enemy->unit->isActionTakeOff();
+    const bool land = enemy->unit->isActionLand();
+    if (!takeoff && !land)
         return false;
 
+    const unsigned order = static_cast<unsigned>(group.order);
+    auto policy = spellcross_tactical::AIFlightPolicyForOrder(order, false);
+    if (policy == spellcross_tactical::AIFlightPolicy::Disabled)
+        return false;
+
+    // EN JEDNOTKY.DEF has both Magotar (47/48) and Mobile infantry
+    // (7/8). Require a reciprocal action pair and opposite flight form,
+    // so unrelated morph, turret, teleport and fortress actions cannot
+    // enter the aircraft scheduler.
     SpellUnitRec* nextType =
         spelldata->units->GetUnit(enemy->unit->action_params[2]);
-    if (!nextType || !nextType->gr_base)
+    if (!nextType || !nextType->gr_base ||
+        nextType->action_params[2] != type ||
+        (takeoff && (enemy->unit->isAir() || !nextType->isAir() || !nextType->isActionLand())) ||
+        (land && (!enemy->unit->isAir() || nextType->isAir() || !nextType->isActionTakeOff())))
         return false;
 
-    // Find the Alliance group that is actually engaging this enemy group.
-    // Original 0x9c867 filters both sides by AI tactical-group identifiers.
-    MapUnit* observed = GetUnit(group.target_unit_id);
-    if (!observed || observed->is_enemy || observed->isDead() ||
-        !unit_view->HasDirectSight(enemy, observed->coor))
-        observed = nullptr;
-    if (!observed)
+    spellcross_tactical::TacticalGroupFormEffect strength{};
+    int preference = 0, projectedPreference = 0;
+    const bool may_engage = spellcross_tactical::AIFlightMayEngageDuringTravel(order);
+    // Pure JOIN/RETREAT/SCOUT never calls the combat comparator.
+    // DOS random and directed movement can switch to bound attack before takeoff.
+    // In Reloaded, use local contact as a conservative proxy for that
+    // transition without changing the persistent group order here.
+    if (policy == spellcross_tactical::AIFlightPolicy::Combat || may_engage)
     {
-        double nearest = 1e30;
-        for (auto* u : units)
-            if (u && !u->is_enemy && !u->isDead() && u->unit &&
-                unit_view->HasDirectSight(enemy, u->coor))
-            {
-                const double dist = enemy->coor.Distance(u->coor);
-                if (dist < nearest) { observed = u; nearest = dist; }
-            }
-    }
-    if (!observed)
-        return false;
-
-    std::vector<MapUnit*> allied;
-    auto clusters = BuildAllianceClusters();
-    for (const auto& cluster : clusters)
-        if (std::find(cluster.begin(), cluster.end(), observed) != cluster.end())
+        // Find the Alliance group that is actually engaging this enemy group.
+        // Original 0x9c867 filters both sides by AI tactical-group identifiers.
+        auto locally_observed = [&](MapUnit* u) {
+            return u && !u->is_enemy && !u->isDead() && u->unit &&
+                (!may_engage || spellcross_tactical::AIGroupTileDistance(enemy->coor, u->coor) < 12) &&
+                unit_view->HasDirectSight(enemy, u->coor);
+        };
+        MapUnit* observed = GetUnit(group.target_unit_id);
+        if (!locally_observed(observed))
+            observed = nullptr;
+        if (!observed)
         {
-            allied = cluster;
-            break;
-        }
-    if (allied.empty())
-        allied.push_back(observed);
-
-    std::vector<MapUnit*> enemies;
-    for (int id : group.unit_ids)
-    {
-        MapUnit* u = GetUnit(id);
-        if (u && u->is_enemy && u->unit && !u->isDead())
-            enemies.push_back(u);
-    }
-    if (enemies.empty())
-        enemies.push_back(enemy);
-
-    // Estimate BOTH combat forms before transforming. The old calculation
-    // used only the current type: landing could reverse the recommendation
-    // and lead to an immediate (and expensive) take-off without an attack.
-    // Project using the original unit definitions, never morph live units
-    // just for scoring: the range worker can inspect them concurrently.
-    auto estimatedEffect = [&](MapUnit* shooter, MapUnit* target,
-                               SpellUnitRec* projectedMagotar) -> int
-    {
-        if (!shooter || !target || !shooter->unit || !target->unit)
-            return 0;
-        SpellUnitRec* sourceType = shooter == enemy ? projectedMagotar : shooter->unit;
-        SpellUnitRec* targetType = target == enemy ? projectedMagotar : target->unit;
-        if (!sourceType || !targetType || !sourceType->canAttack(targetType))
-            return 0;
-        const MapUnit::TARGET_TYPE targetKind = targetType->isAir()
-            ? MapUnit::TARGET_TYPE::AIR
-            : (targetType->isArmored() ? MapUnit::TARGET_TYPE::ARMOR
-                                       : MapUnit::TARGET_TYPE::LIGHT);
-        int attack = 0;
-        if (shooter == enemy)
-        {
-            // Equivalent to GetAttack(kind), with projected sourceType.
-            const int baseAttack = targetKind == MapUnit::TARGET_TYPE::AIR
-                ? sourceType->attack_air
-                : (targetKind == MapUnit::TARGET_TYPE::ARMOR
-                    ? sourceType->attack_armored : sourceType->attack_light);
-            if (baseAttack <= 0)
-                return 0;
-            attack = baseAttack + shooter->formation_attack_bonus +
-                shooter->upgrade_attack_bonus;
-            if (sourceType->bonuses)
-                attack += sourceType->bonuses->GetBonus(shooter->experience_level)->attack;
-        }
-        else
-            attack = shooter->GetAttack(targetKind);
-
-        int defence = target->GetDefence();
-        if (target == enemy)
-        {
-            // Equivalent to GetDefence(), with projected targetType.
-            defence = targetType->defence;
-            if (defence > 0)
-            {
-                defence += target->formation_defence_bonus +
-                    target->upgrade_defence_bonus;
-                if (targetType->bonuses)
-                    defence += targetType->bonuses->GetBonus(target->experience_level)->defence;
-            }
-        }
-        return spellcross_tactical::OriginalEstimatedHitChance(attack, defence);
-    };
-    auto formEffect = [&](SpellUnitRec* projectedMagotar)
-    {
-        spellcross_tactical::TacticalGroupFormEffect effect;
-        for (MapUnit* ally : allied)
-        {
-            if (!ally || !ally->unit || ally->isDead())
-                continue;
-            const bool air = ally->unit->isAir();
-            if (air) ++effect.airUnits;
-            else ++effect.groundUnits;
-            for (MapUnit* foe : enemies)
-            {
-                const int attack = (std::max)(0, estimatedEffect(
-                    ally, foe, projectedMagotar));
-                const int retaliation = (std::max)(0, estimatedEffect(
-                    foe, ally, projectedMagotar));
-                if (air)
+            double nearest = 1e30;
+            for (auto* u : units)
+                if (locally_observed(u))
                 {
-                    effect.airAttack += attack;
-                    effect.airRetaliation += retaliation;
+                    const double dist = enemy->coor.Distance(u->coor);
+                    if (dist < nearest) { observed = u; nearest = dist; }
+                }
+        }
+        if (may_engage)
+            policy = spellcross_tactical::AIFlightPolicyForOrder(order, observed != nullptr);
+        if (policy == spellcross_tactical::AIFlightPolicy::Combat && !observed)
+            return false;
+        if (observed)
+        {
+            std::vector<MapUnit*> allied;
+            auto clusters = BuildAllianceClusters();
+            for (const auto& cluster : clusters)
+                if (std::find(cluster.begin(), cluster.end(), observed) != cluster.end())
+                {
+                    allied = cluster;
+                    break;
+                }
+            if (allied.empty())
+                allied.push_back(observed);
+
+            std::vector<MapUnit*> enemies;
+            for (int id : group.unit_ids)
+            {
+                MapUnit* u = GetUnit(id);
+                if (u && u->is_enemy && u->unit && !u->isDead())
+                    enemies.push_back(u);
+            }
+            if (enemies.empty())
+                enemies.push_back(enemy);
+
+            // Estimate BOTH combat forms before transforming. The old calculation
+            // used only the current type: landing could reverse the recommendation
+            // and lead to an immediate (and expensive) take-off without an attack.
+            // Project using the original unit definitions, never morph live units
+            // just for scoring: the range worker can inspect them concurrently.
+            auto estimatedEffect = [&](MapUnit* shooter, MapUnit* target,
+                                       SpellUnitRec* projectedMagotar) -> int
+            {
+                if (!shooter || !target || !shooter->unit || !target->unit)
+                    return 0;
+                SpellUnitRec* sourceType = shooter == enemy ? projectedMagotar : shooter->unit;
+                SpellUnitRec* targetType = target == enemy ? projectedMagotar : target->unit;
+                if (!sourceType || !targetType || !sourceType->canAttack(targetType))
+                    return 0;
+                const MapUnit::TARGET_TYPE targetKind = targetType->isAir()
+                    ? MapUnit::TARGET_TYPE::AIR
+                    : (targetType->isArmored() ? MapUnit::TARGET_TYPE::ARMOR
+                                               : MapUnit::TARGET_TYPE::LIGHT);
+                int attack = 0;
+                if (shooter == enemy)
+                {
+                    // Equivalent to GetAttack(kind), with projected sourceType.
+                    const int baseAttack = targetKind == MapUnit::TARGET_TYPE::AIR
+                        ? sourceType->attack_air
+                        : (targetKind == MapUnit::TARGET_TYPE::ARMOR
+                            ? sourceType->attack_armored : sourceType->attack_light);
+                    if (baseAttack <= 0)
+                        return 0;
+                    attack = baseAttack + shooter->formation_attack_bonus +
+                        shooter->upgrade_attack_bonus;
+                    if (sourceType->bonuses)
+                        attack += sourceType->bonuses->GetBonus(shooter->experience_level)->attack;
                 }
                 else
+                    attack = shooter->GetAttack(targetKind);
+
+                int defence = target->GetDefence();
+                if (target == enemy)
                 {
-                    effect.groundAttack += attack;
-                    effect.groundRetaliation += retaliation;
+                    // Equivalent to GetDefence(), with projected targetType.
+                    defence = targetType->defence;
+                    if (defence > 0)
+                    {
+                        defence += target->formation_defence_bonus +
+                            target->upgrade_defence_bonus;
+                        if (targetType->bonuses)
+                            defence += targetType->bonuses->GetBonus(target->experience_level)->defence;
+                    }
                 }
-            }
+                return spellcross_tactical::OriginalEstimatedHitChance(attack, defence);
+            };
+            auto formEffect = [&](SpellUnitRec* projectedMagotar)
+            {
+                spellcross_tactical::TacticalGroupFormEffect effect;
+                for (MapUnit* ally : allied)
+                {
+                    if (!ally || !ally->unit || ally->isDead())
+                        continue;
+                    const bool air = ally->unit->isAir();
+                    if (air) ++effect.airUnits;
+                    else ++effect.groundUnits;
+                    for (MapUnit* foe : enemies)
+                    {
+                        const int attack = (std::max)(0, estimatedEffect(
+                            ally, foe, projectedMagotar));
+                        const int retaliation = (std::max)(0, estimatedEffect(
+                            foe, ally, projectedMagotar));
+                        if (air)
+                        {
+                            effect.airAttack += attack;
+                            effect.airRetaliation += retaliation;
+                        }
+                        else
+                        {
+                            effect.groundAttack += attack;
+                            effect.groundRetaliation += retaliation;
+                        }
+                    }
+                }
+                return effect;
+            };
+            strength = formEffect(enemy->unit);
+            const auto projectedStrength = formEffect(nextType);
+            preference = spellcross_tactical::OriginalFormPreference(strength);
+            projectedPreference = spellcross_tactical::OriginalFormPreference(projectedStrength);
         }
-        return effect;
-    };
-    const auto strength = formEffect(enemy->unit);
-    const auto projectedStrength = formEffect(nextType);
-    const int preference = spellcross_tactical::OriginalFormPreference(strength);
-    const int projectedPreference =
-        spellcross_tactical::OriginalFormPreference(projectedStrength);
-    const auto action = spellcross_tactical::NonOscillatingMagotarAction(
-        type, preference, projectedPreference);
+    }
+    const auto action = spellcross_tactical::AIFlightAction(
+        enemy->unit->action_id, policy, preference, projectedPreference);
     if (action == spellcross_tactical::MagotarDecision::None)
         return false;
 
@@ -11707,13 +11736,19 @@ bool SpellMap::TryEnemyMagotarStance(MapUnit* enemy, AITacticalGroup& group)
     enemy->ClearDigLevel();
     enemy->ResetTurnsCounter();
     enemy->was_moved = true;
+    // The form changes movement capabilities; do not keep previously
+    // prepared ground-only reference tiles in this phase.
+    group.phase_waypoints_prepared = true;
+    group.phase_leader_goal.Clear();
+    group.phase_follower_goal.Clear();
     spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
         "Magotar DOS action id=%d type=%d form=%d preference=%d projected=%d "
-        "air=%d/%d ground=%d/%d at=(%d,%d)",
+        "air=%d/%d ground=%d/%d at=(%d,%d) group_order=%u travel=%d",
         enemy->id, type, nextType->type_id, preference, projectedPreference,
         strength.airAttack, strength.airRetaliation,
         strength.groundAttack, strength.groundRetaliation,
-        enemy->coor.x, enemy->coor.y);
+        enemy->coor.x, enemy->coor.y, order,
+        policy == spellcross_tactical::AIFlightPolicy::Travel ? 1 : 0);
     InvalidateHUDbuttons();
     return true;
 }
@@ -11802,8 +11837,9 @@ bool SpellMap::EnemyTurnStep()
             continue;
         }
 
-        // Flight form 48 cannot attack ground troops until it performs its
-        // original landing action and becomes melee form 47.
+        // Flight actions are now order-aware. The travel branch can
+        // take off without seeing a target, but cannot land to fight
+        // while still carrying a JOIN or RETREAT order.
         if (TryEnemyMagotarStance(enemy, *group))
         {
             ReleaseMap();
@@ -11812,7 +11848,8 @@ bool SpellMap::EnemyTurnStep()
 
         // Morale/fear/paralysis/freezing are independent original special actions,
         // not an extra side effect glued onto an ordinary weapon hit.
-        if (TryEnemyMoraleSpecialAction(enemy))
+        if (spellcross_tactical::AIAllowOffensiveSpecial(static_cast<unsigned>(group->order)) &&
+            TryEnemyMoraleSpecialAction(enemy))
         {
             ReleaseMap();
             return true;

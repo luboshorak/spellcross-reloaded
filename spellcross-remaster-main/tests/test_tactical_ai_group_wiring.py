@@ -270,6 +270,33 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("MoveEnemyToward(enemy, goal, true)", mobile)
         self.assertNotIn("dist > fire_range", mobile)
 
+    def test_flight_and_offensive_special_actions_respect_group_order(self):
+        flight = MAP.split("bool SpellMap::TryEnemyMagotarStance(", 1)[1].split(
+            "bool SpellMap::EnemyTurnStep()", 1)[0]
+        self.assertIn("enemy->unit->isActionTakeOff()", flight)
+        self.assertIn("enemy->unit->isActionLand()", flight)
+        self.assertNotIn("type != 48", flight)
+        self.assertIn("nextType->action_params[2] != type", flight)
+        self.assertIn("AIFlightPolicyForOrder(order, false)", flight)
+        self.assertIn("AIFlightPolicy::Combat || may_engage", flight)
+        self.assertIn("AIGroupTileDistance(enemy->coor, u->coor) < 12", flight)
+        self.assertIn("AIFlightPolicyForOrder(order, observed != nullptr)", flight)
+        self.assertIn("AIFlightAction(", flight)
+        self.assertIn("if (!enemy->CanSpecAction())", flight)
+        self.assertIn("if (!landing && !siteClearFor(enemy->coor, false))", flight)
+        self.assertIn("group.phase_waypoints_prepared = true;", flight)
+        self.assertIn("group.phase_leader_goal.Clear();", flight)
+        self.assertIn("group.phase_follower_goal.Clear();", flight)
+        step = MAP.split("bool SpellMap::EnemyTurnStep()", 1)[1].split(
+            "// Does the defending SIDE currently see this tile?", 1)[0]
+        self.assertLess(step.index("if (enemy->panic_turns == 1)"),
+                        step.index("TryEnemyMagotarStance(enemy, *group)"))
+        self.assertLess(step.index("AIGroupOrder::WAIT_CONTACT"),
+                        step.index("TryEnemyMagotarStance(enemy, *group)"))
+        self.assertIn("AIAllowOffensiveSpecial(static_cast<unsigned>(group->order))", step)
+        self.assertIn("TryEnemyMoraleSpecialAction(enemy)", step)
+        self.assertIn("SelectGroupAttackTarget(enemy, *group)", step)
+
     def test_initial_short_route_is_scoped_to_new_normal_ground_groups(self):
         route = MAP.split("bool SpellMap::CanFormInitialEnemyAIGroup(", 1)[1].split(
             "void SpellMap::BuildEnemyAIGroups()", 1)[0]

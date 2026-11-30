@@ -488,6 +488,42 @@ default reporter. The labels and their Reloaded handling are:
   Special behavior, already-assigned companies and the save format
   are not changed. The final source-level tests cover all three areas;
   full campaign parity is not asserted.
+- **Stabilization: aircraft morphs and special actions respect order
+  context.** The EN file dispatch at `0xbee30–0xbee38` enters
+  JOIN/RETREAT execution at `0xc2fa6`; `0xc3202` calls the
+  takeoff-only predicate `0x5af23`. It reads action ID 7, checks
+  the air occupancy byte and available AP (`0x5af5f–0x5afbb`).
+  Scout and random/10/11/14 call the same predicate at `0xbef01`
+  and `0xbf551`. Attack/defence instead call the form comparator
+  `0xcb467` (`0xc04b6`, `0xc0554`, `0xc197d`, `0xc19fc`)
+  and the landing-site helper `0xcb9ae`. The travel dispatch can
+  first replace the group order with 3 (`0xbf47e–0xbf528`,
+  `0xc312f–0xc31d9`); the contact predicate includes a geometric
+  distance less than 12 (`0xc9821–0xc983b`, `0xc5f78–0xc6092`).
+  The previous universal Reloaded combat-form call could land an
+  aircraft while a retreat was still assigned. Pure travel orders
+  6/7/8 now use takeoff-only policy without requiring contact.
+  Orders 1/10/11/14 share the DOS movement branch and use combat
+  policy when a directly observed target lies
+  within the recovered local distance, otherwise travel. This is a
+  scoped proxy for DOS's group-level transition, not an exact port:
+  the persistent order is not rewritten mid-turn. The 0/9 behavior
+  remains unchanged because their form rules are not established.
+  Both retail aircraft pairs were verified in original COMMON.FS
+  JEDNOTKY.DEF (87 EN records, action byte at raw +0xa3): Mobile
+  infantry 7/8 and Magotar 47/48. Both action IDs 7/8 now use the
+  order-aware scheduler with reciprocal type and opposite-air-form
+  validation, rather than a Magotar-only ID check. Keep existing
+  AP/status/occupancy checks and the anti-oscillation combat safeguard.
+  Invalidate cached ground waypoints on a successful morph.
+  For other units, JOIN/RETREAT no longer invoke the generic
+  offensive special-action prepass (morale, paralysis, freeze, fear,
+  Predator autodestruct, Breorn scream) before moving. This is a
+  deliberate narrowly scoped anti-conflict scheduler safeguard, not a
+  verified reconstruction of each DOS special action. Ordinary legal
+  attacks, panic, WAIT_CONTACT, and other orders remain unchanged.
+  Radar/turret/fortress transformations and teleport movement are
+  not routed through the aircraft helper. No save changes.
 - With `debug_verbose = true`, `debug/debug.log` reports contacted groups'
   ratios plus each planned group's ID, order, membership count, leader,
   strongest member, nominal speed, strength and target IDs.
@@ -566,5 +602,12 @@ waypoint order eligibility, the existing shot-first path and
 reinforcement short-route wiring. Runtime comparisons should cover
 ranged defence behind cover, melee under long-range fire, multiple
 mobile assault companies, and event-spawned groups across a bridge.
+Stabilization tests cover order context with/without contact,
+travel takeoff without a target, a landing veto even when the combat
+comparator prefers ground, legitimate combat landing and non-aircraft
+special action exclusion. Runtime regression should compare a retreating
+Magotar with an engaged assault Magotar, an AI-controlled Mobile infantry,
+and a retreating Predator or Harpya. These are source/unit checks, not a
+claim that all interactions are already campaign-tested.
 The scoped DOS dispatch observations do not establish full
 execution parity for any of the four attack and scouting orders.
