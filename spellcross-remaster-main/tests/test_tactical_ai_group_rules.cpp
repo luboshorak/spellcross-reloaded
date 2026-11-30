@@ -38,6 +38,14 @@ static_assert(AIContactAttackOrder(1.20001) == 2);
 static_assert(AIContactAttackOrder(static_cast<double>(0.8f)) == 3);
 static_assert(AIContactAttackOrder(static_cast<double>(1.2f)) == 2);
 
+static_assert(AISelectGroupWaypoints(20, 4, true).leader == 4);
+static_assert(AISelectGroupWaypoints(20, 4, true).followers == 8);
+static_assert(AISelectGroupWaypoints(20, 4, false).followers == 7);
+static_assert(AISelectGroupWaypoints(3, 10, true).leader == 2);
+static_assert(AISelectGroupWaypoints(3, 10, true).followers == 2);
+static_assert(AISelectGroupWaypoints(0, 4, true).leader == 0);
+static_assert(AISelectGroupWaypoints(10, 0, true).followers == 0);
+
 static_assert(AIOrderLeaderFirst(1));
 static_assert(AIOrderLeaderFirst(7));
 static_assert(AIOrderLeaderFirst(8));
@@ -269,8 +277,39 @@ static bool TestJoinRoutes()
         HasReachedAIGroupApproach(from, {2, 2});
 }
 
+static bool TestSharedGroupWaypoints()
+{
+    const MapXY leader(8, 8);
+    // Staggered metric: horizontal and vertical steps are distinct.
+    if (AIGroupTileDistance(leader, {8, 8}) != 0 ||
+        AIGroupTileDistance(leader, {8, 10}) != 1 ||
+        AIGroupTileDistance(leader, {9, 8}) != 1 ||
+        AIGroupTileDistance({8, 8}, {8, 9}) != 1 ||
+        AIGroupTileDistance({9, 8}, {8, 9}) != 2 ||
+        AIGroupTileDistance({8, 9}, {9, 8}) != 2)
+        return false;
+    struct Step { MapXY pos; int ap; };
+    const std::vector<Step> path{
+        {{5, 8}, 0}, {{6, 8}, 7}, {{10, 8}, 14}, {{13, 8}, 21}, {{14, 8}, 28}
+    };
+    auto pos = [](const Step& step) { return step.pos; };
+    auto ap = [](const Step& step) { return step.ap; };
+    return AISelectFollowerAdvance(path, leader, 28, true, pos, ap) == 3 &&
+        AISelectFollowerAdvance(path, leader, 28, false, pos, ap) == 2 &&
+        AISelectFollowerAdvance(path, leader, 10, true, pos, ap) == 1 &&
+        AISelectFollowerAdvance(path, leader, 0, false, pos, ap) == 0 &&
+        AISelectFollowerAdvance(path, {30, 8}, 28, true, pos, ap) == -1 &&
+        AISelectFollowerAdvance(std::vector<Step>{}, leader, 28, true, pos, ap) == -1 &&
+        AISelectFollowerAdvance(path, {}, 28, true, pos, ap) == -1;
+}
+
 int main()
 {
+    if (!TestSharedGroupWaypoints())
+    {
+        std::cerr << "Unexpected shared AI group movement waypoint.\n";
+        return 1;
+    }
     const std::vector<int> roster{9, 3, 5, 6};
     const std::vector<int> leader_first{5, 9, 3, 6};
     if (AIGroupExecutionRoster(roster, 5, 7) != leader_first ||

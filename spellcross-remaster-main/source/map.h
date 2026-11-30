@@ -338,6 +338,10 @@ public:
 			int speed = 0;                // derived base tiles/turn, recomputed after load
 			int strength = 0;
 			bool contacted = false;
+			// Per-enemy-phase route preparation, deliberately not serialized.
+			bool phase_waypoints_prepared = false;
+			MapXY phase_leader_goal;
+			MapXY phase_follower_goal;
 		};
 
 		std::vector<AITacticalGroup> enemy_ai_groups;
@@ -369,6 +373,8 @@ public:
 		MapUnit* SelectGroupAttackTarget(MapUnit* enemy, const AITacticalGroup& group);
 		bool MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_range);
 		bool MoveEnemyToRefuge(MapUnit* enemy, MapXY goal, int movement_ap_limit = -1);
+		void PrepareEnemyGroupWaypoints(AITacticalGroup& group, MapXY goal);
+		bool MoveEnemyGroupFollower(MapUnit* enemy, const AITacticalGroup& group, MapXY goal);
 		bool MoveEnemyRandomly(MapUnit* enemy, const AITacticalGroup& group);
 		MapXY ResolveEnemyGroupGoal(AITacticalGroup& group);
 		void SetGroupOrder(AITacticalGroup& group, AIGroupOrder order, int target_unit_id = -1, int target_group_id = -1, int target_point_index = -1);
