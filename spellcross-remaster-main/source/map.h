@@ -359,10 +359,12 @@ public:
 		bool GroupHasDirectContact(AITacticalGroup& group, MapUnit** nearest_target = nullptr);
 		double EstimateAIGroupStrengthRatio(const AITacticalGroup& attackers, const std::vector<MapUnit*>& defenders) const;
 		MapXY GetAIGroupCenter(const AITacticalGroup& group) const;
+		MapXY GetAIGroupLeaderPosition(const AITacticalGroup& group);
 		MapXY GetAllianceClusterCenter(const std::vector<MapUnit*>& cluster) const;
 		std::vector<std::vector<MapUnit*>> BuildAllianceClusters() const;
 		MapUnit* SelectGroupAttackTarget(MapUnit* enemy, const AITacticalGroup& group);
 		bool MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_range);
+		bool MoveEnemyToRefuge(MapUnit* enemy, MapXY goal);
 		bool MoveEnemyRandomly(MapUnit* enemy, const AITacticalGroup& group);
 		MapXY ResolveEnemyGroupGoal(AITacticalGroup& group);
 		void SetGroupOrder(AITacticalGroup& group, AIGroupOrder order, int target_unit_id = -1, int target_group_id = -1, int target_point_index = -1);
@@ -853,9 +855,12 @@ public:
 			// budget for planning. If the target is blocked, return the closest
 			// reachable tile instead.
 			vector<AStarNode> FindPathToward(MapUnit* unit, MapXY target, int max_ap = -1);
+			// Exact approach to an occupied goal, not a best-effort partial path.
+			vector<AStarNode> FindPathToNeighbor(MapUnit* unit, MapXY target, int max_ap);
 
 		private:
-			vector<AStarNode> FindPathInternal(MapUnit* unit, MapXY target, int max_ap, bool return_best);
+			vector<AStarNode> FindPathInternal(MapUnit* unit, MapXY target, int max_ap,
+				bool return_best, double goal_radius = 0.0);
 
 		public:
 			vector<AStarNode> range_nodes_buffer; // this is preinitialized buffer holding the nodes

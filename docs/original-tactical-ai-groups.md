@@ -66,6 +66,21 @@ from `0x116c00`. Neither the binary nor its resources are in this change.
   `0x0e` at `0xc67af–0xc67b5`; mode `0x04` uses the geometric
   result instead (`0xc682f–0xc6862`). These are startup observations, not evidence that
   the later JOIN planner uses the same tests.
+- **RETREAT selects a route, not a straight-line destination.** In the
+  weak-group branch `0xc8bdc–0xc8c33`, DOS skips the source group and
+  groups on order 6, calls the route routine at `0xa4874` and rejects
+  nonpositive results. It sums a per-tile bit count along the route
+  (`0xc8c43–0xc8c75`, helper `0xc9efa–0xc9f82`); the lowest sum wins,
+  with route length breaking ties (`0xc8c92–0xc8ca8`). Only a selected
+  route with a zero sum leads to order 8 (`0xc8cc4–0xc8cef`); the alternative
+  writes order 4 at `0xc8d13`. The bit count is evidence of a route scoring
+  term, not a verified full model of threats along the route.
+- **One idle consolidation branch also ranks routes.** It calls
+  `0xa4874` at `0xc9ab3`, stores the result in the pair at `0xc9ac4`,
+  sorts the pairs and can write reciprocal JOIN orders at `0xc9bb4` and
+  `0xc9bd8`. The separate branch starting at `0xc98de` handles a different
+  grouping case; this evidence does not establish one JOIN policy for all
+  states. The current change does not alter JOIN assignment.
 
 The original diagnostic dispatch at `0xc7760–0xc7783` reads a 16-bit
 order and uses the table at `0xc7673` for IDs 1–14; 0 falls through to the
@@ -123,6 +138,22 @@ default reporter. The labels and their Reloaded handling are:
 - AI movement can ask the pathfinder for a route beyond the current turn's
   budget without temporarily overwriting the company's AP. Execution still
   stops at the last step the company can afford.
+- **RETREAT routing for normal groups:** the weak group's leader must have a
+  legal route to the destination leader's tile or its neighborhood, not just
+  be able to move partway toward it. The planner keeps the existing rule
+  requiring a stronger group, excludes ordinary scouts and ranks the other
+  candidates by movement AP cost, preserving roster order on ties. AP cost
+  is a Reloaded approximation, not the DOS exposure score. The move follows
+  the same destination rule and spends only actual AP. If no route qualifies,
+  the existing static/mobile defence fallback applies. Non-normal groups
+  retain their old policy. An active normal retreat stays committed while
+  the leader has a route to the current refuge leader. If the destination
+  disappears or the route is blocked, the group can replan. Actual arrival
+  is measured between the leaders using the same 1.5-tile approach radius:
+  the group holds for that phase and contact does not immediately overwrite
+  the order. Replanning to a refuge already in reach also selects defence
+  instead of reissuing a zero-length retreat. These are Reloaded consistency
+  safeguards, not reconstructed DOS order-lifetime rules.
 - With `debug_verbose = true`, `debug/debug.log` reports contacted groups'
   ratios plus each planned group's ID, order, membership count, leader,
   strongest member, nominal speed, strength and target IDs.
@@ -140,11 +171,17 @@ still change battle outcomes; source checks alone do not certify every mission.
 `test_tactical_ai_group_rules.cpp` covers count imbalance in both directions,
 mixed matchups, damage and zero-effect cases, and base movement budgets.
 It also covers an impassable barrier, a reachable detour, five/six-step
-boundaries and the infantry, vehicle, hover and air terrain cases.
+boundaries, infantry/vehicle/hover/air terrain and blocked, tied, and
+already-reached retreat destinations.
+It covers the retreat lifecycle as well: a gap within the old six-tile
+band is not an arrival, an open detour keeps the order active, and a
+blocked route or missing refuge allows replanning.
 `test_tactical_ai_group_wiring.py` protects the 15 IDs, the v5+ payload field
 order, post-load refresh, fixed orders, grouping scope and that route
 planning does not write a temporary AP value.
 The next runtime checks should load a pre-change tactical save, run a
 scripted patrol/ambush and compare nearby group pairs with and without a
-passable route. The scoped DOS dispatch observations do not establish full
+passable route. For RETREAT, check a weak group with a nearby stronger
+refuge across a barrier and a farther stronger refuge connected by a route.
+The scoped DOS dispatch observations do not establish full
 execution parity for any of the four attack and scouting orders.
