@@ -52,6 +52,34 @@ auto SelectAIRetreatRefuge(Range& candidates, RouteCost route_cost)
     return best;
 }
 
+// DOS keeps one bit per Alliance company in each tile. Accumulating one
+// contribution per company reproduces the bit-count without a fixed 50-unit
+// limit. Attack-map values are markers, not different weights.
+inline void AIAccumulateThreatCoverage(std::vector<int>& coverage,
+    const std::vector<int>& attack_map)
+{
+    if (coverage.size() != attack_map.size())
+        return;
+    for (std::size_t i = 0; i < coverage.size(); ++i)
+        if (attack_map[i] != 0)
+            ++coverage[i];
+}
+
+// DOS selects the lowest exposure then the shortest route, but only
+// authorizes order 8 when the exposure is exactly zero. Rejecting exposed
+// paths before ranking the zero-exposure candidates is equivalent.
+// Our path includes the source and the actual attainable approach tile.
+template <typename Path, typename Exposure>
+int AIUnexposedRouteSteps(const Path& path, Exposure exposure)
+{
+    if (path.size() < 2)
+        return -1;
+    for (const auto& step : path)
+        if (exposure(step) != 0)
+            return -1; // negative also rejects an invalid tile
+    return static_cast<int>(path.size() - 1);
+}
+
 // Terrain-only hop distances for dynamic JOIN. A single flood per leader
 // supplies all candidate destinations; transient unit occupancy is ignored.
 template <typename Neighbor, typename Passable>

@@ -10295,6 +10295,34 @@ void SpellMap::PlanEnemyAIGroups()
     PruneEnemyAIGroups();
     RefreshEnemyAIGroupStats();
 
+    // EN DOS 0xbc238..0xbc35f rebuilds a per-company firing footprint
+    // for the Alliance. Prepare the equivalent tile counts lazily, once
+    // per phase, only if a weak group actually considers a retreat.
+    std::vector<int> retreat_threat;
+    auto ensure_retreat_threat = [&]() {
+        if (!retreat_threat.empty())
+            return;
+        retreat_threat.assign(tiles.size(), 0);
+        if (!unit_view)
+            return;
+        for (auto* shooter : units)
+        {
+            if (!shooter || shooter->is_enemy || shooter->isDead() || !shooter->unit ||
+                !IsTacticalMovementTile(shooter->coor) || !CanUnitFireFromTerrain(shooter) ||
+                shooter->GetMaxFireCount() <= 0)
+                continue;
+            if (shooter->GetAttack(MapUnit::TARGET_TYPE::LIGHT) <= 0 &&
+                shooter->GetAttack(MapUnit::TARGET_TYPE::ARMOR) <= 0 &&
+                shooter->GetAttack(MapUnit::TARGET_TYPE::AIR) <= 0)
+                continue;
+            // DOS restores the full allowance for its range projection.
+            // Reloaded's fire-map worker is already AP-independent and
+            // does not change fog of war, so never overwrite live AP.
+            unit_view->CalcAttackRange(shooter, true);
+            spellcross_tactical::AIAccumulateThreatCoverage(retreat_threat, shooter->attack_map);
+        }
+    };
+
     // First resolve groups which already have contact or a fixed DEF order.
     for (auto& group : enemy_ai_groups)
     {
@@ -10427,11 +10455,11 @@ void SpellMap::PlanEnemyAIGroups()
                 MapUnit* leader = GetUnit(group.leader_unit_id);
                 if (leader && leader->unit && IsTacticalMovementTile(leader->coor) && unit_range)
                 {
-                    // EN DOS gates RETREAT on a route and scores exposure before
-                    // length. Use Reloaded's route AP cost for now, not a guessed
-                    // exposure model. Preserve the existing stronger-group rule.
+                    // EN DOS 0xc8c43..0xc8cef accepts an unexposed route
+                    // only and uses length to break ties. Retain the existing
+                    // stronger-group and already-arrived consistency guards.
                     auto found = spellcross_tactical::SelectAIRetreatRefuge(enemy_ai_groups,
-                        [&](const AITacticalGroup& other, int best_ap) {
+                        [&](const AITacticalGroup& other, int) {
                             if (&other == &group || other.unit_ids.empty() ||
                                 other.strength <= group.strength || other.order == AIGroupOrder::SCOUT)
                                 return -1;
@@ -10440,9 +10468,20 @@ void SpellMap::PlanEnemyAIGroups()
                                 return -1;
                             if (spellcross_tactical::HasReachedAIGroupApproach(leader->coor, goal))
                                 return 0;
-                            const int max_ap = (std::min)(best_ap, spellcross_tactical::kAIRetreatRouteBudget);
-                            const auto path = unit_range->FindPathToNeighbor(leader, goal, max_ap);
-                            return path.empty() ? -1 : path.back().g_cost;
+                            // The incumbent is now a number of steps, not AP:
+                            // never pass it to the AP-based pathfinder.
+                            const auto path = unit_range->FindPathToNeighbor(leader, goal,
+                                spellcross_tactical::kAIRetreatRouteBudget);
+                            if (path.empty())
+                                return -1;
+                            ensure_retreat_threat();
+                            return spellcross_tactical::AIUnexposedRouteSteps(path,
+                                [&](const AStarNode& step) {
+                                    if (!IsTacticalMovementTile(step.pos))
+                                        return -1;
+                                    const auto index = static_cast<std::size_t>(step.pos.y) * x_size + step.pos.x;
+                                    return index < retreat_threat.size() ? retreat_threat[index] : -1;
+                                });
                         });
                     if (found != enemy_ai_groups.end())
                     {
