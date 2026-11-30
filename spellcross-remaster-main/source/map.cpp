@@ -17,6 +17,7 @@
 #include "tactical_range_input.h"
 #include "tactical_navigation_rules.h"
 #include "tactical_background_action_rules.h"
+#include "tactical_ai_group_rules.h"
 #include "tactical_reaction_fire_rules.h"
 #include "predator_blast_rules.h"
 #include "strategic_formation_bonus_rules.h"
@@ -8005,9 +8006,9 @@ vector<AStarNode> SpellMap::MoveRange::FindPath(MapUnit* unit, MapXY target)
 // movement, but the command point may be farther away than this round's AP.
 // Find the full route (or the reachable tile closest to the command point) and
 // let the group driver stop at the last node affordable this round.
-vector<AStarNode> SpellMap::MoveRange::FindPathToward(MapUnit* unit, MapXY target)
+vector<AStarNode> SpellMap::MoveRange::FindPathToward(MapUnit* unit, MapXY target, int max_ap)
 {
-	return FindPathInternal(unit, target, -1, true);
+	return FindPathInternal(unit, target, max_ap, true);
 }
 
 vector<AStarNode> SpellMap::MoveRange::FindPathInternal(MapUnit* unit, MapXY target, int max_ap, bool return_best)
@@ -9744,7 +9745,8 @@ void SpellMap::RefreshEnemyAIGroupStats()
             const int hp = (std::max)(1, u->man);
             const int score = atk + u->GetDefence() + hp;
             group.strength += score;
-            group.speed = (std::min)(group.speed, (std::max)(1, u->unit->ap));
+            group.speed = (std::min)(group.speed,
+                spellcross_tactical::AIBaseTilesPerTurn(u->GetMaxAP(), u->GetWalkAP()));
             if (score > strongest_score)
             {
                 strongest_score = score;
@@ -9832,25 +9834,28 @@ double SpellMap::EstimateAIGroupStrengthRatio(const AITacticalGroup& attackers, 
 {
     double own_effect = 0.0;
     double enemy_effect = 0.0;
+    size_t own_count = 0;
+    size_t enemy_count = 0;
+    for (auto* d : defenders)
+        if (d && !d->is_enemy && !d->isDead() && d->unit)
+            ++enemy_count;
 
     for (int uid : attackers.unit_ids)
     {
         MapUnit* a = nullptr;
         for (auto* u : units) if (u && u->id == uid) { a = u; break; }
-        if (!a || a->isDead() || !a->unit)
+        if (!a || !a->is_enemy || a->isDead() || !a->unit)
             continue;
+        ++own_count;
 
-        // DOS strength evaluation never lets damaged companies contribute less
-        // than one half of nominal combat value.
-        double ah = (a->unit->GetHP() > 0) ? (double)a->man / (double)a->unit->GetHP() : 1.0;
-        ah = (std::max)(0.5, (std::min)(1.0, ah));
+        // Keep the existing minimum half-strength contribution for damaged companies.
+        const double ah = spellcross_tactical::AICompanyStrengthFraction(a->man, a->unit->GetHP());
 
         for (auto* d : defenders)
         {
             if (!d || d->is_enemy || d->isDead() || !d->unit)
                 continue;
-            double dh = (d->unit->GetHP() > 0) ? (double)d->man / (double)d->unit->GetHP() : 1.0;
-            dh = (std::max)(0.5, (std::min)(1.0, dh));
+            const double dh = spellcross_tactical::AICompanyStrengthFraction(d->man, d->unit->GetHP());
 
             const double aatk = (double)a->GetAttack(d);
             const double ddef = (double)(std::max)(1, d->GetDefence());
@@ -9861,11 +9866,35 @@ double SpellMap::EstimateAIGroupStrengthRatio(const AITacticalGroup& attackers, 
         }
     }
 
-    if (own_effect <= 0.000001)
-        return enemy_effect <= 0.000001 ? 1.0 : 0.0;
-    if (enemy_effect <= 0.000001)
-        return 2.0;
-    return own_effect / enemy_effect;
+    return spellcross_tactical::AIGroupStrengthRatio(own_effect, enemy_effect, own_count, enemy_count);
+}
+
+bool SpellMap::CanEnemyAIGroupRendezvous(const AITacticalGroup& from, const AITacticalGroup& to)
+{
+    const MapUnit* leader = GetUnit(to.leader_unit_id);
+    if (!unit_range || !leader || !IsTacticalMovementTile(leader->coor))
+        return false;
+    const MapXY goal = leader->coor;
+
+    // Local approximation for JOIN: at least one live company can reach the
+    // other group's leader (or its occupied-tile stopping radius) on a full
+    // budget. A centroid can lie on empty or impassable terrain. Ask the
+    // actual pathfinder, without granting AP or moving a unit.
+    for (int uid : from.unit_ids)
+    {
+        MapUnit* u = GetUnit(uid);
+        if (!u || !u->is_enemy || u->isDead() || !u->unit || !u->coor.IsSelected())
+            continue;
+        if (u->coor.Distance(goal) <= 1.5)
+            return true;
+        const int max_ap = u->GetMaxAP();
+        if (max_ap <= 0 || u->GetWalkAP() <= 0)
+            continue;
+        const auto path = unit_range->FindPathToward(u, goal, max_ap);
+        if (!path.empty() && path.back().pos.Distance(goal) <= 1.5)
+            return true;
+    }
+    return false;
 }
 
 void SpellMap::ConsolidateIdleEnemyGroups()
@@ -9931,6 +9960,12 @@ void SpellMap::ConsolidateIdleEnemyGroups()
         if (a.unit_ids.size() + b.unit_ids.size() > 20)
             continue;
 
+        // For already-near dynamic groups, don't pair across a local obstacle.
+        // Far pairs keep the existing multi-turn behavior.
+        if (p.distance < 6.0 && a.behavior == MapUnitType::NormalUnit && b.behavior == MapUnitType::NormalUnit &&
+            !CanEnemyAIGroupRendezvous(a, b) && !CanEnemyAIGroupRendezvous(b, a))
+            continue;
+
         const int aid = a.id;
         const int bid = b.id;
         SetGroupOrder(a, AIGroupOrder::JOIN, -1, bid);
@@ -9983,6 +10018,12 @@ void SpellMap::PlanEnemyAIGroups()
         {
             if (g.order == AIGroupOrder::JOIN)
             {
+                if (g.behavior == MapUnitType::NormalUnit && dst->behavior == MapUnitType::NormalUnit &&
+                    !CanEnemyAIGroupRendezvous(g, *dst) && !CanEnemyAIGroupRendezvous(*dst, g))
+                {
+                    SetGroupOrder(g, AIGroupOrder::NONE);
+                    continue;
+                }
                 const int source_id = g.id;
                 dst->unit_ids.insert(dst->unit_ids.end(), g.unit_ids.begin(), g.unit_ids.end());
                 dst->contacted = dst->contacted || g.contacted;
@@ -10070,6 +10111,9 @@ void SpellMap::PlanEnemyAIGroups()
             defenders.push_back(target);
 
         const double ratio = EstimateAIGroupStrengthRatio(group, defenders);
+        spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
+            "Group contact id=%d target=%d ratio=%.3f",
+            group.id, target->id, ratio);
         if (ratio >= 0.8)
         {
             SetGroupOrder(group, ratio >= 1.2 ? AIGroupOrder::FREE_ATTACK : AIGroupOrder::BOUND_ATTACK, target->id);
@@ -10503,6 +10547,12 @@ void SpellMap::StartEnemyTurn()
     // DOS AI plans for a group first and its member companies execute that plan.
     for (auto& group : enemy_ai_groups)
     {
+        spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
+            "Group plan id=%d order=%u companies=%llu leader=%d strongest=%d base_tiles=%d strength=%d target_unit=%d target_group=%d target_point=%d",
+            group.id, static_cast<unsigned int>(group.order),
+            static_cast<unsigned long long>(group.unit_ids.size()), group.leader_unit_id,
+            group.strongest_unit_id, group.speed, group.strength, group.target_unit_id,
+            group.target_group_id, group.target_point_index);
         for (int uid : group.unit_ids)
         {
             MapUnit* u = GetUnit(uid);
