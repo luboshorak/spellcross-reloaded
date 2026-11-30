@@ -35,6 +35,7 @@ on:
       - 'spellcross-remaster-main/source/strategic_commander_experience_rules.h'
       - 'spellcross-remaster-main/source/tactical_background_action_rules.h'
       - 'spellcross-remaster-main/source/tactical_cursor_rules.h'
+      - 'spellcross-remaster-main/source/tactical_ai_group_rules.h'
       - 'spellcross-remaster-main/source/spell_graphics.cpp'
       - 'spellcross-remaster-main/source/spell_graphics.h'
       - 'spellcross-remaster-main/source/tactical_reaction_fire_rules.h'
@@ -159,6 +160,12 @@ jobs:
             spellcross-remaster-main/tests/test_tactical_cursor_rules.cpp \
             -o /tmp/spellcross-tactical-cursor-test
           /tmp/spellcross-tactical-cursor-test
+      - name: Compile and test tactical AI group combat and movement estimates
+        run: |
+          c++ -std=c++23 -O0 -g -Wall -Wextra -pedantic \
+            spellcross-remaster-main/tests/test_tactical_ai_group_rules.cpp \
+            -o /tmp/spellcross-tactical-ai-group-test
+          /tmp/spellcross-tactical-ai-group-test
       - name: Compile and test tactical deselection and group action scheduler
         run: |
           c++ -std=c++23 -O0 -g -Wall -Wextra -pedantic \

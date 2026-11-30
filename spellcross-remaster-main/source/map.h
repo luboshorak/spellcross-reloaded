@@ -335,7 +335,7 @@ public:
 			MapXY target_pos;
 			int leader_unit_id = -1;
 			int strongest_unit_id = -1;
-			int speed = 0;
+			int speed = 0;                // derived base tiles/turn, recomputed after load
 			int strength = 0;
 			bool contacted = false;
 		};
@@ -351,6 +351,7 @@ public:
 		void RefreshEnemyAIGroupStats();
 		void PlanEnemyAIGroups();
 		void ConsolidateIdleEnemyGroups();
+		bool CanEnemyAIGroupRendezvous(const AITacticalGroup& from, const AITacticalGroup& to);
 		AITacticalGroup* FindEnemyAIGroupForUnit(const MapUnit* unit);
 		AITacticalGroup* FindEnemyAIGroupById(int id);
 		MapUnit* FindNearestPlayerUnit(MapXY from, bool require_contact, const AITacticalGroup* observer_group = nullptr);
@@ -846,9 +847,10 @@ public:
 			bool IsRangePending(const MapUnit* unit);
 			bool IsPaused() const; // atomic worker state: used for safe player-preview recovery
 			vector<AStarNode> FindPath(MapUnit* unit,MapXY target);
-			// EN group move: route may extend beyond current AP; if the exact target is
-			// blocked/unreachable, returns a route to the reachable tile closest to it.
-			vector<AStarNode> FindPathToward(MapUnit* unit, MapXY target);
+			// EN group move: route is unlimited by default and can use an explicit
+			// budget for planning. If the target is blocked, return the closest
+			// reachable tile instead.
+			vector<AStarNode> FindPathToward(MapUnit* unit, MapXY target, int max_ap = -1);
 
 		private:
 			vector<AStarNode> FindPathInternal(MapUnit* unit, MapXY target, int max_ap, bool return_best);
