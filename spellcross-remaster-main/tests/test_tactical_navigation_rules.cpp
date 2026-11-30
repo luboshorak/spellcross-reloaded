@@ -77,7 +77,7 @@ int main()
 
     // RETREAT/JOIN and pure movement cannot land even with an excellent
     // ground combat recommendation. Takeoff needs no visible opponent.
-    for (unsigned order : {1u, 6u, 7u, 8u, 10u})
+    for (unsigned order : {6u, 7u, 8u})
     {
         for (bool contact : {false, true})
         {
@@ -85,10 +85,10 @@ int main()
             assert(travel == AIFlightPolicy::Travel);
             assert(AIFlightAction(7, travel, 2, 1) == MagotarDecision::TakeOff);
             assert(AIFlightAction(8, travel, 2, 2) == MagotarDecision::None);
-            assert(!AIAllowOffensiveSpecial(order));
+            assert(AIAllowOffensiveSpecial(order) == (order == 6));
         }
     }
-    for (unsigned order : {11u, 14u})
+    for (unsigned order : {1u, 10u, 11u, 14u})
     {
         assert(AIFlightPolicyForOrder(order, false) == AIFlightPolicy::Travel);
         assert(AIFlightPolicyForOrder(order, true) == AIFlightPolicy::Combat);

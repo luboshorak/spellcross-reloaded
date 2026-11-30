@@ -108,18 +108,20 @@ namespace spellcross_tactical
     // call 0xcb467 before committing a combat form.
     enum class AIFlightPolicy { Disabled, Travel, Combat };
 
-    constexpr bool AIFlightAssaultOrder(unsigned order)
+    constexpr bool AIFlightMayEngageDuringTravel(unsigned order)
     {
-        return order == 11 || order == 14;
+        // The DOS random/10/11/14 shared branch can become order 3
+        // before selecting a flight action (0xbf47e..0xbf528).
+        return order == 1 || order == 10 || order == 11 || order == 14;
     }
 
     constexpr AIFlightPolicy AIFlightPolicyForOrder(unsigned order, bool engaged)
     {
         if (order == 13)
             return AIFlightPolicy::Disabled;
-        if (order == 1 || order == 6 || order == 7 || order == 8 || order == 10)
+        if (order == 6 || order == 7 || order == 8)
             return AIFlightPolicy::Travel;
-        if (AIFlightAssaultOrder(order))
+        if (AIFlightMayEngageDuringTravel(order))
             return engaged ? AIFlightPolicy::Combat : AIFlightPolicy::Travel;
         // Preserve the existing combat behavior for the unresolved 0/9
         // paths and ordinary attack/defence. Do not invent new transitions.
@@ -144,13 +146,12 @@ namespace spellcross_tactical
         return MagotarDecision::None;
     }
 
-    // Pure movement must not spend AP on a discretionary offensive
-    // special action before executing its assigned route. Ordinary
-    // legal fire remains independent. This is a conservative scheduler
-    // safeguard, not a complete reconstruction of DOS special abilities.
+    // Do not let the generic offensive prepass interrupt joining or
+    // retreating. Other orders keep their existing special behavior
+    // until separately validated. Ordinary legal fire stays independent.
     constexpr bool AIAllowOffensiveSpecial(unsigned order)
     {
-        return order != 13 && AIFlightPolicyForOrder(order, true) != AIFlightPolicy::Travel;
+        return order != 7 && order != 8 && order != 13;
     }
     inline MagotarDecision OriginalMagotarAction(
         int typeId, int formPreference)

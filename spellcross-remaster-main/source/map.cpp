@@ -11498,18 +11498,18 @@ bool SpellMap::TryEnemyMagotarStance(MapUnit* enemy, AITacticalGroup& group)
 
     spellcross_tactical::TacticalGroupFormEffect strength{};
     int preference = 0, projectedPreference = 0;
-    const bool assault = spellcross_tactical::AIFlightAssaultOrder(order);
-    // Pure JOIN/RETREAT/other travel never calls the combat comparator.
-    // DOS assault movement can switch to bound attack before takeoff.
+    const bool may_engage = spellcross_tactical::AIFlightMayEngageDuringTravel(order);
+    // Pure JOIN/RETREAT/SCOUT never calls the combat comparator.
+    // DOS random and directed movement can switch to bound attack before takeoff.
     // In Reloaded, use local contact as a conservative proxy for that
     // transition without changing the persistent group order here.
-    if (policy == spellcross_tactical::AIFlightPolicy::Combat || assault)
+    if (policy == spellcross_tactical::AIFlightPolicy::Combat || may_engage)
     {
         // Find the Alliance group that is actually engaging this enemy group.
         // Original 0x9c867 filters both sides by AI tactical-group identifiers.
         auto locally_observed = [&](MapUnit* u) {
             return u && !u->is_enemy && !u->isDead() && u->unit &&
-                (!assault || spellcross_tactical::AIGroupTileDistance(enemy->coor, u->coor) < 12) &&
+                (!may_engage || spellcross_tactical::AIGroupTileDistance(enemy->coor, u->coor) < 12) &&
                 unit_view->HasDirectSight(enemy, u->coor);
         };
         MapUnit* observed = GetUnit(group.target_unit_id);
@@ -11525,7 +11525,7 @@ bool SpellMap::TryEnemyMagotarStance(MapUnit* enemy, AITacticalGroup& group)
                     if (dist < nearest) { observed = u; nearest = dist; }
                 }
         }
-        if (assault)
+        if (may_engage)
             policy = spellcross_tactical::AIFlightPolicyForOrder(order, observed != nullptr);
         if (policy == spellcross_tactical::AIFlightPolicy::Combat && !observed)
             return false;
@@ -11637,7 +11637,7 @@ bool SpellMap::TryEnemyMagotarStance(MapUnit* enemy, AITacticalGroup& group)
             const auto projectedStrength = formEffect(nextType);
             preference = spellcross_tactical::OriginalFormPreference(strength);
             projectedPreference = spellcross_tactical::OriginalFormPreference(projectedStrength);
-    }
+        }
     }
     const auto action = spellcross_tactical::AIFlightAction(
         enemy->unit->action_id, policy, preference, projectedPreference);

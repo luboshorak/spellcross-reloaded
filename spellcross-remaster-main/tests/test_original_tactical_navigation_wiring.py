@@ -90,7 +90,9 @@ class OriginalTacticalNavigationWiring(unittest.TestCase):
             "bool SpellMap::EnemyTurnStep()", 1
         )[0]
         self.assertIn("OriginalFormPreference(strength)", code)
-        self.assertIn("NonOscillatingMagotarAction(", code)
+        self.assertIn("AIFlightAction(", code)
+        self.assertIn("AIFlightPolicyForOrder(order, false)", code)
+        self.assertIn("current_preference != projected_preference", HEADER)
         self.assertIn("const auto projectedStrength = formEffect(nextType);", code)
         self.assertIn("OriginalFormPreference(projectedStrength)", code)
         self.assertIn("shooter == enemy ? projectedMagotar : shooter->unit", code)

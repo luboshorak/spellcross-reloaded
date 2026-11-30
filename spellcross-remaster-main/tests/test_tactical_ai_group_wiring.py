@@ -243,7 +243,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertNotIn("type != 48", flight)
         self.assertIn("nextType->action_params[2] != type", flight)
         self.assertIn("AIFlightPolicyForOrder(order, false)", flight)
-        self.assertIn("AIFlightPolicy::Combat || assault", flight)
+        self.assertIn("AIFlightPolicy::Combat || may_engage", flight)
         self.assertIn("AIGroupTileDistance(enemy->coor, u->coor) < 12", flight)
         self.assertIn("AIFlightPolicyForOrder(order, observed != nullptr)", flight)
         self.assertIn("AIFlightAction(", flight)
