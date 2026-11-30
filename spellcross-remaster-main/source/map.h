@@ -353,6 +353,10 @@ public:
 		void PlanEnemyAIGroups();
 		void ConsolidateIdleEnemyGroups();
 		bool CanEnemyAIGroupRendezvous(const AITacticalGroup& from, const AITacticalGroup& to);
+		bool UsesRoutedAIJoin(const AITacticalGroup& group);
+		std::vector<int> BuildEnemyAIJoinDistances(const AITacticalGroup& group);
+		int EnemyAIJoinApproachSteps(const std::vector<int>& distances, const AITacticalGroup& target);
+		bool CanRouteEnemyAIJoin(const AITacticalGroup& a, const AITacticalGroup& b);
 		AITacticalGroup* FindEnemyAIGroupForUnit(const MapUnit* unit);
 		AITacticalGroup* FindEnemyAIGroupById(int id);
 		MapUnit* FindNearestPlayerUnit(MapXY from, bool require_contact, const AITacticalGroup* observer_group = nullptr);

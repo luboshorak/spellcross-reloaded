@@ -56,12 +56,40 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("if (group.order == AIGroupOrder::SUICIDE_DEFENCE)\n            continue;", planner)
         self.assertIn("SetGroupOrder(*best_group, AIGroupOrder::MOVE_TO, -1, -1, pi);", planner)
         join = planner.split("if (g.order == AIGroupOrder::JOIN)", 1)[1].split("const int source_id", 1)[0]
-        self.assertIn("g.behavior == MapUnitType::NormalUnit && dst->behavior == MapUnitType::NormalUnit", join)
+        self.assertIn("!routed_join && g.behavior == MapUnitType::NormalUnit && dst->behavior == MapUnitType::NormalUnit", join)
         self.assertIn("!CanEnemyAIGroupRendezvous(g, *dst) && !CanEnemyAIGroupRendezvous(*dst, g)", join)
         reach = MAP.split("bool SpellMap::CanEnemyAIGroupRendezvous", 1)[1].split(
-            "void SpellMap::ConsolidateIdleEnemyGroups", 1)[0]
+            "bool SpellMap::UsesRoutedAIJoin", 1)[0]
         self.assertIn("unit_range->FindPathToward(u, goal, max_ap)", reach)
         self.assertNotIn("action_points =", reach)
+
+    def test_routed_join_selection_arrival_and_execution_agree(self):
+        scope = MAP.split("bool SpellMap::UsesRoutedAIJoin", 1)[1].split(
+            "std::vector<int> SpellMap::BuildEnemyAIJoinDistances", 1)[0]
+        self.assertIn("group.behavior != MapUnitType::NormalUnit", scope)
+        self.assertIn("u->unit->isAir() || u->unit->isFly() || u->unit->usingTeleportMove()", scope)
+        selection = MAP.split("void SpellMap::ConsolidateIdleEnemyGroups()", 1)[1].split(
+            "void SpellMap::PlanEnemyAIGroups()", 1)[0]
+        self.assertIn("BuildEnemyAIJoinDistances(enemy_ai_groups[idle[i]])", selection)
+        self.assertIn("AIJoinPairSteps(routes[ia][ib], routes[ib][ia])", selection)
+        self.assertIn("if (steps >= 0)", selection)
+        self.assertIn("ca.Distance(cb)", selection)
+        self.assertIn("unit_ids.size() + b.unit_ids.size() > 20", selection)
+        planning = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+            "// First resolve groups which already have contact", 1)[0]
+        self.assertIn("UsesRoutedAIJoin(g) && UsesRoutedAIJoin(*dst)", planning)
+        self.assertIn("HasReachedAIGroupApproach(", planning)
+        self.assertIn("GetAIGroupLeaderPosition(g), GetAIGroupLeaderPosition(*dst)", planning)
+        self.assertIn("if (!CanRouteEnemyAIJoin(g, *dst))", planning)
+        self.assertIn("continue; // A route is permission to move, not evidence of arrival.", planning)
+        self.assertIn("SetGroupOrder(*dst, AIGroupOrder::NONE, dst->target_unit_id);", planning)
+        goal = MAP.split("MapXY SpellMap::ResolveEnemyGroupGoal", 1)[1].split(
+            "MapUnit* SpellMap::SelectGroupAttackTarget", 1)[0]
+        self.assertIn("group.order == AIGroupOrder::JOIN && UsesRoutedAIJoin(group) && UsesRoutedAIJoin(*target_group)", goal)
+        executor = MAP.split("bool SpellMap::EnemyTurnStep()", 1)[1].split(
+            "case AIGroupOrder::JOIN:", 1)[1].split("case AIGroupOrder::RETREAT:", 1)[0]
+        self.assertIn("UsesRoutedAIJoin(*group) && UsesRoutedAIJoin(*destination)", executor)
+        self.assertIn("MoveEnemyToRefuge(enemy, goal)", executor)
 
     def test_initial_short_route_is_scoped_to_new_normal_ground_groups(self):
         route = MAP.split("bool SpellMap::CanFormInitialEnemyAIGroup(", 1)[1].split(

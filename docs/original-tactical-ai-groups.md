@@ -80,7 +80,7 @@ from `0x116c00`. Neither the binary nor its resources are in this change.
   sorts the pairs and can write reciprocal JOIN orders at `0xc9bb4` and
   `0xc9bd8`. The separate branch starting at `0xc98de` handles a different
   grouping case; this evidence does not establish one JOIN policy for all
-  states. The current change does not alter JOIN assignment.
+  states. This evidence is the basis for the scoped dynamic JOIN follow-up below.
 
 The original diagnostic dispatch at `0xc7760–0xc7783` reads a 16-bit
 order and uses the table at `0xc7673` for IDs 1–14; 0 falls through to the
@@ -154,6 +154,23 @@ default reporter. The labels and their Reloaded handling are:
   the order. Replanning to a refuge already in reach also selects defence
   instead of reissuing a zero-length retreat. These are Reloaded consistency
   safeguards, not reconstructed DOS order-lifetime rules.
+- **Dynamic JOIN for normal mobile ground groups:** the EN idle route result at
+  `0xc9ab3` supports route-based pair selection. Reloaded computes shortest
+  terrain-only neighbor-hop distances once per idle leader, scoring approach
+  to the other leader rather than group-centre geometry. Either direction
+  being feasible is sufficient; the shorter reachable approach wins. Live
+  occupancy is ignored at planning time, but the normal AP-cost pathfinder
+  with live blockers executes movement to the same leader neighborhood.
+  Groups merge only when their leaders are actually within the shared
+  1.5-tile approach radius, not merely when a route exists or centres are
+  close. Invalid destinations, a lost static route or exceeding the
+  existing 20-company cap allow replanning. Reciprocal orders are cleared
+  on arrival; other group target IDs are remapped as before. Special, air,
+  flight, teleport and immobile groups retain the legacy JOIN policy.
+  Hop counts, the approach radius and either-direction criterion are
+  Reloaded approximations, not a reconstruction of every DOS JOIN branch.
+  Contact-driven replanning, reinforcement attachment and save layout remain
+  unchanged.
 - With `debug_verbose = true`, `debug/debug.log` reports contacted groups'
   ratios plus each planned group's ID, order, membership count, leader,
   strongest member, nominal speed, strength and target IDs.
@@ -183,5 +200,9 @@ The next runtime checks should load a pre-change tactical save, run a
 scripted patrol/ambush and compare nearby group pairs with and without a
 passable route. For RETREAT, check a weak group with a nearby stronger
 refuge across a barrier and a farther stronger refuge connected by a route.
+For JOIN, compare a nearby blocked pair with a more distant reachable pair,
+a long bridge detour, a destroyed bridge during an active order, and actual
+leader arrival. The helper tests cover blocked/longer routes, directed
+reachability, invalid goals and the distinction between route and arrival.
 The scoped DOS dispatch observations do not establish full
 execution parity for any of the four attack and scouting orders.
