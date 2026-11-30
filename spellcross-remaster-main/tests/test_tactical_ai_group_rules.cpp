@@ -6,6 +6,38 @@
 
 using namespace spellcross_tactical;
 
+static_assert(AIOrderRequiresAllianceTarget(2));
+static_assert(AIOrderRequiresAllianceTarget(3));
+static_assert(AIOrderRequiresAllianceTarget(9));
+static_assert(AIOrderRequiresAllianceTarget(11));
+static_assert(!AIOrderRequiresAllianceTarget(7));
+static_assert(!AIOrderRequiresAllianceTarget(8));
+static_assert(!AIOrderRequiresAllianceTarget(10));
+static_assert(!AIOrderRequiresAllianceTarget(12));
+static_assert(!AIOrderRequiresAllianceTarget(13));
+static_assert(!AIOrderRequiresAllianceTarget(14));
+static_assert(AIValidateAttackOrder(2, true) == AIAttackOrderLifecycle::Keep);
+static_assert(AIValidateAttackOrder(3, true) == AIAttackOrderLifecycle::Keep);
+static_assert(AIValidateAttackOrder(2, false) == AIAttackOrderLifecycle::Release);
+static_assert(AIValidateAttackOrder(3, false) == AIAttackOrderLifecycle::Release);
+static_assert(AIValidateAttackOrder(9, false) == AIAttackOrderLifecycle::Release);
+static_assert(AIValidateAttackOrder(11, false) == AIAttackOrderLifecycle::Release);
+static_assert(AIValidateAttackOrder(9, true) == AIAttackOrderLifecycle::Ordinary);
+static_assert(AIValidateAttackOrder(11, true) == AIAttackOrderLifecycle::Ordinary);
+static_assert(AIValidateAttackOrder(8, false) == AIAttackOrderLifecycle::Ordinary);
+static_assert(AIValidateAttackOrder(10, false) == AIAttackOrderLifecycle::Ordinary);
+static_assert(AIValidateAttackOrder(13, false) == AIAttackOrderLifecycle::Ordinary);
+static_assert(AIValidateAttackOrder(14, false) == AIAttackOrderLifecycle::Ordinary);
+static_assert(AIContactAttackOrder(0.79) == 0);
+static_assert(AIContactAttackOrder(0.8) == 0);
+static_assert(AIContactAttackOrder(0.80001) == 3);
+static_assert(AIContactAttackOrder(1.2) == 3);
+static_assert(AIContactAttackOrder(1.20001) == 2);
+// DOS stores the computed ratio as a float, then compares it to
+// double thresholds. Retain the same promotion at that boundary.
+static_assert(AIContactAttackOrder(static_cast<double>(0.8f)) == 3);
+static_assert(AIContactAttackOrder(static_cast<double>(1.2f)) == 2);
+
 static_assert(AIOrderLeaderFirst(1));
 static_assert(AIOrderLeaderFirst(7));
 static_assert(AIOrderLeaderFirst(8));

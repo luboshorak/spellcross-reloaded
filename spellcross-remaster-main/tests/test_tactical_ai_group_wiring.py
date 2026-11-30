@@ -149,8 +149,8 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("EstimateAIGroupStrengthRatio(g, *principal->members) <= 0.8", plan)
         self.assertIn("SetGroupOrder(*assault, AIGroupOrder::MOVE_ATTACK, principal->representative->id)", plan)
         self.assertIn("g.order != AIGroupOrder::FREE_ATTACK && g.order != AIGroupOrder::BOUND_ATTACK", plan)
-        self.assertIn("group.order == AIGroupOrder::MOVE_ATTACK && !direct_contact", plan)
-        self.assertIn("if (!target || target->is_enemy || target->isDead())", plan)
+        self.assertIn("AIValidateAttackOrder(", plan)
+        self.assertIn("AIAttackOrderLifecycle::Release", plan)
         self.assertNotIn("center.Distance(counter_attack_post_enemy[pi])", plan)
 
     def test_group_motion_queues_leader_and_caps_only_routed_join_leader(self):
@@ -174,6 +174,31 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("path[i].g_cost > movement_ap_limit", move)
         self.assertIn("path[i].g_cost <= enemy->action_points", move)
         self.assertNotRegex(move, r"action_points\s*=(?!=)")
+
+    def test_targeted_order_lifecycle_preserves_valid_attack_and_releases_invalid_target(self):
+        plan = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+            "MapXY SpellMap::ResolveEnemyGroupGoal", 1)[0]
+        phase = plan.split("// First resolve groups which already have contact", 1)[1]
+        self.assertLess(phase.index("AIValidateAttackOrder("),
+                        phase.index("group.target_unit_id = seen_target->id"))
+        self.assertIn("assigned && !assigned->is_enemy", phase)
+        self.assertIn("!assigned->isDead() && assigned->unit", phase)
+        self.assertRegex(phase, r"AIAttackOrderLifecycle::Keep\)\s*continue;")
+        release = phase.split("AIAttackOrderLifecycle::Release", 1)[1].split("if (seen_target)", 1)[0]
+        self.assertIn("SetGroupOrder(group, AIGroupOrder::NONE);", release)
+        self.assertIn("group.contacted = direct_contact;", release)
+        self.assertIn("AIContactAttackOrder(ratio)", phase)
+        self.assertIn("SetGroupOrder(group, static_cast<AIGroupOrder>(attack_order), target->id)", phase)
+        self.assertIn("FindNearestPlayerUnit(center, false, nullptr)", phase)
+        self.assertIn("ConsolidateIdleEnemyGroups();", phase)
+        self.assertIn("AIUseKamikaze(", plan)
+        attack = MAP.split("// Being attacked is a real contact event.", 1)[1].split(
+            "unit->attack_target = NULL;", 1)[0]
+        self.assertIn("group->contacted = true;", attack)
+        self.assertIn("AIValidateAttackOrder(", attack)
+        self.assertIn("!= spellcross_tactical::AIAttackOrderLifecycle::Keep", attack)
+        self.assertIn("SetGroupOrder(*group, AIGroupOrder::NONE, unit->id);", attack)
+        self.assertIn("group->order == AIGroupOrder::WAIT_CONTACT", attack)
 
     def test_initial_short_route_is_scoped_to_new_normal_ground_groups(self):
         route = MAP.split("bool SpellMap::CanFormInitialEnemyAIGroup(", 1)[1].split(

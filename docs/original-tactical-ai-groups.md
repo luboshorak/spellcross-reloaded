@@ -211,6 +211,25 @@ from `0x116c00`. Neither the binary nor its resources are in this change.
   its precise failure convention and mode-specific distances are not
   asserted here. Orders 9/10/11 and the final idle-to-defence pass require
   further lifecycle analysis; this is a scoped change to assignment.
+- **Existing orders are validated before assigning new ones.** The EN
+  executable's planning routine at `0xc7c11` validates orders 2/3/9
+  and 11 before its late-battle logic (`0xc7ccf–0xc7d6c`) and again
+  near its end (`0xc9519–0xc95b6`). The 2/3/9 check reads the target
+  byte at group +0x0e (absolute operand `0x6ad612`); order 11 checks
+  the separate +0x10 byte (`0x6ad614`). A value of -1 writes order 0.
+  The subsequent main contact allocation pass skips every group with
+  a nonzero order at `0xc83f8–0xc840c`; it additionally requires at
+  least two companies and calls `0xc9680` for known unclaimed targets.
+  Thus it is not a blanket reevaluation of every previously contacted
+  group. In its ordinary ratio branch, `0xc8982–0xc899c` calls the
+  attack assignment helper only above 0.8; `0xc9625–0xc9655` chooses
+  2 strictly above 1.2, otherwise 3. Constants at data-object offsets
+  `0x4534` and `0x4568` decode to double 0.8 and 1.2 respectively;
+  the ratio is loaded from a single-precision result. The terminal
+  loop `0xc95bd–0xc95fa` writes 4 for remaining order-0 groups.
+  The latter fallback and all execution-driven changes to nonzero
+  orders require additional analysis; the planning check alone is not
+  proof that an existing order should be immutable throughout combat.
 - **One idle consolidation branch also ranks routes.** It calls
   `0xa4874` at `0xc9ab3`, stores the result in the pair at `0xc9ac4`,
   sorts the pairs and can write reciprocal JOIN orders at `0xc9bb4` and
@@ -375,6 +394,23 @@ default reporter. The labels and their Reloaded handling are:
   of the DOS allowance byte. Followers, RETREAT and all other orders
   retain their previous movement budgets. Special and mixed movement
   groups retain their previous JOIN movement policy. No save changes.
+- **Targeted order lifecycle follow-up:** before copying current sight
+  into the target field, keep existing free/bound attacks with a
+  living Alliance representative. This also prevents an unrelated
+  incoming shot from replacing their valid target. If a representative
+  of 2/3/9/11 is missing, dead, friendly or invalid, release the order
+  and use fresh contact or the existing idle allocator rather than a
+  stale contact flag. Incoming fire on an invalid assignment releases
+  it and records the actual shooter as new contact. Use the original
+  strict attack ratio comparisons for fresh orders. This is a scoped
+  phase-planner translation, not a reconstruction of persistent
+  Alliance group IDs or all original mid-phase retargeting. The
+  individual executor can still attack legal local targets; a living
+  representative whose group has changed or whose route is blocked
+  may remain assigned. The late-battle override, scripted behavior,
+  global idle pursuit, active retreat safeguards, other valid orders
+  and v8 saves are intentionally unchanged. No order-9 activation or
+  terminal idle-to-static fallback is introduced here.
 - With `debug_verbose = true`, `debug/debug.log` reports contacted groups'
   ratios plus each planned group's ID, order, membership count, leader,
   strongest member, nominal speed, strength and target IDs.
@@ -436,5 +472,11 @@ with Alliance artillery/direct-fire weapons and weak OS groups, comparing
 a safe refuge with a closer refuge under fire. The test should also include
 Alliance units that spent all current AP, because the footprint is a
 nominal projection, not a check of the actual reaction-fire reserve.
+Lifecycle tests cover target-required orders, valid 2/3 preservation,
+invalid target release, unrelated incoming fire and strict threshold
+boundaries (including the original float-to-double promotion). A
+live regression should compare a persistent attack with two Alliance
+clusters in sight, then destroy its assigned representative and verify
+new assignment with and without fresh contact.
 The scoped DOS dispatch observations do not establish full
 execution parity for any of the four attack and scouting orders.
