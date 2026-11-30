@@ -20,8 +20,51 @@ from `0x116c00`. Neither the binary nor its resources are in this change.
   opponent and the opponent has a nonzero count, in which case it divides
   the Other Side count by the opponent's count (`0xcb720–0xcb744`).
   It multiplies the normal nonzero-denominator combat quotient by this
-  value at `0xcb979–0xcb984`. The full per-matchup DOS scoring is **not**
-  reproduced here.
+  value at `0xcb979–0xcb984`. A later direct disassembly pass over the
+  same SHA-256 identified the normal per-matchup scoring below.
+- **The group evaluator is asymmetric and uses integer hit scores, not
+  attack divided by defence.** In `0xcb799–0xcb802`, the Alliance
+  company's active fraction is active/nominal, or its remaining
+  thousandths divided by the float constant 1000.0 at file offset
+  `0x11b1b4` (single-man company), with a 0.5 floor.
+  `0xcb843–0xcb879` calls `0xca2c1` for the Alliance attacker and
+  scales/truncates each positive result; helper `0xd72ee` sets x87
+  truncation before converting. `0xcb87c–0xcb898` reverses the pair
+  and sums a positive Other Side score without that health multiplier.
+  `0xca3ee–0xca404` calls `0xab5b8` with attack selection -1,
+  random attack/defence flag 0 and unentrenched defence flag 1.
+  `0xab6f1–0xab777` uses the quadratic 16/84 and 16/16 curve;
+  `0xab777–0xab7bd` adds 10 for the 0x40/0x80 fire flags and
+  `0xab857–0xab876` clamps a valid score to 4..100. No applicable
+  attack returns zero (`0xab63c–0xab649`). The special branch
+  `0xca38f–0xca3ec` and difficulty-dependent random adjustments at
+  `0xab7c1–0xab857` still need separate runtime validation.
+  `0xcb8a0–0xcb966` additionally recognizes actions 7/8 and can
+  contribute the positive alternate definition's raw attack minus
+  target defence when the Other Side's current form scores no effect.
+  `0xcb973–0xcb99f` returns 0 if both sums are zero and 2 if only
+  the Alliance sum is zero.
+- **Order 14 is gated by largest-group size in the multi-group branch.**
+  `0xc723f` counts Other Side companies into the same group field read at
+  `0xc8182–0xc81a3`; `0xc81a8` skips the override only when the maximum
+  exceeds two. `0xc824d–0xc8271` evaluates positive route results to
+  candidate Alliance groups and keeps the shortest; `0xc827d` writes
+  order 14. A separate branch for exactly one Other Side group starts at
+  `0xc7dc4`; it can also assign 14 for other reasons. Thus replacing the
+  maximum with a total-company cap would contradict this EN evidence.
+  This change keeps the existing trigger and targeting while documenting
+  these remaining differences.
+- **Contact has decaying memory in the original.** `0x5458f–0x545e5`
+  tests a per-tile flag and writes unit byte 2 plus a stored position
+  and counter 10. `0x545eb–0x5462f` decrements both nonzero counters
+  when the tile flag is absent. `0xc6df0` clears the group bit and
+  `0xc6eb8` sets it if a live Alliance company has nonzero unit byte
+  `+0x3b` (absolute operand `0x43e541`). `0xc7d1e–0xc7d43` and
+  `0xc9568–0xc958d` clear orders 2/3/9 when the target group is invalid.
+  This supports time-limited knowledge, not an unrestricted nearest-unit
+  substitution. Reloaded does not yet have the original per-unit memory
+  counters; the update cadence and tactical save representation need a
+  dedicated follow-up. This pass does not alter contact or visibility.
 - **Group speed is in tiles per round.** The diagnostic label at
   `0x11ae1c` names that unit. `0xc7452–0xc7489` divides two per-company
   bytes, or yields zero for a zero movement divisor. `0xc7490–0xc749e`
@@ -106,12 +149,19 @@ default reporter. The labels and their Reloaded handling are:
 
 ## What changes in Reloaded
 
-- `EstimateAIGroupStrengthRatio` keeps the existing target-specific attack,
-  defence and damage floor, then applies the verified one-sided count multiplier
-  when both sides have an effect. Identical companies now give 10:1 in the
-  10-against-1 case, not 1:1. The inverse case does not gain a new artificial
-  penalty. The total score, zero-effect fallbacks and planner thresholds remain
-  Reloaded's; they are not asserted to match DOS.
+- `EstimateAIGroupStrengthRatio` now uses the deterministic ordinary DOS
+  quadratic matchup score on Reloaded's current effective attack and
+  unentrenched defence, including the fire matchup bonus. Only Alliance
+  pair scores are scaled by health; single-man health uses the existing
+  accumulated thousandths and positive pair contributions are truncated.
+  Other Side pairs can use the recovered alternate aircraft-form fallback
+  if their current weapon scores zero. The one-sided count multiplier
+  remains, now with the original float result and both-zero handling.
+  Missing-group guards stay neutral. Special AP attack/status rules and
+  difficulty RNG are not reproduced here; planner thresholds, real damage,
+  movement, visibility, kamikaze targeting, and saves are unchanged.
+  This is a scoped reconstruction of the normal evaluator, not complete
+  parity with every DOS combat matchup.
 - `RefreshEnemyAIGroupStats` reports the slowest company's nominal
   `GetMaxAP() / GetWalkAP()` base tiles per turn, including zero for an
   immobile company. Actual movement still uses remaining AP and real terrain
@@ -204,5 +254,10 @@ For JOIN, compare a nearby blocked pair with a more distant reachable pair,
 a long bridge detour, a destroyed bridge during an active order, and actual
 leader arrival. The helper tests cover blocked/longer routes, directed
 reachability, invalid goals and the distinction between route and arrival.
+The evaluator tests now also cover the quadratic score, the minimum and
+maximum, fire bonus, single-man damage, per-pair truncation, asymmetric
+health weighting, both-zero ratio and alternate-form contribution. A real
+campaign comparison is especially important because every contact/assault
+decision now uses this revised ratio.
 The scoped DOS dispatch observations do not establish full
 execution parity for any of the four attack and scouting orders.

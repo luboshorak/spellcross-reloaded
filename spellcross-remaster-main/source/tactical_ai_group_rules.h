@@ -184,9 +184,56 @@ constexpr double AICompanyStrengthFraction(int active, int nominal)
     return nominal > 0 ? (std::clamp)(double(active) / nominal, 0.5, 1.0) : 1.0;
 }
 
-// Keep Reloaded's per-matchup scoring and zero-effect fallbacks. The EN DOS
-// evaluator boosts the Other Side only when its group outnumbers the target
-// (file offsets 0xcb700..0xcb744 and 0xcb973..0xcb985).
+// EN DOS 0xcb799..0xcb802: Alliance pair strength uses active men /
+// nominal men, or remaining thousandths for a single-man company. OS
+// pair scores are not multiplied by their own health fraction.
+constexpr float AIAllianceCompanyFraction(int active, int nominal, int damage_remainder)
+{
+    if (nominal == 1)
+        return active > 0
+            ? (std::max)(0.5f, (1000 - (std::clamp)(damage_remainder, 0, 999)) / 1000.0f)
+            : 0.5f;
+    return static_cast<float>(AICompanyStrengthFraction(active, nominal));
+}
+
+// Deterministic normal branch of DOS 0xca2c1 -> 0xab5b8. Unlike the
+// existing form-selection estimate, this branch clamps valid weapons to
+// 4..100, including the +10 fire-sensitive matchup bonus. Zero attack
+// still contributes zero. DOS difficulty RNG and special AP attacks are
+// intentionally not reconstructed by this helper.
+constexpr int AIGroupPairScore(int attack, int defence, bool fire_bonus = false)
+{
+    if (attack <= 0)
+        return 0;
+    const int delta = attack - defence;
+    int score = 0;
+    if (delta > 14)
+        score = 100;
+    else if (delta >= 0)
+        score = 16 + (delta * delta * 84) / 196;
+    else if (delta < -10)
+        score = 1;
+    else
+        score = 16 - (delta * delta * 16) / 100;
+    return (std::clamp)(score + (fire_bonus ? 10 : 0), 4, 100);
+}
+
+// DOS scales and truncates each positive Alliance pair contribution,
+// rather than multiplying a summed score. The observed OS fallback for
+// alternate air/ground forms uses the positive raw attack-defence delta.
+constexpr int AIAlliancePairContribution(int score, float health)
+{
+    return score > 0 ? static_cast<int>(static_cast<float>(score) * health) : 0;
+}
+
+constexpr int AIAlternateFormContribution(int raw_attack, int defence)
+{
+    return raw_attack > 0 ? (std::max)(0, raw_attack - defence) : 0;
+}
+
+// EN DOS 0xcb700..0xcb744 and 0xcb973..0xcb99f: the numerical
+// advantage applies only when OS outnumbers Alliance. Two nonempty
+// groups with no positive effect yield zero, not a neutral ratio.
 constexpr double AIGroupStrengthRatio(double own_pair_total, double enemy_pair_total,
     std::size_t own_count, std::size_t enemy_count)
 {
@@ -194,11 +241,11 @@ constexpr double AIGroupStrengthRatio(double own_pair_total, double enemy_pair_t
         return 1.0;
     constexpr double epsilon = 0.000001;
     if (own_pair_total <= epsilon)
-        return enemy_pair_total <= epsilon ? 1.0 : 0.0;
+        return 0.0;
     if (enemy_pair_total <= epsilon)
         return 2.0;
-    const double numbers = own_count > enemy_count
-        ? static_cast<double>(own_count) / static_cast<double>(enemy_count) : 1.0;
-    return (own_pair_total / enemy_pair_total) * numbers;
+    const float numbers = own_count > enemy_count
+        ? static_cast<float>(own_count) / static_cast<float>(enemy_count) : 1.0f;
+    return static_cast<float>((own_pair_total / enemy_pair_total) * numbers);
 }
 }

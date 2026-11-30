@@ -91,6 +91,21 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("UsesRoutedAIJoin(*group) && UsesRoutedAIJoin(*destination)", executor)
         self.assertIn("MoveEnemyToRefuge(enemy, goal)", executor)
 
+    def test_dos_group_score_uses_asymmetric_integer_contributions(self):
+        evaluator = MAP.split("double SpellMap::EstimateAIGroupStrengthRatio(", 1)[1].split(
+            "bool SpellMap::CanEnemyAIGroupRendezvous", 1)[0]
+        self.assertIn("int own_effect = 0;", evaluator)
+        self.assertIn("int enemy_effect = 0;", evaluator)
+        self.assertIn("AIAllianceCompanyFraction(", evaluator)
+        self.assertIn("d->man, d->unit->GetHP(), d->damage_remainder", evaluator)
+        self.assertIn("enemy_effect += spellcross_tactical::AIAlliancePairContribution(alliance_score, health)", evaluator)
+        self.assertIn("own_effect += os_score;", evaluator)
+        self.assertIn("AIAlternateFormContribution(raw_attack, d->GetDefence())", evaluator)
+        self.assertIn("a->unit->isActionTakeOff() || a->unit->isActionLand()", evaluator)
+        self.assertNotIn("a->man", evaluator)
+        self.assertNotIn("MorphUnit(", evaluator)
+        self.assertNotIn("rand(", evaluator)
+
     def test_initial_short_route_is_scoped_to_new_normal_ground_groups(self):
         route = MAP.split("bool SpellMap::CanFormInitialEnemyAIGroup(", 1)[1].split(
             "void SpellMap::BuildEnemyAIGroups()", 1)[0]

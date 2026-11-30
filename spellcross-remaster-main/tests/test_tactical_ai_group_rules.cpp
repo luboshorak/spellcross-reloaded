@@ -21,7 +21,24 @@ static_assert(AICompanyStrengthFraction(1, 0) == 1.0);
 static_assert(AIGroupStrengthRatio(20.0, 20.0, 10, 1) == 10.0);
 static_assert(AIGroupStrengthRatio(20.0, 20.0, 1, 10) == 1.0);
 static_assert(AIGroupStrengthRatio(12.0, 8.0, 2, 2) == 1.5);
-static_assert(AIGroupStrengthRatio(0.0, 0.0, 4, 1) == 1.0);
+static_assert(AIGroupStrengthRatio(0.0, 0.0, 4, 1) == 0.0);
+static_assert(AIGroupPairScore(0, 0) == 0);
+static_assert(AIGroupPairScore(10, 10) == 16);
+static_assert(AIGroupPairScore(17, 10) == 37);
+static_assert(AIGroupPairScore(24, 10) == 100);
+static_assert(AIGroupPairScore(1, 25) == 4);
+static_assert(AIGroupPairScore(1, 25, true) == 11);
+static_assert(AIGroupPairScore(10, 10, true) == 26);
+static_assert(AIGroupPairScore(25, 10, true) == 100);
+static_assert(AIAllianceCompanyFraction(1, 1, 0) == 1.0f);
+static_assert(AIAllianceCompanyFraction(1, 1, 750) == 0.5f);
+static_assert(AIAllianceCompanyFraction(8, 10, 999) == 0.8f);
+static_assert(AIAlliancePairContribution(37, 0.5f) == 18);
+static_assert(AIAlliancePairContribution(4, 0.5f) == 2);
+static_assert(AIAlliancePairContribution(0, 0.8f) == 0);
+static_assert(AIAlternateFormContribution(20, 12) == 8);
+static_assert(AIAlternateFormContribution(0, 0) == 0);
+static_assert(AIAlternateFormContribution(12, 20) == 0);
 static_assert(AIGroupStrengthRatio(0.0, 2.0, 4, 1) == 0.0);
 static_assert(AIGroupStrengthRatio(2.0, 0.0, 1, 4) == 2.0);
 static_assert(AIGroupStrengthRatio(0.0, 0.0, 0, 4) == 1.0);
@@ -162,14 +179,23 @@ int main()
         return 1;
     }
 
-    // Six pairings. The advantage multiplier does not replace the original
-    // Reloaded matchup estimate, which must still affect the result.
+    // Six integer pair contributions. The advantage multiplier is applied
+    // after accumulation, not separately to every pairing.
     const double own = 6.0 + 0.0 + 2.0 + 2.0 + 5.0 + 9.0;
     const double enemy = 1.0 + 3.0 + 0.0 + 4.0 + 2.0 + 8.0;
     const double ratio = AIGroupStrengthRatio(own, enemy, 3, 2);
     if (std::abs(ratio - 2.0) > 1e-9)
     {
         std::cerr << "Unexpected mixed-matchup force ratio: " << ratio << '\n';
+        return 1;
+    }
+    // Same weapon/defence, but damaged Alliance contributes half its score;
+    // OS damage is deliberately not part of this original planning quotient.
+    const int score = AIGroupPairScore(15, 15);
+    const int alliance = AIAlliancePairContribution(score, AIAllianceCompanyFraction(1, 10, 0));
+    if (AIGroupStrengthRatio(score, alliance, 1, 1) != 2.0)
+    {
+        std::cerr << "Unexpected asymmetric health weighting.\n";
         return 1;
     }
     std::cout << "Tactical AI group rules passed.\n";

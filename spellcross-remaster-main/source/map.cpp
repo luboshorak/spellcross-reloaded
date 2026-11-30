@@ -9878,8 +9878,8 @@ MapUnit* SpellMap::FindNearestPlayerUnit(MapXY from, bool require_contact, const
 
 double SpellMap::EstimateAIGroupStrengthRatio(const AITacticalGroup& attackers, const std::vector<MapUnit*>& defenders) const
 {
-    double own_effect = 0.0;
-    double enemy_effect = 0.0;
+    int own_effect = 0;
+    int enemy_effect = 0;
     size_t own_count = 0;
     size_t enemy_count = 0;
     for (auto* d : defenders)
@@ -9894,21 +9894,40 @@ double SpellMap::EstimateAIGroupStrengthRatio(const AITacticalGroup& attackers, 
             continue;
         ++own_count;
 
-        // Keep the existing minimum half-strength contribution for damaged companies.
-        const double ah = spellcross_tactical::AICompanyStrengthFraction(a->man, a->unit->GetHP());
-
         for (auto* d : defenders)
         {
             if (!d || d->is_enemy || d->isDead() || !d->unit)
                 continue;
-            const double dh = spellcross_tactical::AICompanyStrengthFraction(d->man, d->unit->GetHP());
 
-            const double aatk = (double)a->GetAttack(d);
-            const double ddef = (double)(std::max)(1, d->GetDefence());
-            const double datk = (double)d->GetAttack(a);
-            const double adef = (double)(std::max)(1, a->GetDefence());
-            own_effect += ah * (aatk / ddef);
-            enemy_effect += dh * (datk / adef);
+            // EN DOS 0xcb843..0xcb969: integer matchup estimates, only
+            // Alliance's contribution is reduced by the strength fraction.
+            // These are deterministic planning scores, not actual combat.
+            const float health = spellcross_tactical::AIAllianceCompanyFraction(
+                d->man, d->unit->GetHP(), d->damage_remainder);
+            const int alliance_score = spellcross_tactical::AIGroupPairScore(
+                d->GetAttack(a), a->GetDefence(),
+                d->unit->hasFireAttack() && a->unit->isFireSensitive());
+            enemy_effect += spellcross_tactical::AIAlliancePairContribution(alliance_score, health);
+
+            int os_score = spellcross_tactical::AIGroupPairScore(
+                a->GetAttack(d), d->GetDefence(),
+                a->unit->hasFireAttack() && d->unit->isFireSensitive());
+            // DOS 0xcb8a0..0xcb966: if the current form cannot score,
+            // aircraft actions 7/8 can contribute a positive alternate-form
+            // raw attack minus the target's defence, without morphing units.
+            if (os_score == 0 && (a->unit->isActionTakeOff() || a->unit->isActionLand()) &&
+                spelldata && spelldata->units)
+            {
+                SpellUnitRec* alternate = spelldata->units->GetUnit(a->unit->action_params[2]);
+                if (alternate)
+                {
+                    const int raw_attack = d->unit->isAir() ? alternate->attack_air :
+                        (d->unit->isArmored() ? alternate->attack_armored :
+                         (d->unit->isLight() ? alternate->attack_light : 0));
+                    os_score = spellcross_tactical::AIAlternateFormContribution(raw_attack, d->GetDefence());
+                }
+            }
+            own_effect += os_score;
         }
     }
 
@@ -10106,8 +10125,10 @@ void SpellMap::PlanEnemyAIGroups()
     if (alliance.empty())
         return;
 
-    // Original late-battle rule: if the largest remaining Other Side group has
-    // at most two members, every surviving group switches to order 14.
+    // Confirmed EN DOS multi-group branch 0xc8158..0xc82a8: the largest
+    // group, not the total number of companies, gates order 14. DOS also
+    // has a separate single-group branch and routed target selection;
+    // those are not reconstructed by this existing override.
     size_t max_group_size = 0;
     for (const auto& g : enemy_ai_groups)
         max_group_size = (std::max)(max_group_size, g.unit_ids.size());
