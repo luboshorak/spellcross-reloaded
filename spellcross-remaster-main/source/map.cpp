@@ -9773,7 +9773,7 @@ void SpellMap::RefreshEnemyAIGroupStats()
     for (auto& group : enemy_ai_groups)
     {
         int strongest_score = INT_MIN;
-        int leader_score = INT_MIN;
+        int leader_score = INT_MAX;
         group.strongest_unit_id = -1;
         group.leader_unit_id = -1;
         group.strength = 0;
@@ -9785,11 +9785,12 @@ void SpellMap::RefreshEnemyAIGroupStats()
             if (!u || u->isDead() || !u->unit)
                 continue;
 
-            const int atk = (std::max)({ u->GetAttack(MapUnit::TARGET_TYPE::LIGHT),
-                                         u->GetAttack(MapUnit::TARGET_TYPE::ARMOR),
-                                         u->GetAttack(MapUnit::TARGET_TYPE::AIR) });
-            const int hp = (std::max)(1, u->man);
-            const int score = atk + u->GetDefence() + hp;
+            // DOS 0xc73a5..0xc73ce and 0xc74ee: the separate group
+            // power statistic sums light + 2*armour + 2*air attack.
+            const int score = spellcross_tactical::AICompanyPower(
+                u->GetAttack(MapUnit::TARGET_TYPE::LIGHT),
+                u->GetAttack(MapUnit::TARGET_TYPE::ARMOR),
+                u->GetAttack(MapUnit::TARGET_TYPE::AIR));
             group.strength += score;
             group.speed = (std::min)(group.speed,
                 spellcross_tactical::AIBaseTilesPerTurn(u->GetMaxAP(), u->GetWalkAP()));
@@ -9798,8 +9799,8 @@ void SpellMap::RefreshEnemyAIGroupStats()
                 strongest_score = score;
                 group.strongest_unit_id = u->id;
             }
-            const int lscore = u->experience_level * 100000 + u->experience;
-            if (lscore > leader_score)
+            const int lscore = spellcross_tactical::AIGroupLeaderPriority(u->unit->utype);
+            if (lscore < leader_score)
             {
                 leader_score = lscore;
                 group.leader_unit_id = u->id;
@@ -10125,19 +10126,100 @@ void SpellMap::PlanEnemyAIGroups()
     if (alliance.empty())
         return;
 
-    // Confirmed EN DOS multi-group branch 0xc8158..0xc82a8: the largest
-    // group, not the total number of companies, gates order 14. DOS also
-    // has a separate single-group branch and routed target selection;
-    // those are not reconstructed by this existing override.
+    // EN DOS has two late-battle branches: one remaining group with
+    // known Alliance contact (0xc7dc4..0xc7fa7), or multiple groups whose
+    // largest has at most two companies (0xc8158..0xc82a8).
     size_t max_group_size = 0;
     for (const auto& g : enemy_ai_groups)
         max_group_size = (std::max)(max_group_size, g.unit_ids.size());
-    if (max_group_size > 0 && max_group_size <= 2)
+    const bool sole_group = enemy_ai_groups.size() == 1;
+    // Direct sight is our conservative stand-in for the original short
+    // contact-memory flag; this does not remove global strategic targeting.
+    const bool sole_contact = sole_group && GroupHasDirectContact(enemy_ai_groups.front());
+    if (spellcross_tactical::AIUseKamikaze(enemy_ai_groups.size(), max_group_size, sole_contact))
     {
+        struct KnownAllianceGroup
+        {
+            const std::vector<MapUnit*>* members;
+            MapUnit* representative;
+            int power;
+        };
+        std::vector<KnownAllianceGroup> known;
+        // The DOS candidate flag is side-wide, not restricted to the
+        // individual attacking group. Select the strongest visible member
+        // with the recovered weighted power statistic.
+        for (const auto& cluster : alliance)
+        {
+            MapUnit* representative = nullptr;
+            int strongest = INT_MIN;
+            int power = 0;
+            for (auto* u : cluster)
+            {
+                if (!u || u->isDead() || !u->unit)
+                    continue;
+                const int score = spellcross_tactical::AICompanyPower(
+                    u->GetAttack(MapUnit::TARGET_TYPE::LIGHT),
+                    u->GetAttack(MapUnit::TARGET_TYPE::ARMOR),
+                    u->GetAttack(MapUnit::TARGET_TYPE::AIR));
+                power += score;
+                bool visible = false;
+                for (auto* observer : units)
+                {
+                    if (observer && observer->is_enemy && !observer->isDead() && observer->unit &&
+                        unit_view->HasDirectSight(observer, u->coor))
+                    {
+                        visible = true;
+                        break;
+                    }
+                }
+                if (visible && score > strongest)
+                {
+                    representative = u;
+                    strongest = score;
+                }
+            }
+            if (representative)
+                known.push_back({ &cluster, representative, power });
+        }
+
         for (auto& g : enemy_ai_groups)
         {
-            MapXY center = GetAIGroupCenter(g);
-            MapUnit* target = FindNearestPlayerUnit(center, false, nullptr);
+            MapUnit* target = nullptr;
+            if (sole_group && !known.empty())
+            {
+                // Both outcomes of the original 0.8 check write order 14;
+                // select the first known group, replacing it only with a
+                // weaker qualifying group.
+                const KnownAllianceGroup* best = &known.front();
+                for (const auto& candidate : known)
+                    if (candidate.power < best->power &&
+                        spellcross_tactical::AIPreferSoleGroupTarget(best->power, candidate.power,
+                            EstimateAIGroupStrengthRatio(g, *candidate.members)))
+                        best = &candidate;
+                target = best->representative;
+            }
+            else if (!sole_group && !known.empty() && UsesRoutedAIJoin(g))
+            {
+                // 0xc824d..0xc8271 ranks positive route results from the
+                // movement-priority leader to known group representatives.
+                // Reuse JOIN's static hop search once for this group.
+                const auto distances = BuildEnemyAIJoinDistances(g);
+                const auto best = spellcross_tactical::SelectAIRetreatRefuge(known,
+                    [&](const KnownAllianceGroup& candidate, int) {
+                        const MapXY goal = candidate.representative->coor;
+                        if (!IsTacticalMovementTile(goal))
+                            return -1;
+                        return spellcross_tactical::AIJoinApproachSteps(distances, x_size, y_size, goal,
+                            [this](MapXY pos, int dir) { return GetNeighborTile8D(pos, dir); });
+                    });
+                if (best != known.end())
+                    target = best->representative;
+            }
+            // Preserve the established global fallback for no known route,
+            // unusual movement types and the still-unresolved no-contact DOS
+            // branch. Do not make the last enemy passive behind fog of war.
+            if (!target)
+                target = FindNearestPlayerUnit(GetAIGroupCenter(g), false, nullptr);
             SetGroupOrder(g, AIGroupOrder::KAMIKAZE_MOVE_ATTACK, target ? target->id : -1);
             g.contacted = true;
         }
@@ -10476,9 +10558,10 @@ void SpellMap::PlanEnemyAIGroups()
         {
             if (!u || u->isDead() || !u->unit)
                 continue;
-            score += (std::max)({ u->GetAttack(MapUnit::TARGET_TYPE::LIGHT),
-                                  u->GetAttack(MapUnit::TARGET_TYPE::ARMOR),
-                                  u->GetAttack(MapUnit::TARGET_TYPE::AIR) }) + u->GetDefence() + (std::max)(1, u->man);
+            score += spellcross_tactical::AICompanyPower(
+                u->GetAttack(MapUnit::TARGET_TYPE::LIGHT),
+                u->GetAttack(MapUnit::TARGET_TYPE::ARMOR),
+                u->GetAttack(MapUnit::TARGET_TYPE::AIR));
         }
         if (score > principal_strength)
         {

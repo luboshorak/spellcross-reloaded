@@ -6,6 +6,25 @@
 
 using namespace spellcross_tactical;
 
+static_assert(AICompanyPower(10, 20, 30) == 110);
+static_assert(AICompanyPower(20, 0, 0) < AICompanyPower(0, 11, 0));
+static_assert(AICompanyPower(0, 0, 0) == 0);
+static_assert(AIGroupLeaderPriority(0x20) == 0); // ordinary armoured vehicle
+static_assert(AIGroupLeaderPriority(0x12) == 2); // walking infantry
+static_assert(AIGroupLeaderPriority(0x28) == 2); // hover
+static_assert(AIGroupLeaderPriority(0x2a) == 3); // combined movement
+static_assert(AIGroupLeaderPriority(0x04) == 4); // flight
+static_assert(AIGroupLeaderPriority(0x86) == 0); // default DOS mode
+static_assert(AIUseKamikaze(1, 8, true));
+static_assert(!AIUseKamikaze(1, 8, false));
+static_assert(AIUseKamikaze(1, 2, false));
+static_assert(AIUseKamikaze(15, 2, false));
+static_assert(!AIUseKamikaze(2, 3, true));
+static_assert(!AIUseKamikaze(0, 0, true));
+static_assert(AIPreferSoleGroupTarget(90, 60, 0.81));
+static_assert(!AIPreferSoleGroupTarget(90, 60, 0.8));
+static_assert(!AIPreferSoleGroupTarget(90, 100, 2.0));
+
 static_assert(AIBaseTilesPerTurn(49, 7) == 7);
 static_assert(AIBaseTilesPerTurn(49, 6) == 8);
 static_assert(AIBaseTilesPerTurn(6, 7) == 0);
@@ -158,6 +177,13 @@ static bool TestJoinRoutes()
 
 int main()
 {
+    const std::array known_routes{-1, 12, 3, 3};
+    const auto closest = SelectAIRetreatRefuge(known_routes, [](int steps, int) { return steps; });
+    if (closest != known_routes.begin() + 2)
+    {
+        std::cerr << "Unexpected late-battle route target.\n";
+        return 1;
+    }
     if (!TestJoinRoutes())
     {
         std::cerr << "Unexpected result from AI JOIN route selection/arrival.\n";
