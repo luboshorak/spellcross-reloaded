@@ -101,6 +101,57 @@ namespace spellcross_tactical
     // when form comparison returns 1; action 8 (air -> ground) when 2.
     // A legal landing tile and enough AP are checked separately.
     enum class MagotarDecision { None, Land, TakeOff };
+
+    // EN DOS file offsets (not LE object offsets): 0xbef01 (scout),
+    // 0xbf551 (random/10/11/14), 0xc3202 (7/8) call the action-7
+    // eligibility helper 0x5af23. The 2/3 and defence paths instead
+    // call 0xcb467 before committing a combat form.
+    enum class AIFlightPolicy { Disabled, Travel, Combat };
+
+    constexpr bool AIFlightAssaultOrder(unsigned order)
+    {
+        return order == 11 || order == 14;
+    }
+
+    constexpr AIFlightPolicy AIFlightPolicyForOrder(unsigned order, bool engaged)
+    {
+        if (order == 13)
+            return AIFlightPolicy::Disabled;
+        if (order == 1 || order == 6 || order == 7 || order == 8 || order == 10)
+            return AIFlightPolicy::Travel;
+        if (AIFlightAssaultOrder(order))
+            return engaged ? AIFlightPolicy::Combat : AIFlightPolicy::Travel;
+        // Preserve the existing combat behavior for the unresolved 0/9
+        // paths and ordinary attack/defence. Do not invent new transitions.
+        return AIFlightPolicy::Combat;
+    }
+
+    // DOS uses action 7/8, not a hardcoded Magotar type ID. The caller
+    // must verify the reciprocal aircraft definition and action legality.
+    constexpr MagotarDecision AIFlightAction(unsigned action_id, AIFlightPolicy policy,
+        int current_preference = 0, int projected_preference = 0)
+    {
+        if (policy == AIFlightPolicy::Disabled)
+            return MagotarDecision::None;
+        if (policy == AIFlightPolicy::Travel)
+            return action_id == 7 ? MagotarDecision::TakeOff : MagotarDecision::None;
+        if (current_preference != projected_preference)
+            return MagotarDecision::None;
+        if (action_id == 7 && current_preference == 1)
+            return MagotarDecision::TakeOff;
+        if (action_id == 8 && current_preference == 2)
+            return MagotarDecision::Land;
+        return MagotarDecision::None;
+    }
+
+    // Pure movement must not spend AP on a discretionary offensive
+    // special action before executing its assigned route. Ordinary
+    // legal fire remains independent. This is a conservative scheduler
+    // safeguard, not a complete reconstruction of DOS special abilities.
+    constexpr bool AIAllowOffensiveSpecial(unsigned order)
+    {
+        return order != 13 && AIFlightPolicyForOrder(order, true) != AIFlightPolicy::Travel;
+    }
     inline MagotarDecision OriginalMagotarAction(
         int typeId, int formPreference)
     {
