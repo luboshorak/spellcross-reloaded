@@ -110,10 +110,28 @@ class TacticalAIGroupWiring(unittest.TestCase):
                       approach)
         move = MAP.split("bool SpellMap::MoveEnemyToRefuge(", 1)[1].split(
             "bool SpellMap::MoveEnemyRandomly(", 1)[0]
-        self.assertIn("unit_range->FindPathToNeighbor(enemy, goal, 200000)", move)
+        self.assertIn("unit_range->FindPathToNeighbor(enemy, goal, spellcross_tactical::kAIRetreatRouteBudget)", move)
         self.assertIn("path[i].g_cost <= enemy->action_points", move)
         self.assertNotRegex(move, r"action_points\s*=(?!=)")
         self.assertIn("? MoveEnemyToRefuge(enemy, goal) : MoveEnemyToward(enemy, goal, false)", MAP)
+
+    def test_normal_retreat_cannot_complete_by_group_centres_or_replan_after_arrival(self):
+        planning = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1]
+        legacy, active = planning.split("// First resolve groups which already have contact", 1)
+        self.assertIn("(g.order != AIGroupOrder::RETREAT || g.behavior == MapUnitType::NormalUnit)", legacy)
+        active = active.split("if (group.order == AIGroupOrder::RETREAT && group.behavior == MapUnitType::NormalUnit)",
+                              1)[1].split("// Fixed mission-start orders", 1)[0]
+        self.assertIn("const MapXY from = GetAIGroupLeaderPosition(group);", active)
+        self.assertIn("GetAIGroupLeaderPosition(*refuge)", active)
+        self.assertIn("GetAIRetreatProgress(", active)
+        self.assertRegex(active, r"AIRetreatProgress::Arrived\)\s*\{\s*"
+                                 r"SetGroupOrder\(group, AIGroupOrder::STATIC_DEFENCE, group.target_unit_id\);"
+                                 r"\s*continue;")
+        self.assertRegex(active, r"AIRetreatProgress::InProgress\)\s*continue;")
+        self.assertIn("SetGroupOrder(group, AIGroupOrder::NONE, group.target_unit_id);", active)
+        self.assertRegex(planning, r"if \(already_at_refuge\)\s*\{\s*"
+                                   r"SetGroupOrder\(group, AIGroupOrder::STATIC_DEFENCE, target->id\);"
+                                   r"\s*\}\s*else if \(refuge\)")
 
 
 if __name__ == "__main__":

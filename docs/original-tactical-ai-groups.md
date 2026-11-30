@@ -146,7 +146,14 @@ default reporter. The labels and their Reloaded handling are:
   is a Reloaded approximation, not the DOS exposure score. The move follows
   the same destination rule and spends only actual AP. If no route qualifies,
   the existing static/mobile defence fallback applies. Non-normal groups
-  retain their old policy.
+  retain their old policy. An active normal retreat stays committed while
+  the leader has a route to the current refuge leader. If the destination
+  disappears or the route is blocked, the group can replan. Actual arrival
+  is measured between the leaders using the same 1.5-tile approach radius:
+  the group holds for that phase and contact does not immediately overwrite
+  the order. Replanning to a refuge already in reach also selects defence
+  instead of reissuing a zero-length retreat. These are Reloaded consistency
+  safeguards, not reconstructed DOS order-lifetime rules.
 - With `debug_verbose = true`, `debug/debug.log` reports contacted groups'
   ratios plus each planned group's ID, order, membership count, leader,
   strongest member, nominal speed, strength and target IDs.
@@ -166,6 +173,9 @@ mixed matchups, damage and zero-effect cases, and base movement budgets.
 It also covers an impassable barrier, a reachable detour, five/six-step
 boundaries, infantry/vehicle/hover/air terrain and blocked, tied, and
 already-reached retreat destinations.
+It covers the retreat lifecycle as well: a gap within the old six-tile
+band is not an arrival, an open detour keeps the order active, and a
+blocked route or missing refuge allows replanning.
 `test_tactical_ai_group_wiring.py` protects the 15 IDs, the v5+ payload field
 order, post-load refresh, fixed orders, grouping scope and that route
 planning does not write a temporary AP value.

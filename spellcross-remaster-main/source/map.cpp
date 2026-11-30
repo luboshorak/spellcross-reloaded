@@ -10047,11 +10047,13 @@ void SpellMap::PlanEnemyAIGroups()
         return;
     }
 
-    // Complete pending JOIN/RETREAT when the groups have reached each other.
+    // Complete pending JOINs and legacy non-normal retreats. Normal retreats
+    // use their routed destination after JOIN has remapped any group IDs.
     for (size_t i = 0; i < enemy_ai_groups.size(); ++i)
     {
         auto& g = enemy_ai_groups[i];
-        if (g.order != AIGroupOrder::JOIN && g.order != AIGroupOrder::RETREAT)
+        if (g.order != AIGroupOrder::JOIN &&
+            (g.order != AIGroupOrder::RETREAT || g.behavior == MapUnitType::NormalUnit))
             continue;
         AITacticalGroup* dst = FindEnemyAIGroupById(g.target_group_id);
         if (!dst || dst == &g)
@@ -10097,6 +10099,28 @@ void SpellMap::PlanEnemyAIGroups()
         if (seen_target)
             group.target_unit_id = seen_target->id;
 
+        if (group.order == AIGroupOrder::RETREAT && group.behavior == MapUnitType::NormalUnit)
+        {
+            const auto* refuge = FindEnemyAIGroupById(group.target_group_id);
+            MapUnit* leader = GetUnit(group.leader_unit_id);
+            const MapXY from = GetAIGroupLeaderPosition(group);
+            const MapXY goal = refuge && refuge != &group ? GetAIGroupLeaderPosition(*refuge) : MapXY();
+            const auto progress = spellcross_tactical::GetAIRetreatProgress(
+                IsTacticalMovementTile(from) ? from : MapXY(),
+                IsTacticalMovementTile(goal) ? goal : MapXY(), [&] {
+                    return unit_range && !unit_range->FindPathToNeighbor(
+                        leader, goal, spellcross_tactical::kAIRetreatRouteBudget).empty();
+                });
+            if (progress == spellcross_tactical::AIRetreatProgress::Arrived)
+            {
+                SetGroupOrder(group, AIGroupOrder::STATIC_DEFENCE, group.target_unit_id);
+                continue; // Do not immediately overwrite the completed order due to contact.
+            }
+            if (progress == spellcross_tactical::AIRetreatProgress::InProgress)
+                continue; // A valid active retreat stays committed despite continuing contact.
+            SetGroupOrder(group, AIGroupOrder::NONE, group.target_unit_id);
+        }
+
         // Fixed mission-start orders recovered from the executable.
         if (group.order == AIGroupOrder::WAIT_CONTACT)
         {
@@ -10118,9 +10142,8 @@ void SpellMap::PlanEnemyAIGroups()
         const bool committed_move = (group.order == AIGroupOrder::MOVE_TO || group.order == AIGroupOrder::JOIN ||
                                      group.order == AIGroupOrder::RETREAT || group.order == AIGroupOrder::DEEP_SCOUT ||
                                      group.order == AIGroupOrder::MOVE_ATTACK);
-        // Do not let an old move/join/retreat order mask direct aggression.
-        // The player attacking this group records contact even if its members
-        // lack direct sight, so the group must be eligible for replanning.
+        // Routed normal retreats were handled above. Preserve aggression-based
+        // replanning for the other committed moves, including legacy retreats.
         if (committed_move && !direct_contact && !group.contacted)
             continue;
 
@@ -10183,6 +10206,7 @@ void SpellMap::PlanEnemyAIGroups()
         {
             // USTUP stores a friendly group as the destination.
             AITacticalGroup* refuge = nullptr;
+            bool already_at_refuge = false;
             if (group.behavior == MapUnitType::NormalUnit)
             {
                 MapUnit* leader = GetUnit(group.leader_unit_id);
@@ -10192,20 +10216,25 @@ void SpellMap::PlanEnemyAIGroups()
                     // length. Use Reloaded's route AP cost for now, not a guessed
                     // exposure model. Preserve the existing stronger-group rule.
                     auto found = spellcross_tactical::SelectAIRetreatRefuge(enemy_ai_groups,
-                        [&](const AITacticalGroup& other, int max_ap) {
+                        [&](const AITacticalGroup& other, int best_ap) {
                             if (&other == &group || other.unit_ids.empty() ||
                                 other.strength <= group.strength || other.order == AIGroupOrder::SCOUT)
                                 return -1;
                             const MapXY goal = GetAIGroupLeaderPosition(other);
                             if (!IsTacticalMovementTile(goal))
                                 return -1;
-                            if (leader->coor.Distance(goal) <= spellcross_tactical::kAIGroupApproachRadius)
+                            if (spellcross_tactical::HasReachedAIGroupApproach(leader->coor, goal))
                                 return 0;
+                            const int max_ap = (std::min)(best_ap, spellcross_tactical::kAIRetreatRouteBudget);
                             const auto path = unit_range->FindPathToNeighbor(leader, goal, max_ap);
                             return path.empty() ? -1 : path.back().g_cost;
                         });
                     if (found != enemy_ai_groups.end())
+                    {
                         refuge = &*found;
+                        already_at_refuge = spellcross_tactical::HasReachedAIGroupApproach(
+                            leader->coor, GetAIGroupLeaderPosition(*refuge));
+                    }
                 }
             }
             else
@@ -10227,7 +10256,11 @@ void SpellMap::PlanEnemyAIGroups()
                     }
                 }
             }
-            if (refuge)
+            if (already_at_refuge)
+            {
+                SetGroupOrder(group, AIGroupOrder::STATIC_DEFENCE, target->id);
+            }
+            else if (refuge)
             {
                 SetGroupOrder(group, AIGroupOrder::RETREAT, -1, refuge->id);
             }
@@ -10558,7 +10591,7 @@ bool SpellMap::MoveEnemyToRefuge(MapUnit* enemy, MapXY goal)
 
     // Use the same destination radius as the planner, even when the leader
     // occupies the tile or the route initially leads away from that tile.
-    const auto path = unit_range->FindPathToNeighbor(enemy, goal, 200000);
+    const auto path = unit_range->FindPathToNeighbor(enemy, goal, spellcross_tactical::kAIRetreatRouteBudget);
     MapXY advance = enemy->coor;
     for (size_t i = 1; i < path.size() && path[i].g_cost <= enemy->action_points; ++i)
         advance = path[i].pos;

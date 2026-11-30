@@ -12,6 +12,24 @@ namespace spellcross_tactical
 // The original startup check rejects distance or route length >= 6.
 constexpr int kAIInitialGroupDistanceLimit = 6;
 constexpr double kAIGroupApproachRadius = 1.5; // Includes all eight neighbor tiles.
+constexpr int kAIRetreatRouteBudget = 200000; // Multi-turn search, not spendable AP.
+
+inline bool HasReachedAIGroupApproach(MapXY pos, MapXY goal)
+{
+    return pos.IsSelected() && goal.IsSelected() && pos.Distance(goal) <= kAIGroupApproachRadius;
+}
+
+enum class AIRetreatProgress { Replan, InProgress, Arrived };
+
+template <typename HasRoute>
+AIRetreatProgress GetAIRetreatProgress(MapXY leader, MapXY refuge, HasRoute has_route)
+{
+    if (!leader.IsSelected() || !refuge.IsSelected())
+        return AIRetreatProgress::Replan;
+    if (HasReachedAIGroupApproach(leader, refuge))
+        return AIRetreatProgress::Arrived;
+    return has_route() ? AIRetreatProgress::InProgress : AIRetreatProgress::Replan;
+}
 
 // Negative means no route. A candidate already in reach costs zero. With
 // equal costs, retain the first candidate for deterministic planning.

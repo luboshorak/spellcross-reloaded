@@ -91,6 +91,25 @@ static bool TestRetreatRefugeSelection()
     return already_near == near.begin() + 1 && probes == 2;
 }
 
+static bool TestRetreatProgress()
+{
+    const MapXY refuge(5, 4);
+    // Inside the former six-tile completion band, but not next to the
+    // refuge. A route may detour around a river, or be blocked completely.
+    const MapXY across_river(2, 4);
+    if (GetAIRetreatProgress(across_river, refuge, [] { return true; }) != AIRetreatProgress::InProgress ||
+        GetAIRetreatProgress(across_river, refuge, [] { return false; }) != AIRetreatProgress::Replan)
+        return false;
+
+    int route_probes = 0;
+    auto unexpected_probe = [&] { ++route_probes; return false; };
+    return GetAIRetreatProgress({4, 4}, refuge, unexpected_probe) == AIRetreatProgress::Arrived &&
+        GetAIRetreatProgress(refuge, refuge, unexpected_probe) == AIRetreatProgress::Arrived &&
+        GetAIRetreatProgress(across_river, {}, unexpected_probe) == AIRetreatProgress::Replan &&
+        GetAIRetreatProgress({}, refuge, unexpected_probe) == AIRetreatProgress::Replan &&
+        route_probes == 0;
+}
+
 int main()
 {
     if (!TestShortRoutes())
@@ -101,6 +120,11 @@ int main()
     if (!TestRetreatRefugeSelection())
     {
         std::cerr << "Unexpected result from AI retreat refuge selection.\n";
+        return 1;
+    }
+    if (!TestRetreatProgress())
+    {
+        std::cerr << "Unexpected result from AI retreat arrival/continuation.\n";
         return 1;
     }
 
