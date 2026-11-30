@@ -205,8 +205,11 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("SelectAIRetreatRefuge(enemy_ai_groups,", planner)
         self.assertIn("other.strength <= group.strength || other.order == AIGroupOrder::SCOUT", planner)
         self.assertIn("GetAIGroupLeaderPosition(other)", planner)
-        self.assertIn("FindPathToNeighbor(leader, goal, max_ap)", planner)
-        self.assertIn("path.empty() ? -1 : path.back().g_cost", planner)
+        self.assertIn("FindPathToNeighbor(leader, goal,", planner)
+        self.assertIn("spellcross_tactical::kAIRetreatRouteBudget", planner)
+        self.assertIn("AIUnexposedRouteSteps(path,", planner)
+        self.assertIn("ensure_retreat_threat();", planner)
+        self.assertNotIn("FindPathToNeighbor(leader, goal, max_ap)", planner)
         self.assertIn("can_hold_and_fire ? AIGroupOrder::STATIC_DEFENCE : AIGroupOrder::MOBILE_DEFENCE",
                       planner)
         goal = MAP.split("MapXY SpellMap::ResolveEnemyGroupGoal", 1)[1].split(
@@ -214,6 +217,23 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("group.order == AIGroupOrder::RETREAT && group.behavior == MapUnitType::NormalUnit", goal)
         self.assertIn("GetAIGroupLeaderPosition(*target_group)", goal)
         self.assertIn("GetAIGroupCenter(*target_group)", goal)
+
+    def test_retreat_threat_map_uses_alliance_fire_maps_once_without_live_ap_changes(self):
+        plan = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+            "MapXY SpellMap::ResolveEnemyGroupGoal", 1)[0]
+        build = plan.split("auto ensure_retreat_threat = [&]() {", 1)[1].split(
+            "// First resolve groups which already have contact", 1)[0]
+        self.assertIn("if (!retreat_threat.empty())", build)
+        self.assertIn("retreat_threat.assign(tiles.size(), 0)", build)
+        self.assertIn("shooter->is_enemy || shooter->isDead()", build)
+        self.assertIn("shooter->GetMaxFireCount() <= 0", build)
+        self.assertIn("unit_view->CalcAttackRange(shooter, true)", build)
+        self.assertIn("AIAccumulateThreatCoverage(retreat_threat, shooter->attack_map)", build)
+        self.assertNotIn("GetFireCount()", build)
+        self.assertNotRegex(build, r"action_points\s*=(?!=)")
+        self.assertNotIn("HasDirectSight", build)
+        self.assertIn("AIUnexposedRouteSteps(path,", plan)
+        self.assertIn("return index < retreat_threat.size() ? retreat_threat[index] : -1;", plan)
 
     def test_retreat_executes_the_same_approach_using_live_ap(self):
         approach = MAP.split("vector<AStarNode> SpellMap::MoveRange::FindPathToNeighbor", 1)[1].split(

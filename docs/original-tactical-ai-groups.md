@@ -147,6 +147,17 @@ from `0x116c00`. Neither the binary nor its resources are in this change.
   2/3 (`0xc7ce3–0xc7d43`, `0xc952d–0xc958d`). Reloaded does not assign
   9 in its current planner; its legacy handling remains for restored orders
   until the original fallback is understood well enough to change it.
+  A follow-up scan of the same EN executable found no immediate
+  16-bit write of order 9 to the Other Side group order field in
+  the planner or an immediate word-9 store in the tactical AI code
+  range 0xb0000..0xcc000. This is negative evidence only: indirect
+  stores, other code paths and other language builds remain possible.
+  The default execution branch calls `0xc9680` at `0xc3c36`;
+  that helper builds the source roster and the marked target roster
+  (`0xc96a4–0xc9761`), tests `0xcacf5` and pair eligibility
+  (`0xc97ef`, `0xc9821`), then the caller writes order 3 and the
+  representative (`0xc3ccc–0xc3cda`). This does not establish a
+  new order-9 assignment rule. No speculative scout activation is added.
 - **Grouping can require a route, not just proximity.** The startup code
   rejects geometric distance 6 or greater at `0xc67e7–0xc67f6`, then
   takes a mode-dependent branch. Several modes call `0xa477a`, which
@@ -164,8 +175,24 @@ from `0x116c00`. Neither the binary nor its resources are in this change.
   (`0xc8c43–0xc8c75`, helper `0xc9efa–0xc9f82`); the lowest sum wins,
   with route length breaking ties (`0xc8c92–0xc8ca8`). Only a selected
   route with a zero sum leads to order 8 (`0xc8cc4–0xc8cef`); the alternative
-  writes order 4 at `0xc8d13`. The bit count is evidence of a route scoring
-  term, not a verified full model of threats along the route.
+  writes order 4 at `0xc8d13`. The follow-up traced the mask writer:
+  `0xbc238–0xbc253` zeros seven bytes per tile, then
+  `0xbc255–0xbc2b7` enumerates live Alliance slots 0..49 (excluding
+  a flag-0x20 case) and assigns bit `1 << (slot % 8)`, byte
+  `slot / 8`. `0xbc2c3–0xbc2e0` saves the current AP allowance and
+  temporarily copies its adjacent full-allowance byte; `0xbc31c`
+  calls the range helper `0x885f3` in mode 2, and
+  `0xbc340–0xbc35f` ORs that company's bit into every returned tile
+  at tile record +0x15. `0xbc361–0xbc371` restores the allowance.
+  Mode 2 initializes the attack tile list at `0x88825–0x88865`;
+  the same per-tile bits are consumed as Alliance company indices for
+  combat-effect scoring at `0xc4084–0xc40f7` (call `0xca2c1`).
+  Thus the popcount at `0xc9efa` is the number of Alliance firing
+  footprints on a tile, not a generic terrain risk flag. Mode-3
+  route reconstruction at `0xa4ef6–0xa4f30` includes the source
+  and excludes the exact destination. The precise semantics of the
+  excluded unit flag, DOS mode-2 eligibility and every range edge
+  case remain unverified.
 - **Idle tactical orders 10/11 use route-based selection and target claims.**
   In the EN planner, `0xc8dd1–0xc8e39` builds an idle nonempty group list.
   `0xc8edc–0xc8f03` and `0xc9327–0xc934e` call `0xa4874` mode 4
@@ -260,10 +287,24 @@ default reporter. The labels and their Reloaded handling are:
   legal route to the destination leader's tile or its neighborhood, not just
   be able to move partway toward it. The planner keeps the existing rule
   requiring a stronger group, excludes ordinary scouts and ranks the other
-  candidates by movement AP cost, preserving roster order on ties. AP cost
-  is a Reloaded approximation, not the DOS exposure score. The move follows
-  the same destination rule and spends only actual AP. If no route qualifies,
-  the existing static/mobile defence fallback applies. Non-normal groups
+  candidates by the number of steps in their returned path, preserving
+  roster order on ties, but now rejects any newly considered route crossing
+  a projected Alliance firing footprint. A lazy per-phase tile-count map
+  uses the existing AP-independent fire-map worker for living Alliance
+  companies with a usable weapon and nominal fire allowance; overlapping
+  shooters each count once. No direct-visibility filter or current-AP
+  restriction is imposed. The source and attainable approach tile are
+  included (the actual occupied refuge tile is not in the approach path).
+  This is a conservative approximation of the DOS mask and mode-3 route;
+  the selected candidate's existing pathfinder still minimizes AP, and
+  we do not search alternate paths solely to avoid exposure. The existing
+  stronger-refuge guard remains even though this DOS branch itself does
+  not compare power. The move follows the same destination rule and
+  spends only actual AP. Existing active retreats are not revalidated for
+  exposure. If no route qualifies,
+  the existing static/mobile defence fallback applies (DOS writes order 4;
+  Reloaded retains its prior anti-stall exception for short-range troops).
+  Non-normal groups
   retain their old policy. An active normal retreat stays committed while
   the leader has a route to the current refuge leader. If the destination
   disappears or the route is blocked, the group can replan. Actual arrival
@@ -388,5 +429,12 @@ leaders, repeated allowance consumption, exhausted AP, and the scoped
 JOIN path budget without a RETREAT or shooting restriction.
 A runtime comparison should use a fast leader and slower mobile
 companies crossing both ordinary and high-cost terrain.
+The retreat footprint tests cover overlapping shooters, exposed source
+and path tiles, invalid/unreachable paths, a longer safe detour winning
+over a short exposed path and stable tie-breaking. Verify in gameplay
+with Alliance artillery/direct-fire weapons and weak OS groups, comparing
+a safe refuge with a closer refuge under fire. The test should also include
+Alliance units that spent all current AP, because the footprint is a
+nominal projection, not a check of the actual reaction-fire reserve.
 The scoped DOS dispatch observations do not establish full
 execution parity for any of the four attack and scouting orders.

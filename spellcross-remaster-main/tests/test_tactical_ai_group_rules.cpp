@@ -155,6 +155,35 @@ static bool TestRetreatRefugeSelection()
     return already_near == near.begin() + 1 && probes == 2;
 }
 
+static bool TestRetreatThreatCoverage()
+{
+    std::vector<int> threat(7, 0);
+    AIAccumulateThreatCoverage(threat, {0, 5, 6, 0, 0, 0, 0});
+    AIAccumulateThreatCoverage(threat, {0, 0, 5, 0, 0, 0, 0});
+    AIAccumulateThreatCoverage(threat, {5}); // incompatible mask ignored
+    if (threat != std::vector<int>{0, 1, 2, 0, 0, 0, 0})
+        return false;
+    const auto exposure = [&](int tile) {
+        return tile >= 0 && static_cast<std::size_t>(tile) < threat.size() ? threat[tile] : -1;
+    };
+    const std::array<std::vector<int>, 5> candidates{{
+        {0, 1},         // short but under fire
+        {0, 3, 4, 5},   // safe detour
+        {0, 3, 4},      // shorter safe route
+        {0, 6, 5},      // equal safe route: keep first
+        {}              // no route
+    }};
+    const auto best = SelectAIRetreatRefuge(candidates,
+        [&](const auto& path, int) { return AIUnexposedRouteSteps(path, exposure); });
+    return best == candidates.begin() + 2 &&
+        AIUnexposedRouteSteps(std::vector<int>{0, 2}, exposure) == -1 &&
+        AIUnexposedRouteSteps(std::vector<int>{1, 3}, exposure) == -1 &&
+        AIUnexposedRouteSteps(std::vector<int>{0, 7}, exposure) == -1 &&
+        AIUnexposedRouteSteps(std::vector<int>{0, 3}, exposure) == 1 &&
+        AIUnexposedRouteSteps(std::vector<int>{0}, exposure) == -1 &&
+        AIUnexposedRouteSteps(std::vector<int>{}, exposure) == -1;
+}
+
 static bool TestRetreatProgress()
 {
     const MapXY refuge(5, 4);
@@ -243,6 +272,11 @@ int main()
     if (!TestRetreatRefugeSelection())
     {
         std::cerr << "Unexpected result from AI retreat refuge selection.\n";
+        return 1;
+    }
+    if (!TestRetreatThreatCoverage())
+    {
+        std::cerr << "Unexpected result from AI retreat threat coverage.\n";
         return 1;
     }
     if (!TestRetreatProgress())
