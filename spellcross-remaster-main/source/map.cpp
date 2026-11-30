@@ -8016,7 +8016,13 @@ vector<AStarNode> SpellMap::MoveRange::FindPathToward(MapUnit* unit, MapXY targe
 	return FindPathInternal(unit, target, max_ap, true);
 }
 
-vector<AStarNode> SpellMap::MoveRange::FindPathInternal(MapUnit* unit, MapXY target, int max_ap, bool return_best)
+vector<AStarNode> SpellMap::MoveRange::FindPathToNeighbor(MapUnit* unit, MapXY target, int max_ap)
+{
+	return FindPathInternal(unit, target, max_ap, false, spellcross_tactical::kAIGroupApproachRadius);
+}
+
+vector<AStarNode> SpellMap::MoveRange::FindPathInternal(MapUnit* unit, MapXY target,
+	int max_ap, bool return_best, double goal_radius)
 {
 	vector<AStarNode> path;
 	if (!unit || !unit->unit || unit->GetWalkAP() <= 0 ||
@@ -8091,7 +8097,8 @@ vector<AStarNode> SpellMap::MoveRange::FindPathInternal(MapUnit* unit, MapXY tar
 			}
 		}
 
-		if (current_node->pos == target)
+		if (current_node->pos == target ||
+			(goal_radius > 0.0 && current_node->pos.Distance(target) <= goal_radius))
 			return retrace(current_node);
 
 		Sprite* current_spr = map->tiles[map->ConvXY(current_node->pos)].L1;
@@ -8161,7 +8168,11 @@ vector<AStarNode> SpellMap::MoveRange::FindPathInternal(MapUnit* unit, MapXY tar
 			}
 
 			int next_g = current_node->g_cost + (int)round(ap_step * current_node->pos.Distance(n_pos));
-			int next_h = (int)(ap_step_w * neighbor_node->pos.Distance(target));
+			// An approach search ranks retreats by AP cost. Its lower bound
+			// allows for the fastest road discount and per-step rounding.
+			const double heuristic_step = goal_radius > 0.0
+				? (std::max)(0.0, ap_step_w * 0.75 - 1.0) : ap_step_w;
+			int next_h = (int)(heuristic_step * (std::max)(0.0, neighbor_node->pos.Distance(target) - goal_radius));
 			int next_f = next_g + next_h;
 
 			if (max_ap >= 0 && next_g > max_ap)
@@ -9533,6 +9544,13 @@ MapXY SpellMap::GetAIGroupCenter(const AITacticalGroup& group) const
     return MapXY((int)(sx / n), (int)(sy / n));
 }
 
+MapXY SpellMap::GetAIGroupLeaderPosition(const AITacticalGroup& group)
+{
+    MapUnit* leader = GetUnit(group.leader_unit_id);
+    return leader && leader->unit && leader->is_enemy && !leader->isDead()
+        ? leader->coor : MapXY();
+}
+
 MapXY SpellMap::GetAllianceClusterCenter(const std::vector<MapUnit*>& cluster) const
 {
     if (cluster.empty())
@@ -9913,13 +9931,13 @@ bool SpellMap::CanEnemyAIGroupRendezvous(const AITacticalGroup& from, const AITa
         MapUnit* u = GetUnit(uid);
         if (!u || !u->is_enemy || u->isDead() || !u->unit || !u->coor.IsSelected())
             continue;
-        if (u->coor.Distance(goal) <= 1.5)
+        if (u->coor.Distance(goal) <= spellcross_tactical::kAIGroupApproachRadius)
             return true;
         const int max_ap = u->GetMaxAP();
         if (max_ap <= 0 || u->GetWalkAP() <= 0)
             continue;
         const auto path = unit_range->FindPathToward(u, goal, max_ap);
-        if (!path.empty() && path.back().pos.Distance(goal) <= 1.5)
+        if (!path.empty() && path.back().pos.Distance(goal) <= spellcross_tactical::kAIGroupApproachRadius)
             return true;
     }
     return false;
@@ -10165,21 +10183,48 @@ void SpellMap::PlanEnemyAIGroups()
         {
             // USTUP stores a friendly group as the destination.
             AITacticalGroup* refuge = nullptr;
-            double best = 1e30;
-            for (auto& other : enemy_ai_groups)
+            if (group.behavior == MapUnitType::NormalUnit)
             {
-                if (&other == &group || other.unit_ids.empty())
-                    continue;
-                if (other.strength <= group.strength)
-                    continue;
-                MapXY oc = GetAIGroupCenter(other);
-                if (!center.IsSelected() || !oc.IsSelected())
-                    continue;
-                double d = center.Distance(oc);
-                if (d < best)
+                MapUnit* leader = GetUnit(group.leader_unit_id);
+                if (leader && leader->unit && IsTacticalMovementTile(leader->coor) && unit_range)
                 {
-                    best = d;
-                    refuge = &other;
+                    // EN DOS gates RETREAT on a route and scores exposure before
+                    // length. Use Reloaded's route AP cost for now, not a guessed
+                    // exposure model. Preserve the existing stronger-group rule.
+                    auto found = spellcross_tactical::SelectAIRetreatRefuge(enemy_ai_groups,
+                        [&](const AITacticalGroup& other, int max_ap) {
+                            if (&other == &group || other.unit_ids.empty() ||
+                                other.strength <= group.strength || other.order == AIGroupOrder::SCOUT)
+                                return -1;
+                            const MapXY goal = GetAIGroupLeaderPosition(other);
+                            if (!IsTacticalMovementTile(goal))
+                                return -1;
+                            if (leader->coor.Distance(goal) <= spellcross_tactical::kAIGroupApproachRadius)
+                                return 0;
+                            const auto path = unit_range->FindPathToNeighbor(leader, goal, max_ap);
+                            return path.empty() ? -1 : path.back().g_cost;
+                        });
+                    if (found != enemy_ai_groups.end())
+                        refuge = &*found;
+                }
+            }
+            else
+            {
+                // Keep the existing policy for groups with mission-authored behavior.
+                double best = 1e30;
+                for (auto& other : enemy_ai_groups)
+                {
+                    if (&other == &group || other.unit_ids.empty() || other.strength <= group.strength)
+                        continue;
+                    const MapXY oc = GetAIGroupCenter(other);
+                    if (!center.IsSelected() || !oc.IsSelected())
+                        continue;
+                    const double d = center.Distance(oc);
+                    if (d < best)
+                    {
+                        best = d;
+                        refuge = &other;
+                    }
                 }
             }
             if (refuge)
@@ -10334,7 +10379,11 @@ MapXY SpellMap::ResolveEnemyGroupGoal(AITacticalGroup& group)
     if (group.order == AIGroupOrder::JOIN || group.order == AIGroupOrder::RETREAT)
     {
         AITacticalGroup* target_group = FindEnemyAIGroupById(group.target_group_id);
-        return target_group ? GetAIGroupCenter(*target_group) : MapXY();
+        if (!target_group)
+            return MapXY();
+        if (group.order == AIGroupOrder::RETREAT && group.behavior == MapUnitType::NormalUnit)
+            return GetAIGroupLeaderPosition(*target_group);
+        return GetAIGroupCenter(*target_group);
     }
 
     if (group.order == AIGroupOrder::MOVE_TO)
@@ -10443,7 +10492,7 @@ bool SpellMap::MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_r
     // goal is occupied, standing on an adjacent tile is the attainable end.
     if (!stop_in_attack_range &&
         (enemy->coor == goal ||
-         (!tile_free(goal) && enemy->coor.Distance(goal) <= 1.5)))
+         (!tile_free(goal) && enemy->coor.Distance(goal) <= spellcross_tactical::kAIGroupApproachRadius)))
         return false;
 
     std::vector<MapXY> destinations;
@@ -10500,6 +10549,20 @@ bool SpellMap::MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_r
     }
 
     return best_advance.IsSelected() && StartMove_NoRangeCheck(enemy, best_advance);
+}
+
+bool SpellMap::MoveEnemyToRefuge(MapUnit* enemy, MapXY goal)
+{
+    if (!enemy || !goal.IsSelected() || enemy->action_points <= 0)
+        return false;
+
+    // Use the same destination radius as the planner, even when the leader
+    // occupies the tile or the route initially leads away from that tile.
+    const auto path = unit_range->FindPathToNeighbor(enemy, goal, 200000);
+    MapXY advance = enemy->coor;
+    for (size_t i = 1; i < path.size() && path[i].g_cost <= enemy->action_points; ++i)
+        advance = path[i].pos;
+    return advance != enemy->coor && StartMove_NoRangeCheck(enemy, advance);
 }
 
 bool SpellMap::MoveEnemyRandomly(MapUnit* enemy, const AITacticalGroup& group)
@@ -11342,10 +11405,16 @@ bool SpellMap::EnemyTurnStep()
         case AIGroupOrder::DEEP_SCOUT:
         case AIGroupOrder::MOVE_TO:
         case AIGroupOrder::JOIN:
-        case AIGroupOrder::RETREAT:
             goal = ResolveEnemyGroupGoal(*group);
             if (goal.IsSelected())
                 moved = MoveEnemyToward(enemy, goal, false);
+            break;
+
+        case AIGroupOrder::RETREAT:
+            goal = ResolveEnemyGroupGoal(*group);
+            if (goal.IsSelected())
+                moved = group->behavior == MapUnitType::NormalUnit
+                    ? MoveEnemyToRefuge(enemy, goal) : MoveEnemyToward(enemy, goal, false);
             break;
 
         case AIGroupOrder::FREE_ATTACK:

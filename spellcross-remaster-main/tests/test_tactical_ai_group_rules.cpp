@@ -67,11 +67,40 @@ static bool TestShortRoutes()
         !HasShortAIGroupRoute({0, 0}, {0, 12}, double_y, tall);
 }
 
+static bool TestRetreatRefugeSelection()
+{
+    const std::array candidates{-1, 35, 12, 12, 18};
+    const auto best = SelectAIRetreatRefuge(candidates, [](int cost, int budget) {
+        return cost <= budget ? cost : -1;
+    });
+    if (best != candidates.begin() + 2)
+        return false; // blocked candidate skipped, cheapest route wins, tie is stable
+
+    const std::array blocked{-1, -1};
+    if (SelectAIRetreatRefuge(blocked, [](int cost, int) { return cost; }) != blocked.end())
+        return false;
+
+    const std::array near{7, 0, 5};
+    int probes = 0;
+    const auto already_near = SelectAIRetreatRefuge(near, [&](int cost, int budget) {
+        ++probes;
+        if (probes == 2 && budget != 7)
+            return -1; // candidate route searches reuse the incumbent bound
+        return cost;
+    });
+    return already_near == near.begin() + 1 && probes == 2;
+}
+
 int main()
 {
     if (!TestShortRoutes())
     {
         std::cerr << "Unexpected result from short AI group route search.\n";
+        return 1;
+    }
+    if (!TestRetreatRefugeSelection())
+    {
+        std::cerr << "Unexpected result from AI retreat refuge selection.\n";
         return 1;
     }
 

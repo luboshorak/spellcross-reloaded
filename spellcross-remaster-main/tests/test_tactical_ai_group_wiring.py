@@ -86,6 +86,35 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("path[i].g_cost > enemy->action_points", movement)
         self.assertNotRegex(movement, r"action_points\s*=(?!=)")
 
+    def test_normal_retreat_uses_a_reachable_leader_and_preserves_fallback(self):
+        planner = MAP.split("// USTUP stores a friendly group as the destination.", 1)[1].split(
+            "// DOS planner pass around 0x9a243", 1)[0]
+        self.assertIn("if (group.behavior == MapUnitType::NormalUnit)", planner)
+        self.assertIn("SelectAIRetreatRefuge(enemy_ai_groups,", planner)
+        self.assertIn("other.strength <= group.strength || other.order == AIGroupOrder::SCOUT", planner)
+        self.assertIn("GetAIGroupLeaderPosition(other)", planner)
+        self.assertIn("FindPathToNeighbor(leader, goal, max_ap)", planner)
+        self.assertIn("path.empty() ? -1 : path.back().g_cost", planner)
+        self.assertIn("can_hold_and_fire ? AIGroupOrder::STATIC_DEFENCE : AIGroupOrder::MOBILE_DEFENCE",
+                      planner)
+        goal = MAP.split("MapXY SpellMap::ResolveEnemyGroupGoal", 1)[1].split(
+            "MapUnit* SpellMap::SelectGroupAttackTarget", 1)[0]
+        self.assertIn("group.order == AIGroupOrder::RETREAT && group.behavior == MapUnitType::NormalUnit", goal)
+        self.assertIn("GetAIGroupLeaderPosition(*target_group)", goal)
+        self.assertIn("GetAIGroupCenter(*target_group)", goal)
+
+    def test_retreat_executes_the_same_approach_using_live_ap(self):
+        approach = MAP.split("vector<AStarNode> SpellMap::MoveRange::FindPathToNeighbor", 1)[1].split(
+            "vector<AStarNode> SpellMap::MoveRange::FindPathInternal", 1)[0]
+        self.assertIn("FindPathInternal(unit, target, max_ap, false, spellcross_tactical::kAIGroupApproachRadius)",
+                      approach)
+        move = MAP.split("bool SpellMap::MoveEnemyToRefuge(", 1)[1].split(
+            "bool SpellMap::MoveEnemyRandomly(", 1)[0]
+        self.assertIn("unit_range->FindPathToNeighbor(enemy, goal, 200000)", move)
+        self.assertIn("path[i].g_cost <= enemy->action_points", move)
+        self.assertNotRegex(move, r"action_points\s*=(?!=)")
+        self.assertIn("? MoveEnemyToRefuge(enemy, goal) : MoveEnemyToward(enemy, goal, false)", MAP)
+
 
 if __name__ == "__main__":
     unittest.main()

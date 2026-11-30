@@ -5,11 +5,33 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <limits>
 
 namespace spellcross_tactical
 {
 // The original startup check rejects distance or route length >= 6.
 constexpr int kAIInitialGroupDistanceLimit = 6;
+constexpr double kAIGroupApproachRadius = 1.5; // Includes all eight neighbor tiles.
+
+// Negative means no route. A candidate already in reach costs zero. With
+// equal costs, retain the first candidate for deterministic planning.
+template <typename Range, typename RouteCost>
+auto SelectAIRetreatRefuge(Range& candidates, RouteCost route_cost)
+{
+    auto best = candidates.end();
+    int max_cost = (std::numeric_limits<int>::max)();
+    for (auto it = candidates.begin(); it != candidates.end(); ++it)
+    {
+        const int cost = route_cost(*it, max_cost);
+        if (cost < 0 || cost >= max_cost)
+            continue;
+        best = it;
+        max_cost = cost;
+        if (cost == 0)
+            break;
+    }
+    return best;
+}
 
 // Test terrain connectivity within five neighbor steps. This is intentionally
 // based on hop count, not current AP or the cost of the cheapest AP route.
