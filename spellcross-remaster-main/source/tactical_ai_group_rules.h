@@ -283,6 +283,64 @@ constexpr unsigned AIContactAttackOrder(double ratio)
     return ratio > 1.2 ? 2 : (ratio > 0.8 ? 3 : 0);
 }
 
+// EN DOS 0xbde77..0xbdf1d (orders 10/11/14) and
+// 0xbea8d..0xbeb33 (7/8) select two positions on the leader's route.
+// Reloaded routes contain the source at index zero and the attainable
+// endpoint at the last index. Clamp to that endpoint on short routes.
+struct AIGroupWaypointIndices
+{
+    std::size_t leader = 0;
+    std::size_t followers = 0;
+};
+
+constexpr AIGroupWaypointIndices AISelectGroupWaypoints(std::size_t path_size,
+    int group_speed, bool joining)
+{
+    if (path_size <= 1 || group_speed <= 0)
+        return {};
+    const std::size_t end = path_size - 1;
+    const auto speed = static_cast<std::size_t>(group_speed);
+    return { (std::min)(end, speed),
+        (std::min)(end, speed / 2 + (joining ? 6u : 5u)) };
+}
+
+// Original geometric helper 0xa4250 uses the staggered tile coordinates,
+// not Euclidean distance. Opposite row parity adds one only when the
+// even-row tile is at or to the left of the odd-row tile.
+inline int AIGroupTileDistance(MapXY a, MapXY b)
+{
+    if (!a.IsSelected() || !b.IsSelected())
+        return (std::numeric_limits<int>::max)();
+    const int dy = std::abs(a.y - b.y) / 2;
+    if ((a.y & 1) == (b.y & 1))
+        return dy + std::abs(a.x - b.x);
+    if ((a.y & 1) == 0)
+        std::swap(a, b); // a is the odd-row tile
+    return dy + (a.x > b.x ? a.x - b.x : b.x - a.x + 1);
+}
+
+// Followers prefer the last currently reachable path tile within the
+// leader's cohesion radius (JOIN <6, MOVE_TO <5 in the DOS branches).
+// An empty result requests the shared fallback waypoint; index zero
+// means holding position is a valid result, not a path failure.
+template <typename Path, typename Position, typename Cost>
+int AISelectFollowerAdvance(const Path& path, MapXY leader, int remaining_ap,
+    bool joining, Position position, Cost cost)
+{
+    if (!leader.IsSelected() || remaining_ap < 0)
+        return -1;
+    const int radius = joining ? 6 : 5;
+    int selected = -1;
+    for (std::size_t i = 0; i < path.size(); ++i)
+    {
+        if (cost(path[i]) > remaining_ap)
+            break;
+        if (AIGroupTileDistance(position(path[i]), leader) < radius)
+            selected = static_cast<int>(i);
+    }
+    return selected;
+}
+
 // DOS group preparation queues the leader before other companies for
 // orders 1, 7/8 and 10/11/14. Do not reorder the stored membership: roster
 // order remains significant for leader/strongest ties and existing saves.

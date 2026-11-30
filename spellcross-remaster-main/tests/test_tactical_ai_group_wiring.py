@@ -200,6 +200,41 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("SetGroupOrder(*group, AIGroupOrder::NONE, unit->id);", attack)
         self.assertIn("group->order == AIGroupOrder::WAIT_CONTACT", attack)
 
+    def test_shared_group_waypoints_are_phase_local_and_scoped(self):
+        prepare = MAP.split("void SpellMap::PrepareEnemyGroupWaypoints(", 1)[1].split(
+            "bool SpellMap::MoveEnemyGroupFollower(", 1)[0]
+        self.assertIn("if (group.phase_waypoints_prepared)", prepare)
+        self.assertIn("group.unit_ids.size() < 2 || group.speed <= 0", prepare)
+        self.assertIn("!UsesRoutedAIJoin(group)", prepare)
+        self.assertIn("!joining && group.order != AIGroupOrder::MOVE_TO", prepare)
+        self.assertIn("AISelectGroupWaypoints(", prepare)
+        self.assertIn("group.phase_leader_goal = path[indices.leader].pos;", prepare)
+        self.assertIn("group.phase_follower_goal = path[indices.followers].pos;", prepare)
+        follower = MAP.split("bool SpellMap::MoveEnemyGroupFollower(", 1)[1].split(
+            "bool SpellMap::MoveEnemyRandomly(", 1)[0]
+        self.assertIn("AISelectFollowerAdvance(path, leader->coor,", follower)
+        self.assertIn("enemy->action_points, joining", follower)
+        self.assertIn("MoveEnemyToRefuge(enemy, group.phase_follower_goal)", follower)
+        self.assertIn("return enemy->coor != advance && StartMove_NoRangeCheck(enemy, advance);", follower)
+        self.assertNotRegex(follower, r"action_points\s*=(?!=)")
+        reset = MAP.split("void SpellMap::SetGroupOrder(", 1)[1].split("}", 1)[0]
+        turn = MAP.split("void SpellMap::StartEnemyTurn()", 1)[1].split(
+            "void SpellMap::EndEnemyTurn()", 1)[0]
+        for source in (reset, turn):
+            self.assertIn("group.phase_waypoints_prepared = false;", source)
+            self.assertIn("group.phase_leader_goal.Clear();", source)
+            self.assertIn("group.phase_follower_goal.Clear();", source)
+        step = MAP.split("bool SpellMap::EnemyTurnStep()", 1)[1]
+        orders = step.split("case AIGroupOrder::MOVE_TO:", 1)[1].split(
+            "case AIGroupOrder::RETREAT:", 1)[0]
+        self.assertEqual(orders.count("PrepareEnemyGroupWaypoints(*group, goal)"), 2)
+        self.assertEqual(orders.count("MoveEnemyGroupFollower(enemy, *group, goal)"), 2)
+        self.assertIn("MoveEnemyToward(enemy, group->phase_leader_goal, false)", orders)
+        retreat = step.split("case AIGroupOrder::RETREAT:", 1)[1].split(
+            "case AIGroupOrder::NONE:", 1)[0]
+        self.assertNotIn("PrepareEnemyGroupWaypoints", retreat)
+        self.assertNotIn("MoveEnemyGroupFollower", retreat)
+
     def test_initial_short_route_is_scoped_to_new_normal_ground_groups(self):
         route = MAP.split("bool SpellMap::CanFormInitialEnemyAIGroup(", 1)[1].split(
             "void SpellMap::BuildEnemyAIGroups()", 1)[0]

@@ -9504,6 +9504,9 @@ void SpellMap::SetGroupOrder(AITacticalGroup& group, AIGroupOrder order, int tar
     group.target_group_id = target_group_id;
     group.target_point_index = target_point_index;
     group.target_pos.Clear();
+    group.phase_waypoints_prepared = false;
+    group.phase_leader_goal.Clear();
+    group.phase_follower_goal.Clear();
 }
 
 SpellMap::AITacticalGroup* SpellMap::FindEnemyAIGroupForUnit(const MapUnit* unit)
@@ -10934,6 +10937,76 @@ bool SpellMap::MoveEnemyToRefuge(MapUnit* enemy, MapXY goal, int movement_ap_lim
     return advance != enemy->coor && StartMove_NoRangeCheck(enemy, advance);
 }
 
+// Prepare the two shared reference tiles once when this group begins
+// movement, after earlier groups have had a chance to move. A fresh
+// phase/order invalidates them. Ordinary ground JOIN and MOVE_TO only;
+// preserve existing combat, retreat and exceptional movement policies.
+void SpellMap::PrepareEnemyGroupWaypoints(AITacticalGroup& group, MapXY goal)
+{
+    if (group.phase_waypoints_prepared)
+        return;
+    group.phase_waypoints_prepared = true;
+    if (!unit_range || group.unit_ids.size() < 2 || group.speed <= 0 ||
+        !IsTacticalMovementTile(goal) || !UsesRoutedAIJoin(group))
+        return;
+    const bool joining = group.order == AIGroupOrder::JOIN;
+    if (!joining && group.order != AIGroupOrder::MOVE_TO)
+        return;
+    auto* leader = GetUnit(group.leader_unit_id);
+    if (!leader || leader->isDead())
+        return;
+
+    auto path = joining
+        ? unit_range->FindPathToNeighbor(leader, goal, spellcross_tactical::kAIRetreatRouteBudget)
+        : unit_range->FindPath(leader, goal, spellcross_tactical::kAIRetreatRouteBudget);
+    if (path.empty() && !joining)
+        path = unit_range->FindPathToNeighbor(leader, goal, spellcross_tactical::kAIRetreatRouteBudget);
+    if (path.size() < 2)
+        return;
+    const auto indices = spellcross_tactical::AISelectGroupWaypoints(
+        path.size(), group.speed, joining);
+    group.phase_leader_goal = path[indices.leader].pos;
+    group.phase_follower_goal = path[indices.followers].pos;
+}
+
+bool SpellMap::MoveEnemyGroupFollower(MapUnit* enemy, const AITacticalGroup& group, MapXY goal)
+{
+    const bool joining = group.order == AIGroupOrder::JOIN;
+    const auto* leader = GetUnit(group.leader_unit_id);
+    if (!unit_range || !leader || leader->isDead() ||
+        !IsTacticalMovementTile(leader->coor) ||
+        !group.phase_follower_goal.IsSelected())
+    {
+        // Invalid/blocked preparation must not strand the group.
+        return joining ? MoveEnemyToRefuge(enemy, goal) : MoveEnemyToward(enemy, goal, false);
+    }
+
+    auto path = joining
+        ? unit_range->FindPathToNeighbor(enemy, goal, spellcross_tactical::kAIRetreatRouteBudget)
+        : unit_range->FindPath(enemy, goal, spellcross_tactical::kAIRetreatRouteBudget);
+    if (path.empty() && !joining)
+        path = unit_range->FindPathToNeighbor(enemy, goal, spellcross_tactical::kAIRetreatRouteBudget);
+    if (path.size() == 1)
+        return false; // already at the attainable objective
+
+    // DOS 0xbf811..0xbf887 / 0xc3940..0xc39b9: use a reachable
+    // path tile near the leader's live position, otherwise the shared
+    // farther reference tile. All path costs and AP are still real.
+    const int index = spellcross_tactical::AISelectFollowerAdvance(path, leader->coor,
+        enemy->action_points, joining,
+        [](const AStarNode& step) { return step.pos; },
+        [](const AStarNode& step) { return step.g_cost; });
+    if (index >= 0)
+    {
+        const auto advance = path[static_cast<std::size_t>(index)].pos;
+        return enemy->coor != advance && StartMove_NoRangeCheck(enemy, advance);
+    }
+
+    // Try the same precomputed forward reference for disconnected or
+    // lagging followers. Live blockers/terrain and AP remain enforced.
+    return MoveEnemyToRefuge(enemy, group.phase_follower_goal);
+}
+
 bool SpellMap::MoveEnemyRandomly(MapUnit* enemy, const AITacticalGroup& group)
 {
     (void)group;
@@ -11006,6 +11079,9 @@ void SpellMap::StartEnemyTurn()
     // DOS AI plans for a group first and its member companies execute that plan.
     for (auto& group : enemy_ai_groups)
     {
+        group.phase_waypoints_prepared = false;
+        group.phase_leader_goal.Clear();
+        group.phase_follower_goal.Clear();
         spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
             "Group plan id=%d order=%u companies=%llu leader=%d strongest=%d base_tiles=%d strength=%d target_unit=%d target_group=%d target_point=%d",
             group.id, static_cast<unsigned int>(group.order),
@@ -11777,10 +11853,23 @@ bool SpellMap::EnemyTurnStep()
 
         case AIGroupOrder::SCOUT:
         case AIGroupOrder::DEEP_SCOUT:
-        case AIGroupOrder::MOVE_TO:
             goal = ResolveEnemyGroupGoal(*group);
             if (goal.IsSelected())
                 moved = MoveEnemyToward(enemy, goal, false);
+            break;
+
+        case AIGroupOrder::MOVE_TO:
+            goal = ResolveEnemyGroupGoal(*group);
+            if (goal.IsSelected())
+            {
+                PrepareEnemyGroupWaypoints(*group, goal);
+                if (group->phase_leader_goal.IsSelected() && enemy->id == group->leader_unit_id)
+                    moved = MoveEnemyToward(enemy, group->phase_leader_goal, false);
+                else if (group->phase_follower_goal.IsSelected())
+                    moved = MoveEnemyGroupFollower(enemy, *group, goal);
+                else
+                    moved = MoveEnemyToward(enemy, goal, false);
+            }
             break;
 
         case AIGroupOrder::JOIN:
@@ -11793,11 +11882,17 @@ bool SpellMap::EnemyTurnStep()
                 {
                     // The DOS 7/8 preparation branch exempts RETREAT
                     // from the leader's group-speed AP clamp.
-                    const int movement_ap_limit = enemy->id == group->leader_unit_id
-                        ? spellcross_tactical::AIJoinLeaderMovementAP(group->speed,
-                            enemy->GetWalkAP(), enemy->GetMaxAP(), enemy->action_points)
-                        : -1;
-                    moved = MoveEnemyToRefuge(enemy, goal, movement_ap_limit);
+                    PrepareEnemyGroupWaypoints(*group, goal);
+                    if (enemy->id == group->leader_unit_id)
+                    {
+                        const int movement_ap_limit = spellcross_tactical::AIJoinLeaderMovementAP(group->speed,
+                            enemy->GetWalkAP(), enemy->GetMaxAP(), enemy->action_points);
+                        // Preserve the routed JOIN leader's actual AP-limited
+                        // approach; the prepared near waypoint is advisory here.
+                        moved = MoveEnemyToRefuge(enemy, goal, movement_ap_limit);
+                    }
+                    else
+                        moved = MoveEnemyGroupFollower(enemy, *group, goal);
                 }
                 else
                     moved = MoveEnemyToward(enemy, goal, false);

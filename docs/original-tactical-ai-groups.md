@@ -103,6 +103,25 @@ from `0x116c00`. Neither the binary nor its resources are in this change.
   not a blanket cap on every unit or every movement order. The
   remaining shared waypoint/follower selection and sort key need
   additional analysis.
+  The next pass identified the two route references in the 10/11/14
+  preparation (`0xbde77–0xbdf1d`) and 7/8 preparation
+  (`0xbea8d–0xbeb33`): one at group speed, the other at
+  floor(speed/2)+5 or +6 respectively, clamped to the last available
+  route entry on shorter paths. The original mode-3 route array includes
+  its source and omits the exact destination (`0xa4ef6–0xa4f30`).
+  In order 10/11/14 execution, the leader first uses the nearer
+  reference (`0xbf5ed–0xbf603`), then updates the current leader
+  tile (`0xbf7a3–0xbf7a9`). A follower walks its own route and retains
+  the last qualifying tile less than 5 from that live leader
+  (`0xbf7bb–0xbf862`); failing that, it tries the second reference
+  (`0xbf864–0xbf887`). The corresponding JOIN/RETREAT code
+  (`0xc35f8–0xc360e`, `0xc38d8`, `0xc38ea–0xc39b9`)
+  uses a distance less than 6. The original distance routine
+  `0xa4250–0xa435e` is a parity-sensitive integer staggered distance:
+  same parity uses abs(dx)+abs(dy)/2; for opposite parity orient the
+  odd-row position first, adding one when its x is at or left of the
+  even-row position. The tile-eligibility flags and the exact behavior
+  of fallback helper `0xa32ff` remain only partially understood.
 - **The separate power and leader statistics are also reconstructed.**
   `0xc74ee–0xc7542` calls `0xaa7e0` for weapon indices 0/1/2,
   returning their weighted sum 1:2:2. The weapon indices correspond
@@ -383,8 +402,8 @@ default reporter. The labels and their Reloaded handling are:
 - **Group movement follow-up:** orders 1, 7/8 and 10/11/14 put their
   live leader first in the per-phase execution list without changing
   persistent group membership order. The other members retain roster
-  order; their DOS-specific sorting and shared waypoint calculation
-  are not ported. For routed normal ground JOIN, the leader's movement
+  order; their DOS-specific sorting remains unported. Shared waypoints
+  are now partially reconstructed in the follow-up below. For routed normal ground JOIN, the leader's movement
   preview is limited to the remaining portion of group speed times
   its ordinary movement AP. Already spent AP is subtracted so repeated
   callbacks cannot reset the allowance; actual AP is not modified
@@ -394,6 +413,26 @@ default reporter. The labels and their Reloaded handling are:
   of the DOS allowance byte. Followers, RETREAT and all other orders
   retain their previous movement budgets. Special and mixed movement
   groups retain their previous JOIN movement policy. No save changes.
+- **Shared route reference follow-up:** a normal mobile ground group
+  with at least two members and a valid JOIN or MOVE_TO objective
+  lazily prepares the two reference tiles from the leader's actual
+  multi-turn path on its first movement attempt. The cache is reset
+  on a new order and enemy phase, and not serialized. MOVE_TO's leader
+  uses the near reference; JOIN keeps its existing AP-limited approach
+  to avoid prematurely treating an intermediate tile as a rendezvous.
+  Followers choose the last affordable tile on their own objective
+  route within the recovered staggered distance of the live leader
+  (<6 for JOIN, <5 for MOVE_TO); if no tile qualifies they try the
+  second shared reference. An affordable current tile is allowed to
+  mean hold, while an invalid leader or unavailable prepared route
+  falls back to the existing policy. Reloaded paths include their
+  attainable endpoint, so index clamping is a translation, not a
+  literal DOS route-array copy. Live AP, collision rules, attack-first
+  execution and reaction fire remain unchanged. RETREAT, attack
+  orders 11/14 and exceptional movement types retain their previous
+  execution; they need separate gameplay validation before extending
+  this change. The DOS follower sort key and retry/requeue sequence
+  are not yet reconstructed.
 - **Targeted order lifecycle follow-up:** before copying current sight
   into the target field, keep existing free/bound attacks with a
   living Alliance representative. This also prevents an unrelated
@@ -478,5 +517,11 @@ boundaries (including the original float-to-double promotion). A
 live regression should compare a persistent attack with two Alliance
 clusters in sight, then destroy its assigned representative and verify
 new assignment with and without fresh contact.
+Shared waypoint tests cover both reference offsets, short/empty paths,
+the original parity-sensitive distance, affordable last follower tile,
+the two radii, holding position and missing/lagging followers. A live
+test should compare mixed-speed ordinary ground groups on a long route,
+including an obstructed bridge, a leader lost to reaction fire, and
+an older tactical save. No save-layout changes were made.
 The scoped DOS dispatch observations do not establish full
 execution parity for any of the four attack and scouting orders.
