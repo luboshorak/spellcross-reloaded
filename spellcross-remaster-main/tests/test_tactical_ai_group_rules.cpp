@@ -110,8 +110,42 @@ static bool TestRetreatProgress()
         route_probes == 0;
 }
 
+static bool TestJoinRoutes()
+{
+    auto neighbor = [](MapXY p, int dir) {
+        switch (dir)
+        {
+        case 0: return MapXY(p.x + 1, p.y);
+        case 1: return MapXY(p.x - 1, p.y);
+        case 2: return MapXY(p.x, p.y + 1);
+        case 3: return MapXY(p.x, p.y - 1);
+        default: return MapXY{};
+        }
+    };
+    const MapXY from(2, 1), across(4, 1), farther(2, 4);
+    auto wall = [](MapXY p) { return p.x != 3; };
+    auto bridge = [](MapXY p) { return p.x != 3 || p.y == 8; };
+    const auto blocked = BuildAIJoinDistances(from, 10, 10, neighbor, wall);
+    const auto detour = BuildAIJoinDistances(from, 10, 10, neighbor, bridge);
+    const int across_steps = AIJoinApproachSteps(detour, 10, 10, across, neighbor);
+    const int nearer_route = AIJoinApproachSteps(detour, 10, 10, farther, neighbor);
+    return AIJoinApproachSteps(blocked, 10, 10, across, neighbor) == -1 &&
+        across_steps > nearer_route && nearer_route == 2 &&
+        AIJoinApproachSteps(detour, 10, 10, {2, 2}, neighbor) == 0 &&
+        AIJoinApproachSteps(detour, 10, 10, {-1, 0}, neighbor) == -1 &&
+        AIJoinPairSteps(-1, -1) == -1 && AIJoinPairSteps(-1, 8) == 8 &&
+        AIJoinPairSteps(10, -1) == 10 && AIJoinPairSteps(12, 5) == 5 &&
+        !HasReachedAIGroupApproach(from, across) &&
+        HasReachedAIGroupApproach(from, {2, 2});
+}
+
 int main()
 {
+    if (!TestJoinRoutes())
+    {
+        std::cerr << "Unexpected result from AI JOIN route selection/arrival.\n";
+        return 1;
+    }
     if (!TestShortRoutes())
     {
         std::cerr << "Unexpected result from short AI group route search.\n";

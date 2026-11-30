@@ -9943,13 +9943,61 @@ bool SpellMap::CanEnemyAIGroupRendezvous(const AITacticalGroup& from, const AITa
     return false;
 }
 
+bool SpellMap::UsesRoutedAIJoin(const AITacticalGroup& group)
+{
+    if (group.behavior != MapUnitType::NormalUnit || group.unit_ids.empty() ||
+        !IsTacticalMovementTile(GetAIGroupLeaderPosition(group)))
+        return false;
+    for (int uid : group.unit_ids)
+    {
+        MapUnit* u = GetUnit(uid);
+        if (!u || !u->is_enemy || u->isDead() || !u->unit ||
+            u->unit->isAir() || u->unit->isFly() || u->unit->usingTeleportMove() ||
+            u->GetWalkAP() <= 0)
+            return false;
+    }
+    return true;
+}
+
+std::vector<int> SpellMap::BuildEnemyAIJoinDistances(const AITacticalGroup& group)
+{
+    MapUnit* leader = GetUnit(group.leader_unit_id);
+    if (!leader || !leader->unit || !IsTacticalMovementTile(leader->coor))
+        return {};
+    const bool hover = leader->unit->isHover();
+    const bool walk = leader->unit->isWalk();
+    return spellcross_tactical::BuildAIJoinDistances(leader->coor, x_size, y_size,
+        [this](MapXY pos, int dir) { return GetNeighborTile8D(pos, dir); },
+        [&](MapXY pos) {
+            return IsTacticalMovementTile(pos) &&
+                spellcross_tactical::IsMovementTerrainPassable(tiles[ConvXY(pos)].flags, hover, false, walk);
+        });
+}
+
+int SpellMap::EnemyAIJoinApproachSteps(const std::vector<int>& distances, const AITacticalGroup& target)
+{
+    const MapXY goal = GetAIGroupLeaderPosition(target);
+    if (!IsTacticalMovementTile(goal))
+        return -1;
+    return spellcross_tactical::AIJoinApproachSteps(distances, x_size, y_size, goal,
+        [this](MapXY pos, int dir) { return GetNeighborTile8D(pos, dir); });
+}
+
+bool SpellMap::CanRouteEnemyAIJoin(const AITacticalGroup& a, const AITacticalGroup& b)
+{
+    // Revalidate an active order against static terrain. Live blockers can
+    // delay execution, but are not evidence that a bridge/route is gone.
+    if (EnemyAIJoinApproachSteps(BuildEnemyAIJoinDistances(a), b) >= 0)
+        return true;
+    return EnemyAIJoinApproachSteps(BuildEnemyAIJoinDistances(b), a) >= 0;
+}
+
 void SpellMap::ConsolidateIdleEnemyGroups()
 {
-    // SPELCROS.EXE 0x9ac57: collect all live groups with no order and fewer
-    // than 20 companies, calculate pairwise tactical distance, sort by
-    // distance and join the nearest still-free pair when their combined size
-    // does not exceed 20.  Both groups receive order 7 and point at each
-    // other; the normal JOIN completion merges them once they meet.
+    // EN DOS 0xc9ab3..0xc9bd8: one idle consolidation branch ranks pairs
+    // by a route result and can assign reciprocal JOIN orders. For normal
+    // mobile ground groups use terrain-only leader approach hop counts as
+    // an approximation; keep the existing special-group policy and size cap.
     struct Pair
     {
         int a = -1;
@@ -9968,6 +10016,26 @@ void SpellMap::ConsolidateIdleEnemyGroups()
     if (idle.size() <= 1)
         return;
 
+    // Keep only pair scores, not a full map per leader. Each eligible
+    // leader floods once, so this does not pathfind separately for every pair.
+    std::vector<uint8_t> routed(idle.size(), 0);
+    for (size_t i = 0; i < idle.size(); ++i)
+        routed[i] = UsesRoutedAIJoin(enemy_ai_groups[idle[i]]);
+    std::vector<std::vector<int>> routes(idle.size(), std::vector<int>(idle.size(), -1));
+    for (size_t i = 0; i < idle.size(); ++i)
+    {
+        if (!routed[i])
+            continue;
+        const auto distances = BuildEnemyAIJoinDistances(enemy_ai_groups[idle[i]]);
+        for (size_t j = 0; j < idle.size(); ++j)
+        {
+            if (i == j || !routed[j] ||
+                enemy_ai_groups[idle[i]].unit_ids.size() + enemy_ai_groups[idle[j]].unit_ids.size() > 20)
+                continue;
+            routes[i][j] = EnemyAIJoinApproachSteps(distances, enemy_ai_groups[idle[j]]);
+        }
+    }
+
     std::vector<Pair> pairs;
     for (size_t ia = 0; ia < idle.size(); ++ia)
     {
@@ -9979,10 +10047,17 @@ void SpellMap::ConsolidateIdleEnemyGroups()
             const MapXY cb = GetAIGroupCenter(enemy_ai_groups[idle[ib]]);
             if (!cb.IsSelected())
                 continue;
-            pairs.push_back({ idle[ia], idle[ib], ca.Distance(cb) });
+            if (routed[ia] && routed[ib])
+            {
+                const int steps = spellcross_tactical::AIJoinPairSteps(routes[ia][ib], routes[ib][ia]);
+                if (steps >= 0)
+                    pairs.push_back({ idle[ia], idle[ib], static_cast<double>(steps) });
+            }
+            else
+                pairs.push_back({ idle[ia], idle[ib], ca.Distance(cb) });
         }
     }
-    std::sort(pairs.begin(), pairs.end(), [](const Pair& x, const Pair& y)
+    std::stable_sort(pairs.begin(), pairs.end(), [](const Pair& x, const Pair& y)
     {
         return x.distance < y.distance;
     });
@@ -10006,9 +10081,10 @@ void SpellMap::ConsolidateIdleEnemyGroups()
         if (a.unit_ids.size() + b.unit_ids.size() > 20)
             continue;
 
-        // For already-near dynamic groups, don't pair across a local obstacle.
-        // Far pairs keep the existing multi-turn behavior.
-        if (p.distance < 6.0 && a.behavior == MapUnitType::NormalUnit && b.behavior == MapUnitType::NormalUnit &&
+        // Special/mixed pairs keep the previous nearby dynamic-group guard.
+        // Routed pairs have already been checked, including multi-turn detours.
+        if (!(UsesRoutedAIJoin(a) && UsesRoutedAIJoin(b)) &&
+            p.distance < 6.0 && a.behavior == MapUnitType::NormalUnit && b.behavior == MapUnitType::NormalUnit &&
             !CanEnemyAIGroupRendezvous(a, b) && !CanEnemyAIGroupRendezvous(b, a))
             continue;
 
@@ -10056,23 +10132,48 @@ void SpellMap::PlanEnemyAIGroups()
             (g.order != AIGroupOrder::RETREAT || g.behavior == MapUnitType::NormalUnit))
             continue;
         AITacticalGroup* dst = FindEnemyAIGroupById(g.target_group_id);
-        if (!dst || dst == &g)
+        if (!dst || dst == &g || dst->unit_ids.empty())
         {
             SetGroupOrder(g, AIGroupOrder::NONE);
             continue;
         }
-        MapXY a = GetAIGroupCenter(g), b = GetAIGroupCenter(*dst);
-        if (a.IsSelected() && b.IsSelected() && a.Distance(b) < 6.0)
+        const bool routed_join = g.order == AIGroupOrder::JOIN &&
+            UsesRoutedAIJoin(g) && UsesRoutedAIJoin(*dst);
+        bool reached = false;
+        if (routed_join)
+        {
+            if (g.unit_ids.size() + dst->unit_ids.size() > 20)
+            {
+                SetGroupOrder(g, AIGroupOrder::NONE);
+                continue;
+            }
+            reached = spellcross_tactical::HasReachedAIGroupApproach(
+                GetAIGroupLeaderPosition(g), GetAIGroupLeaderPosition(*dst));
+            if (!reached)
+            {
+                if (!CanRouteEnemyAIJoin(g, *dst))
+                    SetGroupOrder(g, AIGroupOrder::NONE);
+                continue; // A route is permission to move, not evidence of arrival.
+            }
+        }
+        else
+        {
+            MapXY a = GetAIGroupCenter(g), b = GetAIGroupCenter(*dst);
+            reached = a.IsSelected() && b.IsSelected() && a.Distance(b) < 6.0;
+        }
+        if (reached)
         {
             if (g.order == AIGroupOrder::JOIN)
             {
-                if (g.behavior == MapUnitType::NormalUnit && dst->behavior == MapUnitType::NormalUnit &&
+                if (!routed_join && g.behavior == MapUnitType::NormalUnit && dst->behavior == MapUnitType::NormalUnit &&
                     !CanEnemyAIGroupRendezvous(g, *dst) && !CanEnemyAIGroupRendezvous(*dst, g))
                 {
                     SetGroupOrder(g, AIGroupOrder::NONE);
                     continue;
                 }
                 const int source_id = g.id;
+                if (routed_join && dst->order == AIGroupOrder::JOIN && dst->target_group_id == source_id)
+                    SetGroupOrder(*dst, AIGroupOrder::NONE, dst->target_unit_id);
                 dst->unit_ids.insert(dst->unit_ids.end(), g.unit_ids.begin(), g.unit_ids.end());
                 dst->contacted = dst->contacted || g.contacted;
                 g.unit_ids.clear();
@@ -10415,6 +10516,8 @@ MapXY SpellMap::ResolveEnemyGroupGoal(AITacticalGroup& group)
         if (!target_group)
             return MapXY();
         if (group.order == AIGroupOrder::RETREAT && group.behavior == MapUnitType::NormalUnit)
+            return GetAIGroupLeaderPosition(*target_group);
+        if (group.order == AIGroupOrder::JOIN && UsesRoutedAIJoin(group) && UsesRoutedAIJoin(*target_group))
             return GetAIGroupLeaderPosition(*target_group);
         return GetAIGroupCenter(*target_group);
     }
@@ -11437,11 +11540,20 @@ bool SpellMap::EnemyTurnStep()
         case AIGroupOrder::SCOUT:
         case AIGroupOrder::DEEP_SCOUT:
         case AIGroupOrder::MOVE_TO:
-        case AIGroupOrder::JOIN:
             goal = ResolveEnemyGroupGoal(*group);
             if (goal.IsSelected())
                 moved = MoveEnemyToward(enemy, goal, false);
             break;
+
+        case AIGroupOrder::JOIN:
+        {
+            const auto* destination = FindEnemyAIGroupById(group->target_group_id);
+            goal = ResolveEnemyGroupGoal(*group);
+            if (goal.IsSelected())
+                moved = destination && UsesRoutedAIJoin(*group) && UsesRoutedAIJoin(*destination)
+                    ? MoveEnemyToRefuge(enemy, goal) : MoveEnemyToward(enemy, goal, false);
+            break;
+        }
 
         case AIGroupOrder::RETREAT:
             goal = ResolveEnemyGroupGoal(*group);

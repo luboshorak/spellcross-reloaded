@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <limits>
+#include <vector>
 
 namespace spellcross_tactical
 {
@@ -49,6 +50,74 @@ auto SelectAIRetreatRefuge(Range& candidates, RouteCost route_cost)
             break;
     }
     return best;
+}
+
+// Terrain-only hop distances for dynamic JOIN. A single flood per leader
+// supplies all candidate destinations; transient unit occupancy is ignored.
+template <typename Neighbor, typename Passable>
+std::vector<int> BuildAIJoinDistances(MapXY from, int width, int height,
+    Neighbor neighbor, Passable passable)
+{
+    if (width <= 0 || height <= 0)
+        return {};
+    std::vector<int> distance(static_cast<std::size_t>(width) * height, -1);
+    auto inside = [&](MapXY pos) {
+        return pos.IsSelected() && pos.x < width && pos.y < height;
+    };
+    auto index = [&](MapXY pos) {
+        return static_cast<std::size_t>(pos.y) * width + pos.x;
+    };
+    if (!inside(from))
+        return distance;
+    std::vector<MapXY> queue{from};
+    distance[index(from)] = 0;
+    for (std::size_t head = 0; head < queue.size(); ++head)
+    {
+        const MapXY pos = queue[head];
+        for (int dir = 0; dir < 8; ++dir)
+        {
+            const MapXY next = neighbor(pos, dir);
+            if (!inside(next) || !passable(next) || distance[index(next)] >= 0)
+                continue;
+            distance[index(next)] = distance[index(pos)] + 1;
+            queue.push_back(next);
+        }
+    }
+    return distance;
+}
+
+template <typename Neighbor>
+int AIJoinApproachSteps(const std::vector<int>& distance, int width, int height,
+    MapXY goal, Neighbor neighbor)
+{
+    auto at = [&](MapXY pos) {
+        if (!pos.IsSelected() || pos.x >= width || pos.y >= height)
+            return -1;
+        const auto i = static_cast<std::size_t>(pos.y) * width + pos.x;
+        return i < distance.size() ? distance[i] : -1;
+    };
+    if (!goal.IsSelected() || goal.x >= width || goal.y >= height)
+        return -1;
+    int best = at(goal);
+    for (int dir = 0; dir < 8; ++dir)
+    {
+        const int steps = at(neighbor(goal, dir));
+        if (steps >= 0 && (best < 0 || steps < best))
+            best = steps;
+    }
+    return best;
+}
+
+// A rendezvous is feasible if at least one of the reciprocal leaders can
+// approach the other. The reachable leader can close the gap even if the
+// other movement class cannot cross the same terrain.
+constexpr int AIJoinPairSteps(int a_to_b, int b_to_a)
+{
+    if (a_to_b < 0)
+        return b_to_a;
+    if (b_to_a < 0)
+        return a_to_b;
+    return (std::min)(a_to_b, b_to_a);
 }
 
 // Test terrain connectivity within five neighbor steps. This is intentionally
