@@ -449,6 +449,13 @@ constexpr bool AILateAttackAllowed(unsigned order, bool local_contact)
     return order != 12 && (order != 13 || local_contact);
 }
 
+// A hold order may change form on its own tile, but must not turn a
+// blocked landing site into an unrelated movement order.
+constexpr bool AIOrderAllowsLandingRelocation(unsigned order)
+{
+    return order != 4 && order != 12 && order != 13;
+}
+
 // Runtime identity is a cohort of company IDs, independent of the
 // representative used by movement and legacy disk saves.
 constexpr bool AIOrderTracksAllianceGroup(unsigned order)
