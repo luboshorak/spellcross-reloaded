@@ -435,8 +435,42 @@ static bool TestAllianceTargetIdentity()
         !AIOrderTracksAllianceGroup(7) && !AIOrderTracksAllianceGroup(8);
 }
 
+static bool TestContactMemory()
+{
+    AIContactMemory memory;
+    if (memory.Known() || memory.HasPosition())
+        return false;
+    memory.Observe({2, 3});
+    if (memory.recent != 2 || memory.remembered != 10 ||
+        !memory.Known() || !memory.last_position.IsEqual(2, 3))
+        return false;
+    memory.Age();
+    if (!memory.Known() || memory.recent != 1 || memory.remembered != 9)
+        return false;
+    memory.Age();
+    if (memory.Known() || !memory.HasPosition() || memory.remembered != 8)
+        return false;
+    // Incoming fire refreshes a position, not the short visibility flag.
+    memory.Observe({4, 5}, false);
+    if (memory.Known() || memory.remembered != 10 || !memory.last_position.IsEqual(4, 5))
+        return false;
+    for (int i = 0; i < 10; ++i)
+        memory.Age();
+    if (memory.Known() || memory.HasPosition() || memory.last_position.IsSelected())
+        return false;
+    memory.Age();
+    memory.Observe({6, 7});
+    return memory.Known() && memory.HasPosition() && memory.recent == 2 &&
+        memory.remembered == 10 && memory.last_position.IsEqual(6, 7);
+}
+
 int main()
 {
+    if (!TestContactMemory())
+    {
+        std::cerr << "Unexpected Alliance contact memory lifecycle.\n";
+        return 1;
+    }
     if (!TestAllianceTargetIdentity())
     {
         std::cerr << "Unexpected Alliance target cohort identity.\n";

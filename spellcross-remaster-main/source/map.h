@@ -30,6 +30,7 @@
 #include "spell_map_event.h"
 #include "tactical_box_selection.h"
 #include "tactical_reaction_fire_mode.h"
+#include "tactical_ai_group_rules.h"
 
 #include "wx/dcbuffer.h"
 
@@ -306,6 +307,22 @@ public:
         bool ai_advance_combat = false;
         std::vector<MapXY> ai_advance_visited;
 
+        struct AIAllianceContact
+        {
+            int unit_id = -1;
+            spellcross_tactical::AIContactMemory memory;
+        };
+        // One side-wide contact record per Alliance company, not player fog.
+        std::vector<AIAllianceContact> ai_alliance_contacts;
+        int ai_last_observer_id = -1;
+        MapXY ai_last_observer_position;
+        const spellcross_tactical::AIContactMemory* FindAIAllianceContact(int id) const;
+        void ObserveAIAllianceContact(const MapUnit* target, bool direct_sight = true);
+        void ObserveAIContactsFrom(MapUnit* observer);
+        void RefreshAIAllianceContacts();
+        bool AIAllianceRecentlyKnown(int id) const;
+        MapXY AIAlliancePlanningPosition(const MapUnit* target) const;
+
 		// Original Spellcross tactical AI is group/order based.  The DEF behaviour
 		// value only chooses the group's initial order; subsequent orders are
 		// persistent tactical state selected by the planner.  Numeric values are
@@ -351,6 +368,7 @@ public:
 			bool phase_waypoints_prepared = false;
 			MapXY phase_leader_goal;
 			MapXY phase_follower_goal;
+            bool phase_scout_checked = false;
             MapXY phase_waypoint_objective;
             unsigned phase_waypoint_revision = 0;
             unsigned phase_motion_revision = 0;
@@ -409,6 +427,7 @@ public:
 		bool EnemyCanFireFromPosition(MapUnit* enemy, const MapUnit* target);
 		bool MoveEnemyRandomly(MapUnit* enemy, const AITacticalGroup& group);
 		MapXY ResolveEnemyGroupGoal(AITacticalGroup& group);
+        MapXY PrepareEnemyScoutGoal(AITacticalGroup& group);
 		void SetGroupOrder(AITacticalGroup& group, AIGroupOrder order, int target_unit_id = -1, int target_group_id = -1, int target_point_index = -1);
 		// panic turn state (player units fleeing automatically)
 		bool panic_turn_running = false;
@@ -975,6 +994,7 @@ public:
 		 vector<int> units_view;
 			// persistent Other Side tactical-group state
 			vector<AITacticalGroup> enemy_ai_groups;
+            std::vector<AIAllianceContact> ai_alliance_contacts;
 			int next_enemy_ai_group_id = 1;
 			bool enemy_ai_groups_initialized = false;
 			// Snapshot of casualties already removed from the live map.

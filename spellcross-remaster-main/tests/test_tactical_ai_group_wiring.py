@@ -128,8 +128,9 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("AIUseKamikaze(enemy_ai_groups.size(), max_group_size, sole_contact)", phase)
         self.assertIn("AIPreferSoleGroupTarget(", phase)
         self.assertIn("EstimateAIGroupStrengthRatio(g, *candidate.members)", phase)
-        self.assertIn("observer->is_enemy", phase)
-        self.assertIn("unit_view->HasDirectSight(observer, u->coor)", phase)
+        self.assertIn("entry.memory.Known()", phase)
+        self.assertIn("AIAllianceRecentlyKnown(u->id)", phase)
+        self.assertIn("AIAlliancePlanningPosition(candidate.representative)", phase)
         self.assertIn("score > strongest", phase)
         self.assertIn("BuildEnemyAIJoinDistances(g)", phase)
         self.assertIn("AIJoinApproachSteps(distances, x_size, y_size, goal", phase)
@@ -258,6 +259,59 @@ class TacticalAIGroupWiring(unittest.TestCase):
         restored = MAP.split("// restore persistent Other Side tactical orders", 1)[1].split(
             "// AddUnit()", 1)[0]
         self.assertIn("map->ReconcileAllianceTarget(group, alliance)", restored)
+
+    def test_contact_memory_uses_phase_cadence_and_actual_observations(self):
+        refresh = MAP.split("void SpellMap::RefreshAIAllianceContacts()", 1)[1].split(
+            "bool SpellMap::AIAllianceRecentlyKnown", 1)[0]
+        self.assertIn("entry.memory.Age();", refresh)
+        self.assertIn("unit_view->HasDirectSight(observer, target->coor)", refresh)
+        self.assertIn("ObserveAIAllianceContact(target);", refresh)
+        turn = MAP.split("void SpellMap::StartEnemyTurn()", 1)[1].split(
+            "void SpellMap::EndEnemyTurn()", 1)[0]
+        self.assertEqual(turn.count("RefreshAIAllianceContacts();"), 1)
+        self.assertLess(turn.index("RefreshAIAllianceContacts();"), turn.index("PlanEnemyAIGroups();"))
+        plan = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+            "MapXY SpellMap::PrepareEnemyScoutGoal", 1)[0]
+        self.assertIn("AIAllianceRecentlyKnown(u->id)", plan)
+        self.assertIn("FindAIAllianceContact(group.target_unit_id)", plan)
+        self.assertIn("if (!memory || !memory->HasPosition())", plan)
+        self.assertIn("AIAlliancePlanningPosition(member)", plan)
+        self.assertIn("principal->known && (!memory || !memory->HasPosition())", plan)
+        reaction = MAP.split("void SpellMap::CheckReactionFire(", 1)[1]
+        self.assertIn("if (defending_is_enemy && seen_now)", reaction)
+        self.assertIn("ObserveAIAllianceContact(moving_unit);", reaction)
+        attack = MAP.split("// Being attacked is a real contact event.", 1)[1].split(
+            "unit->attack_target = NULL;", 1)[0]
+        self.assertIn("ObserveAIAllianceContact(unit, false);", attack)
+        step = MAP.split("bool SpellMap::EnemyTurnStep()", 1)[1].split(
+            "// Does the defending SIDE", 1)[0]
+        self.assertIn("ObserveAIContactsFrom(enemy);", step)
+        self.assertNotIn(".Age()", step)
+        self.assertIn("goal = AIAlliancePlanningPosition(target);", step)
+        fire = MAP.split("MapUnit* SpellMap::SelectGroupAttackTarget(", 1)[1].split(
+            "bool SpellMap::MoveEnemyToward", 1)[0]
+        self.assertIn("if (AIAllianceRecentlyKnown(target->id))", fire)
+        self.assertIn("unit_view->HasDirectSight(observer, target->coor)", fire)
+        self.assertIn("ObserveAIAllianceContact(target);", fire)
+        self.assertLess(fire.index("enemy->attack_map[pos]"),
+                        fire.index("AIAllianceRecentlyKnown(target->id)"))
+        self.assertNotIn("HasPosition()", fire)
+        self.assertIn("save->ai_alliance_contacts = map->ai_alliance_contacts;", MAP)
+        self.assertIn("map->ai_alliance_contacts = save->ai_alliance_contacts;", MAP)
+
+    def test_scout_goal_is_validated_once_and_terrain_reachable(self):
+        scout = MAP.split("MapXY SpellMap::PrepareEnemyScoutGoal(", 1)[1].split(
+            "MapXY SpellMap::ResolveEnemyGroupGoal", 1)[0]
+        self.assertIn("if (group.phase_scout_checked)", scout)
+        self.assertIn("group.phase_scout_checked = true;", scout)
+        self.assertIn("BuildAIJoinDistances(leader->coor", scout)
+        self.assertIn("IsMovementTerrainPassable(", scout)
+        self.assertIn("distances[ConvXY(group.target_pos)] >= 0", scout)
+        self.assertIn("distances[ConvXY(pos)] >= 2", scout)
+        goal = MAP.split("MapXY SpellMap::ResolveEnemyGroupGoal", 1)[1].split(
+            "MapUnit* SpellMap::SelectGroupAttackTarget", 1)[0]
+        self.assertIn("return PrepareEnemyScoutGoal(group);", goal)
+        self.assertIn("return AIAlliancePlanningPosition(target);", goal)
 
     def test_final_integration_retired_roster_slots_and_saved_target_loss(self):
         invalidate = MAP.split("void SpellMap::InvalidateRuntimeReferencesToUnit(", 1)[1].split(
