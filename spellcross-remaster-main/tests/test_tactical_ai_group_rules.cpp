@@ -426,7 +426,7 @@ static bool TestAllianceTargetIdentity()
         AISelectAllianceTargetCluster(old, 10, {{12, 13}, {10, 11}}) != 1 ||
         AISelectAllianceTargetCluster(old, 10, {{12}, {11}}) != 1 ||
         AISelectAllianceTargetCluster(old, 10, {{91, 92}}) != -1 ||
-        AISelectAllianceTargetCluster(old, 10, {{90}, {10, 11, 12, 13, 90}}) != 1 ||
+        AISelectAllianceTargetCluster(old, 10, {{91}, {10, 11, 12, 13, 90}}) != 1 ||
         AISelectAllianceTargetCluster({}, 10, {{11, 12}, {10, 13}}) != 1 ||
         AISelectAllianceTargetCluster({}, 10, {{11, 12}}) != -1)
         return false;
