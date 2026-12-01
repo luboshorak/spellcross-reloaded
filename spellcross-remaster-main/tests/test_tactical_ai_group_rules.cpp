@@ -500,7 +500,8 @@ static bool TestAIIntegrationContracts()
     for (unsigned order = 0; order < 15; ++order)
     {
         if (AILateAttackAllowed(order, false) != (order != 12 && order != 13) ||
-            AILateAttackAllowed(order, true) != (order != 12))
+            AILateAttackAllowed(order, true) != (order != 12) ||
+            AIOrderAllowsLandingRelocation(order) != (order != 4 && order != 12 && order != 13))
             return false;
     }
     return true;
