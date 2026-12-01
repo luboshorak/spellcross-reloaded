@@ -14805,7 +14805,7 @@ bool SpellMap::isUnitsViewDebugMode()
 // check if target can be attacked by current unit
 int SpellMap::CanUnitAttack(MapUnit* target)
 {
-	if (!target)
+	if (!target || !target->unit || !unit_view)
 		return(false);
 
 	// dead units cannot be targeted
@@ -14814,7 +14814,7 @@ int SpellMap::CanUnitAttack(MapUnit* target)
 
 	// attacking unit (selected)
 	auto attacker = GetSelectedUnit();
-	if (!attacker || IsUnitBusy(attacker))
+	if (!attacker || !attacker->unit || IsUnitBusy(attacker))
 		return(false);
 
 	if (!CanUnitFireFromTerrain(attacker))
@@ -14824,10 +14824,28 @@ int SpellMap::CanUnitAttack(MapUnit* target)
 	if (attacker->is_enemy == target->is_enemy)
 		return(false);
 
-	auto pos = ConvXY(target->coor);
+	if (!target->coor.IsSelected() || target->coor.x < 0 ||
+		target->coor.y < 0 || target->coor.x >= x_size || target->coor.y >= y_size)
+		return(false);
+	const auto pos = ConvXY(target->coor);
 
-	// within range? (attack_map is computed for the selected unit)
-	if (!unit_view->attack_map[pos])
+	// Attack range is a weapon/terrain map, not a contact map. In
+	// particular, direct-fire UDES can reach tiles beyond its own sight.
+	// Use the combined Alliance fog and current unit visibility, not
+	// the selected shooter's personal LOS. Both cursor and actual Attack()
+	// resolve targets through this check, including the air/ground popup.
+	unit_view->ResultLock(true);
+	const bool in_range = pos >= 0 &&
+		static_cast<size_t>(pos) < unit_view->attack_map.size() &&
+		unit_view->attack_map[pos] != 0;
+	const int tile_visibility = pos >= 0 &&
+		static_cast<size_t>(pos) < unit_view->view.size()
+		? unit_view->view[pos] : 0;
+	const bool visible = !isGameMode() || attacker->is_enemy ||
+		spellcross_tactical::CanTargetVisibleOpponent(show_map_cheat,
+			target->hide, target->is_visible, tile_visibility);
+	unit_view->ResultLock(false);
+	if (!visible || !in_range)
 		return(false);
 
 	// has some attacks left?
@@ -14851,14 +14869,15 @@ int SpellMap::CanUnitAttack(MapUnit* target)
 // can selected unit attack land unit (only if there is some)?
 MapUnit* SpellMap::CanUnitAttackLand(MapXY pos)
 {
-	if (!pos.IsSelected())
+	if (!pos.IsSelected() || pos.x < 0 || pos.y < 0 ||
+		pos.x >= x_size || pos.y >= y_size)
 		return(NULL);
 
 	auto pxy = ConvXY(pos);
 	auto unit = Lunit[pxy];
 	while (unit)
 	{
-		if (unit->unit->isLand() && CanUnitAttack(unit))
+		if (unit->unit && unit->unit->isLand() && CanUnitAttack(unit))
 			return(unit);
 		unit = unit->next;
 	}
@@ -14867,14 +14886,15 @@ MapUnit* SpellMap::CanUnitAttackLand(MapXY pos)
 // can selected unit attack air unit (only if there is some)?
 MapUnit* SpellMap::CanUnitAttackAir(MapXY pos)
 {
-	if (!pos.IsSelected())
+	if (!pos.IsSelected() || pos.x < 0 || pos.y < 0 ||
+		pos.x >= x_size || pos.y >= y_size)
 		return(NULL);
 
 	auto pxy = ConvXY(pos);
 	auto unit = Lunit[pxy];
 	while (unit)
 	{
-		if (unit->unit->isAir() && CanUnitAttack(unit))
+		if (unit->unit && unit->unit->isAir() && CanUnitAttack(unit))
 			return(unit);
 		unit = unit->next;
 	}
