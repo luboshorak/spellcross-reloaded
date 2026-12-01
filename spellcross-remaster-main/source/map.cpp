@@ -10384,8 +10384,8 @@ void SpellMap::PlanEnemyAIGroups()
     for (const auto& g : enemy_ai_groups)
         max_group_size = (std::max)(max_group_size, g.unit_ids.size());
     const bool sole_group = enemy_ai_groups.size() == 1;
-    // Direct sight is our conservative stand-in for the original short
-    // contact-memory flag; this does not remove global strategic targeting.
+    // The short side-wide contact counter feeds the original known-group
+    // branch; keep the separately evidenced global strategic fallback.
     const bool sole_direct_contact = sole_group && GroupHasDirectContact(enemy_ai_groups.front());
     const bool sole_contact = sole_group && (sole_direct_contact ||
         std::any_of(ai_alliance_contacts.begin(), ai_alliance_contacts.end(),
@@ -10400,8 +10400,8 @@ void SpellMap::PlanEnemyAIGroups()
         };
         std::vector<KnownAllianceGroup> known;
         // The DOS candidate flag is side-wide, not restricted to the
-        // individual attacking group. Select the strongest visible member
-        // with the recovered weighted power statistic.
+        // individual attacking group. Select the strongest recently known
+        // member with the recovered weighted power statistic.
         for (const auto& cluster : alliance)
         {
             MapUnit* representative = nullptr;
@@ -11081,7 +11081,7 @@ void SpellMap::PlanEnemyAIGroups()
         [](const AssaultCandidate& a, const AssaultCandidate& b) { return a.power > b.power; });
     for (const auto& candidate : candidates)
     {
-        // Current side-wide sight approximates DOS's known flag. In the
+        // The short contact counter provides the known flag. In the
         // absence of any known group, keep global strategic pursuit.
         if (!spellcross_tactical::AIEligiblePrincipal(candidate.known, candidate.claimed, any_known))
             continue;
@@ -11155,6 +11155,11 @@ MapXY SpellMap::PrepareEnemyScoutGoal(AITacticalGroup& group)
                     ignores_ground, walk);
         });
     const auto center = GetAIGroupCenter(group);
+    if (distances.size() != tiles.size())
+    {
+        group.target_pos.Clear();
+        return group.target_pos;
+    }
     if (IsTacticalMovementTile(group.target_pos) &&
         distances[ConvXY(group.target_pos)] >= 0 &&
         (!center.IsSelected() || center.Distance(group.target_pos) >= 2.0))
@@ -11239,7 +11244,8 @@ MapUnit* SpellMap::SelectGroupAttackTarget(MapUnit* enemy, const AITacticalGroup
     MapUnit* preferred = GetUnit(group.target_unit_id);
     auto attackable = [&](MapUnit* target) -> bool
     {
-        if (!target || target->is_enemy || target->isDead() || !target->unit)
+        if (!target || target->is_enemy || target->isDead() || !target->unit ||
+            !IsTacticalMovementTile(target->coor))
             return false;
         const int pos = ConvXY(target->coor);
         if (pos < 0 || pos >= (int)enemy->attack_map.size() || !enemy->attack_map[pos])
@@ -11248,7 +11254,24 @@ MapUnit* SpellMap::SelectGroupAttackTarget(MapUnit* enemy, const AITacticalGroup
             return false;
         if (enemy->unit->isIndirectFire() && target->unit->isLand() && enemy->coor.Distance(target->coor) <= 2)
             return false;
-        return true;
+
+        // EN DOS 0xc0cd2..0xc0ce0 and 0xcab65..0xcab82 check
+        // the short company knowledge byte for OS target selection.
+        // Long-term position memory alone is not firing knowledge.
+        if (AIAllianceRecentlyKnown(target->id))
+            return true;
+        // An event or terrain change can reveal a company after the
+        // phase snapshot. Accept actual side-wide sight, including radar,
+        // not an artificial personal-LOS restriction for artillery.
+        for (auto* observer : units)
+            if (observer && observer->is_enemy && !observer->isDead() &&
+                observer->unit && IsTacticalMovementTile(observer->coor) &&
+                unit_view->HasDirectSight(observer, target->coor))
+            {
+                ObserveAIAllianceContact(target);
+                return true;
+            }
+        return false;
     };
 
     // Resolve the best legal matchup inside the assigned cohort first.
