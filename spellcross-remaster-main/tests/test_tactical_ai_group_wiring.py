@@ -147,7 +147,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("AIEligiblePrincipal(candidate.known, candidate.claimed, any_known)", plan)
         self.assertIn("idle_distance(g, goal, true)", plan)
         self.assertIn("EstimateAIGroupStrengthRatio(g, *principal->members) <= 0.8", plan)
-        self.assertIn("SetGroupOrder(*assault, AIGroupOrder::MOVE_ATTACK, principal->representative->id)", plan)
+        self.assertIn("SetGroupOrder(*assault, AIGroupOrder::MOVE_ATTACK, assault_target->id)", plan)
         self.assertIn("g.order != AIGroupOrder::FREE_ATTACK && g.order != AIGroupOrder::BOUND_ATTACK", plan)
         self.assertIn("AIValidateAttackOrder(", plan)
         self.assertIn("AIAttackOrderLifecycle::Release", plan)
@@ -211,7 +211,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("AIHasPotentialFireTile(", scope)
         self.assertIn("isActionTakeOff()", scope)
         self.assertNotIn("action_points", scope)
-        self.assertIn("SetGroupOrder(group, group.order, replacement->id);", plan)
+        self.assertIn("SetAllianceRepresentative(group, replacement->id);", plan)
         self.assertIn("target = reachable_representative(target);", plan)
         self.assertIn("std::stable_sort(candidates.begin(), candidates.end()", plan)
         self.assertRegex(plan, r"if \(assault\)\s*\{\s*SetGroupOrder\([^;]+;\s*break;")
@@ -222,6 +222,42 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("SetGroupOrder(*group, AIGroupOrder::NONE, contact ? contact->id : -1);", step)
         self.assertNotIn("PlanEnemyAIGroups();", step)
         self.assertNotIn("enemy_turn_list.clear()", step)
+
+    def test_alliance_cohort_identity_and_member_targeting(self):
+        reconcile = MAP.split("bool SpellMap::ReconcileAllianceTarget(", 1)[1].split(
+            "MapUnit* SpellMap::SelectAllianceMovementTarget", 1)[0]
+        self.assertIn("AISelectAllianceTargetCluster(", reconcile)
+        self.assertIn("group.alliance_target_members = std::move(ids[index]);", reconcile)
+        self.assertIn("SetAllianceRepresentative(group, representative->id);", reconcile)
+        self.assertNotIn("SetGroupOrder(", reconcile)
+        plan = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+            "MapXY SpellMap::ResolveEnemyGroupGoal", 1)[0]
+        self.assertIn("ReconcileAllianceTarget(group, alliance)", plan)
+        self.assertIn("AIContainsAllianceMember(g.alliance_target_members, member->id)", plan)
+        self.assertIn("for (auto* member : *principal->members)", plan)
+        self.assertIn("if (!cohort_contact)", plan)
+        fire = MAP.split("MapUnit* SpellMap::SelectGroupAttackTarget(", 1)[1].split(
+            "bool SpellMap::MoveEnemyToward", 1)[0]
+        self.assertLess(fire.index("for (int id : group.alliance_target_members)"),
+                        fire.index("for (auto* target : units)"))
+        step = MAP.split("bool SpellMap::EnemyTurnStep()", 1)[1].split(
+            "// Does the defending SIDE", 1)[0]
+        self.assertIn("ReconcileAllianceTarget(*group, BuildAllianceClusters())", step)
+        self.assertIn("SelectAllianceMovementTarget(enemy, *group)", step)
+        attack = MAP.split("// Being attacked is a real contact event.", 1)[1].split(
+            "unit->attack_target = NULL;", 1)[0]
+        self.assertIn("!(tracks_cohort && valid_target)", attack)
+        _, writer, reader = MAP.split(GROUP_STATE, 2)
+        self.assertNotIn("alliance_target_members", writer)
+        self.assertNotIn("alliance_target_members", reader.split("// apply saved state into current map", 1)[0])
+        snapshot = MAP.split("int SpellMap::Saves::Save(", 1)[1].split(
+            "int SpellMap::Saves::LoadByID", 1)[0]
+        self.assertIn("for (auto& group : save->enemy_ai_groups)", snapshot)
+        self.assertIn("map->ReconcileAllianceTarget(group, alliance)", snapshot)
+        self.assertNotIn("for (auto& group : map->enemy_ai_groups)", snapshot)
+        restored = MAP.split("// restore persistent Other Side tactical orders", 1)[1].split(
+            "// AddUnit()", 1)[0]
+        self.assertIn("map->ReconcileAllianceTarget(group, alliance)", restored)
 
     def test_shared_group_waypoints_are_phase_local_and_scoped(self):
         prepare = MAP.split("void SpellMap::PrepareEnemyGroupWaypoints(", 1)[1].split(

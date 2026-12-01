@@ -9521,6 +9521,9 @@ static MapUnitType _normalize_enemy_behavior(const MapUnit* unit)
 
 void SpellMap::SetGroupOrder(AITacticalGroup& group, AIGroupOrder order, int target_unit_id, int target_group_id, int target_point_index)
 {
+    // This is an explicit new order/assignment. A representative-only
+    // change uses SetAllianceRepresentative, which keeps the cohort.
+    group.alliance_target_members.clear();
     group.order = order;
     group.target_unit_id = target_unit_id;
     group.target_group_id = target_group_id;
@@ -9530,6 +9533,9 @@ void SpellMap::SetGroupOrder(AITacticalGroup& group, AIGroupOrder order, int tar
     group.phase_leader_goal.Clear();
     group.phase_follower_goal.Clear();
     group.phase_waypoint_objective.Clear();
+    if (spellcross_tactical::AIOrderTracksAllianceGroup(static_cast<unsigned>(order)) &&
+        target_unit_id >= 0)
+        ReconcileAllianceTarget(group, BuildAllianceClusters());
 }
 
 SpellMap::AITacticalGroup* SpellMap::FindEnemyAIGroupForUnit(const MapUnit* unit)
@@ -9597,7 +9603,7 @@ std::vector<std::vector<MapUnit*>> SpellMap::BuildAllianceClusters() const
 {
     std::vector<MapUnit*> alive;
     for (auto* u : units)
-        if (u && !u->is_enemy && !u->isDead())
+        if (u && !u->is_enemy && !u->isDead() && u->unit && IsTacticalMovementTile(u->coor))
             alive.push_back(u);
 
     std::vector<std::vector<MapUnit*>> clusters;
@@ -9627,6 +9633,88 @@ std::vector<std::vector<MapUnit*>> SpellMap::BuildAllianceClusters() const
         clusters.push_back(std::move(cluster));
     }
     return clusters;
+}
+
+// A replacement representative is not a new order.
+void SpellMap::SetAllianceRepresentative(AITacticalGroup& group, int target_id)
+{
+    if (group.target_unit_id == target_id)
+        return;
+    group.target_unit_id = target_id;
+    group.phase_waypoints_prepared = false;
+    group.phase_leader_goal.Clear();
+    group.phase_follower_goal.Clear();
+    group.phase_waypoint_objective.Clear();
+}
+
+bool SpellMap::ReconcileAllianceTarget(AITacticalGroup& group,
+    const std::vector<std::vector<MapUnit*>>& clusters)
+{
+    if (!spellcross_tactical::AIOrderTracksAllianceGroup(static_cast<unsigned>(group.order)))
+        return false;
+    std::vector<std::vector<int>> ids;
+    ids.reserve(clusters.size());
+    for (const auto& cluster : clusters)
+    {
+        ids.emplace_back();
+        for (auto* u : cluster)
+            ids.back().push_back(u->id);
+    }
+    const int matched = spellcross_tactical::AISelectAllianceTargetCluster(
+        group.alliance_target_members, group.target_unit_id, ids);
+    if (matched < 0)
+        return false;
+    const auto index = static_cast<std::size_t>(matched);
+    group.alliance_target_members = std::move(ids[index]);
+    if (spellcross_tactical::AIContainsAllianceMember(group.alliance_target_members, group.target_unit_id))
+        return true;
+    MapUnit* representative = nullptr;
+    int strongest = INT_MIN;
+    for (auto* u : clusters[index])
+    {
+        const int power = spellcross_tactical::AICompanyPower(
+            u->GetAttack(MapUnit::TARGET_TYPE::LIGHT), u->GetAttack(MapUnit::TARGET_TYPE::ARMOR),
+            u->GetAttack(MapUnit::TARGET_TYPE::AIR));
+        if (!representative || power > strongest || (power == strongest && u->id < representative->id))
+        {
+            representative = u;
+            strongest = power;
+        }
+    }
+    if (!representative)
+        return false;
+    spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
+        "Group %d retains Alliance cohort (%llu companies), representative %d -> %d",
+        group.id, static_cast<unsigned long long>(group.alliance_target_members.size()),
+        group.target_unit_id, representative->id);
+    SetAllianceRepresentative(group, representative->id);
+    return true;
+}
+
+MapUnit* SpellMap::SelectAllianceMovementTarget(MapUnit* enemy, const AITacticalGroup& group)
+{
+    auto eligible = [&](MapUnit* target) {
+        return enemy && enemy->unit && target && !target->is_enemy && !target->isDead() &&
+            target->unit && IsTacticalMovementTile(target->coor) && enemy->unit->canAttack(target->unit);
+    };
+    auto* preferred = GetUnit(group.target_unit_id);
+    if (eligible(preferred))
+        return preferred;
+    MapUnit* best = nullptr;
+    double best_distance = 1e30;
+    for (int id : group.alliance_target_members)
+    {
+        auto* candidate = GetUnit(id);
+        if (!eligible(candidate))
+            continue;
+        const double distance = enemy->coor.Distance(candidate->coor);
+        if (!best || distance < best_distance || (distance == best_distance && id < best->id))
+        {
+            best = candidate;
+            best_distance = distance;
+        }
+    }
+    return best;
 }
 
 bool SpellMap::CanFormInitialEnemyAIGroup(MapUnit* a, MapUnit* b, MapUnitType behavior)
@@ -10387,8 +10475,10 @@ void SpellMap::PlanEnemyAIGroups()
         // only processes order 0 (0xc83fc). Keeping a valid 2/3 order
         // avoids changing objectives or retreating solely because
         // another enemy is now nearer or the ratio changed this turn.
+        const bool tracks_cohort = spellcross_tactical::AIOrderTracksAllianceGroup(static_cast<unsigned>(group.order));
+        const bool cohort_valid = tracks_cohort && ReconcileAllianceTarget(group, alliance);
         auto* assigned = GetUnit(group.target_unit_id);
-        const bool valid_target = assigned && !assigned->is_enemy &&
+        const bool valid_target = (!tracks_cohort || cohort_valid) && assigned && !assigned->is_enemy &&
             !assigned->isDead() && assigned->unit && IsTacticalMovementTile(assigned->coor);
         const auto lifecycle = spellcross_tactical::AIValidateAttackOrder(
             static_cast<unsigned>(group.order), valid_target);
@@ -10488,7 +10578,7 @@ void SpellMap::PlanEnemyAIGroups()
                 spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
                     "Group %d replaces isolated representative %d with %d", group.id,
                     assigned->id, replacement->id);
-                SetGroupOrder(group, group.order, replacement->id);
+                SetAllianceRepresentative(group, replacement->id);
                 continue;
             }
             if (!replacement)
@@ -10512,6 +10602,35 @@ void SpellMap::PlanEnemyAIGroups()
             }
             else if (lifecycle == spellcross_tactical::AIAttackOrderLifecycle::Keep)
                 continue;
+            else if (group.order == AIGroupOrder::MOVE_ATTACK)
+            {
+                // Pending assault can transition on contact with its own
+                // cohort, not merely an unrelated nearby company.
+                MapUnit* cohort_contact = nullptr;
+                double nearest = 1e30;
+                for (int uid : group.unit_ids)
+                {
+                    auto* observer = GetUnit(uid);
+                    if (!observer || observer->isDead() || !observer->unit)
+                        continue;
+                    for (int id : group.alliance_target_members)
+                    {
+                        auto* member = GetUnit(id);
+                        if (!member || member->isDead() || !member->unit ||
+                            !unit_view->HasDirectSight(observer, member->coor))
+                            continue;
+                        const double distance = observer->coor.Distance(member->coor);
+                        if (distance < nearest)
+                        {
+                            nearest = distance;
+                            cohort_contact = member;
+                        }
+                    }
+                }
+                if (!cohort_contact)
+                    continue;
+                seen_target = cohort_contact;
+            }
         }
         if (lifecycle == spellcross_tactical::AIAttackOrderLifecycle::Release)
         {
@@ -10853,8 +10972,10 @@ void SpellMap::PlanEnemyAIGroups()
             if (g.order != AIGroupOrder::FREE_ATTACK && g.order != AIGroupOrder::BOUND_ATTACK &&
                 g.order != AIGroupOrder::MOVE_ATTACK)
                 continue;
-            auto* target = GetUnit(g.target_unit_id);
-            if (target && std::find(cluster.begin(), cluster.end(), target) != cluster.end())
+            if (std::any_of(cluster.begin(), cluster.end(), [&](const MapUnit* member) {
+                return spellcross_tactical::AIContainsAllianceMember(g.alliance_target_members, member->id) ||
+                    member->id == g.target_unit_id;
+            }))
             {
                 claimed = true;
                 break;
@@ -10875,8 +10996,8 @@ void SpellMap::PlanEnemyAIGroups()
         if (!spellcross_tactical::AIEligiblePrincipal(candidate.known, candidate.claimed, any_known))
             continue;
         const auto* principal = &candidate;
-        const MapXY goal = principal->representative->coor;
         AITacticalGroup* assault = nullptr;
+        MapUnit* assault_target = nullptr;
         double best_dist = 1e30;
         for (auto& g : enemy_ai_groups)
         {
@@ -10884,16 +11005,26 @@ void SpellMap::PlanEnemyAIGroups()
                 continue;
             if (EstimateAIGroupStrengthRatio(g, *principal->members) <= 0.8)
                 continue;
-            const double d = idle_distance(g, goal, true);
-            if (d >= 0.0 && d < best_dist)
-            {
-                best_dist = d;
-                assault = &g;
-            }
+            auto consider = [&](MapUnit* member) {
+                if (!member || member->isDead() || !member->unit)
+                    return;
+                const MapXY goal = member->coor;
+                const double d = idle_distance(g, goal, true);
+                if (d >= 0.0 && d < best_dist)
+                {
+                    best_dist = d;
+                    assault = &g;
+                    assault_target = member;
+                }
+            };
+            consider(principal->representative);
+            for (auto* member : *principal->members)
+                if (member != principal->representative)
+                    consider(member);
         }
         if (assault)
         {
-            SetGroupOrder(*assault, AIGroupOrder::MOVE_ATTACK, principal->representative->id);
+            SetGroupOrder(*assault, AIGroupOrder::MOVE_ATTACK, assault_target->id);
             break;
         }
     }
@@ -10976,27 +11107,33 @@ MapUnit* SpellMap::SelectGroupAttackTarget(MapUnit* enemy, const AITacticalGroup
         return true;
     };
 
-    if (attackable(preferred))
+    // Resolve the best legal matchup inside the assigned cohort first.
+    if (group.alliance_target_members.empty() && attackable(preferred))
         return preferred;
 
     MapUnit* best = nullptr;
     int best_effect = INT_MIN;
     double best_dist = 1e30;
-    for (auto* target : units)
-    {
+    auto consider = [&](MapUnit* target) {
         if (!attackable(target))
-            continue;
-        // Keep target selection tied to actual weapon effectiveness; remove the
-        // remake-only wounded/artillery/value heuristics.
+            return;
         const int effect = enemy->GetAttack(target) - target->GetDefence();
         const double dist = enemy->coor.Distance(target->coor);
-        if (effect > best_effect || (effect == best_effect && dist < best_dist))
+        if (!best || effect > best_effect || (effect == best_effect &&
+            (dist < best_dist || (dist == best_dist && target->id < best->id))))
         {
             best_effect = effect;
             best_dist = dist;
             best = target;
         }
-    }
+    };
+    for (int id : group.alliance_target_members)
+        consider(GetUnit(id));
+    if (best)
+        return best;
+    // Preserve local retaliation when the assigned cohort cannot be hit.
+    for (auto* target : units)
+        consider(target);
     return best;
 }
 
@@ -11011,8 +11148,19 @@ bool SpellMap::MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_r
         const auto* group = FindEnemyAIGroupForUnit(enemy);
         const auto* target = group ? GetUnit(group->target_unit_id) : nullptr;
         if (target && !target->is_enemy && !target->isDead() && target->unit &&
-            target->coor.IsEqual(goal.x, goal.y))
+            target->coor.IsEqual(goal.x, goal.y) && enemy->unit->canAttack(target->unit))
             combat_target = target;
+        if (!combat_target && group)
+            for (int id : group->alliance_target_members)
+            {
+                auto* member = GetUnit(id);
+                if (member && !member->is_enemy && !member->isDead() && member->unit &&
+                    member->coor.IsEqual(goal.x, goal.y) && enemy->unit->canAttack(member->unit))
+                {
+                    combat_target = member;
+                    break;
+                }
+            }
     }
     const bool preview_fire = unit_view && combat_target && enemy->unit->canAttack(combat_target->unit) &&
         enemy->GetMaxFireCount() > 0 && !enemy->unit->isActionKamikaze() &&
@@ -12252,8 +12400,11 @@ bool SpellMap::EnemyTurnStep()
             static_cast<unsigned>(group->order)))
         {
             const auto* assigned = GetUnit(group->target_unit_id);
-            if (!assigned || assigned->is_enemy || assigned->isDead() || !assigned->unit ||
-                !IsTacticalMovementTile(assigned->coor))
+            const bool valid_representative = assigned && !assigned->is_enemy && !assigned->isDead() &&
+                assigned->unit && IsTacticalMovementTile(assigned->coor);
+            // A dead representative is not necessarily a dead target group.
+            if ((!valid_representative || group->alliance_target_members.empty()) &&
+                !ReconcileAllianceTarget(*group, BuildAllianceClusters()))
             {
                 spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
                     "Group %d lost target %d during execution of order %u",
@@ -12391,7 +12542,12 @@ bool SpellMap::EnemyTurnStep()
 
         case AIGroupOrder::FREE_ATTACK:
         case AIGroupOrder::BOUND_ATTACK:
-            goal = ResolveEnemyGroupGoal(*group);
+            // A company incapable of attacking the representative can
+            // pursue another member without redirecting the entire group.
+            if (auto* target = SelectAllianceMovementTarget(enemy, *group))
+                goal = target->coor;
+            else
+                goal = ResolveEnemyGroupGoal(*group);
             if (goal.IsSelected())
                 moved = MoveEnemyToward(enemy, goal, true);
             break;
@@ -12739,15 +12895,18 @@ int SpellMap::Attack(MapXY pos, int prefer_air)
 			// Incoming fire wakes the group but should not replace a
 			// still-valid attack objective with an unrelated shooter.
 			const auto* assigned = GetUnit(group->target_unit_id);
-			const bool valid_target = assigned && !assigned->is_enemy &&
-				!assigned->isDead() && assigned->unit;
-			if (spellcross_tactical::AIValidateAttackOrder(static_cast<unsigned>(group->order),
+			bool valid_target = assigned && !assigned->is_enemy &&
+				!assigned->isDead() && assigned->unit && IsTacticalMovementTile(assigned->coor);
+            const bool tracks_cohort = spellcross_tactical::AIOrderTracksAllianceGroup(static_cast<unsigned>(group->order));
+            if (tracks_cohort && (!valid_target || group->alliance_target_members.empty()))
+                valid_target = ReconcileAllianceTarget(*group, BuildAllianceClusters());
+			if (!(tracks_cohort && valid_target) &&
+                spellcross_tactical::AIValidateAttackOrder(static_cast<unsigned>(group->order),
 				valid_target) != spellcross_tactical::AIAttackOrderLifecycle::Keep)
 			{
 				// For an invalid attack order, release it now while
 				// retaining this real new contact for the next plan.
-				if (spellcross_tactical::AIOrderRequiresAllianceTarget(static_cast<unsigned>(group->order)) &&
-					!valid_target)
+				if (tracks_cohort && !valid_target)
 					SetGroupOrder(*group, AIGroupOrder::NONE, unit->id);
 				else
 					group->target_unit_id = unit->id;
@@ -18516,6 +18675,12 @@ int SpellMap::Saves::Save(SpellMap::SavedState* slot)
 
 	// Other Side group/order state is part of the tactical position.
 	save->enemy_ai_groups = map->enemy_ai_groups;
+    // v8 persists a representative, not the cohort vector. Reconcile the
+    // copied snapshot (never the live orders) so a surviving cohort can be
+    // reconstructed even if its old representative died before this save.
+    const auto alliance = map->BuildAllianceClusters();
+    for (auto& group : save->enemy_ai_groups)
+        map->ReconcileAllianceTarget(group, alliance);
 	save->next_enemy_ai_group_id = map->next_enemy_ai_group_id;
 	save->enemy_ai_groups_initialized = map->enemy_ai_groups_initialized;
 	// The statistics page must reflect the restored tactical timeline.
@@ -18640,6 +18805,11 @@ int SpellMap::Saves::Load(SpellMap::SavedState* save)
 		map->PruneEnemyAIGroups();
 		map->AttachUnassignedEnemyUnits();
 		map->RefreshEnemyAIGroupStats();
+        // Disk v8 has only the anchor. Bootstrap immediately after relinking
+        // all companies, before gameplay can destroy that representative.
+        const auto alliance = map->BuildAllianceClusters();
+        for (auto& group : map->enemy_ai_groups)
+            map->ReconcileAllianceTarget(group, alliance);
 	}
 	else
 	{

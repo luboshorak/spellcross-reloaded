@@ -337,6 +337,9 @@ public:
 			std::vector<int> unit_ids;
 			int target_group_id = -1;      // friendly group for JOIN/RETREAT
 			int target_unit_id = -1;       // representative Alliance target
+            // Runtime cohort identity; v8 disk saves bootstrap from the
+            // representative after loading, without changing their layout.
+            std::vector<int> alliance_target_members;
 			int target_point_index = -1;   // DTA L5 tactical point
 			MapXY target_pos;
 			int leader_unit_id = -1;
@@ -393,6 +396,9 @@ public:
 		MapXY GetAIGroupLeaderPosition(const AITacticalGroup& group);
 		MapXY GetAllianceClusterCenter(const std::vector<MapUnit*>& cluster) const;
 		std::vector<std::vector<MapUnit*>> BuildAllianceClusters() const;
+        bool ReconcileAllianceTarget(AITacticalGroup& group, const std::vector<std::vector<MapUnit*>>& clusters);
+        void SetAllianceRepresentative(AITacticalGroup& group, int target_id);
+        MapUnit* SelectAllianceMovementTarget(MapUnit* enemy, const AITacticalGroup& group);
 		MapUnit* SelectGroupAttackTarget(MapUnit* enemy, const AITacticalGroup& group);
 		bool MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_range, bool require_shot_this_turn = false);
 		bool MoveEnemyToRefuge(MapUnit* enemy, MapXY goal, int movement_ap_limit = -1);

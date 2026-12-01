@@ -352,6 +352,56 @@ constexpr bool AIOrderRequiresAllianceTarget(unsigned order)
     return order == 2 || order == 3 || order == 9 || order == 11;
 }
 
+// Runtime identity is a cohort of company IDs, independent of the
+// representative used by movement and legacy disk saves.
+constexpr bool AIOrderTracksAllianceGroup(unsigned order)
+{
+    return AIOrderRequiresAllianceTarget(order) || order == 14;
+}
+
+inline bool AIContainsAllianceMember(const std::vector<int>& members, int id)
+{
+    return std::find(members.begin(), members.end(), id) != members.end();
+}
+
+// Largest surviving overlap wins; the old representative breaks ties,
+// then the lowest member ID. Empty history bootstraps only from the anchor.
+inline int AISelectAllianceTargetCluster(const std::vector<int>& previous,
+    int representative, const std::vector<std::vector<int>>& clusters)
+{
+    int best = -1;
+    std::size_t best_overlap = 0;
+    bool best_anchor = false;
+    int best_min_id = (std::numeric_limits<int>::max)();
+    for (std::size_t i = 0; i < clusters.size(); ++i)
+    {
+        const auto& members = clusters[i];
+        if (members.empty())
+            continue;
+        const bool anchor = AIContainsAllianceMember(members, representative);
+        std::size_t overlap = 0;
+        if (previous.empty())
+            overlap = anchor ? 1 : 0;
+        else
+            for (int id : members)
+                if (AIContainsAllianceMember(previous, id))
+                    ++overlap;
+        if (!overlap)
+            continue;
+        const int min_id = *std::min_element(members.begin(), members.end());
+        if (overlap > best_overlap ||
+            (overlap == best_overlap && anchor && !best_anchor) ||
+            (overlap == best_overlap && anchor == best_anchor && min_id < best_min_id))
+        {
+            best = static_cast<int>(i);
+            best_overlap = overlap;
+            best_anchor = anchor;
+            best_min_id = min_id;
+        }
+    }
+    return best;
+}
+
 enum class AIAttackOrderLifecycle { Ordinary, Release, Keep };
 
 constexpr AIAttackOrderLifecycle AIValidateAttackOrder(unsigned order, bool valid_target)
