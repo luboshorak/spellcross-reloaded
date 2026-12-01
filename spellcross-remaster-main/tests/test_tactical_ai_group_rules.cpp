@@ -320,8 +320,33 @@ static bool TestSharedGroupWaypoints()
         AISelectFollowerAdvance(path, {}, 28, true, pos, ap) == -1;
 }
 
+static bool TestAttackOrderTerrainSeparation()
+{
+    constexpr int width = 8, height = 8;
+    const MapXY goal(6, 4);
+    std::vector<int> separated(width * height, -1);
+    separated[4 * width + 1] = 0;
+    separated[4 * width + 2] = 1;
+    const auto flat = [](MapXY) { return 0; };
+    const auto hill = [](MapXY pos) { return pos.x == 2 ? 5 : 0; };
+    auto bridge = separated;
+    bridge[4 * width + 5] = 20; // a long but reachable detour
+    return !AIHasPotentialFireTile(separated, width, height, goal, 2, flat) &&
+        AIHasPotentialFireTile(separated, width, height, goal, 6, flat) &&
+        AIHasPotentialFireTile(separated, width, height, goal, 2, hill) &&
+        !AIHasPotentialFireTile(separated, width, height, goal, 1, hill) &&
+        AIHasPotentialFireTile(bridge, width, height, goal, 1, flat) &&
+        AIHasPotentialFireTile({}, width, height, goal, 1, flat) &&
+        AIWithinPotentialFireRange({5, 4}, goal, 1, 0, 0);
+}
+
 int main()
 {
+    if (!TestAttackOrderTerrainSeparation())
+    {
+        std::cerr << "Unexpected attack order terrain-separation result.\n";
+        return 1;
+    }
     if (!TestSharedGroupWaypoints())
     {
         std::cerr << "Unexpected shared AI group movement waypoint.\n";
