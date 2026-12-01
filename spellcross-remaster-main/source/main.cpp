@@ -7404,8 +7404,9 @@ void MainFrame::DrawTacticalInfoPanel(wxDC& dc)
         fill(x + pad, yy + FromDIP(4), inner * fireReady / own, FromDIP(3), blue);
     yy += FromDIP(7) + gap;
 
-    // Hover overrides the selected company only while its tile is actually
-    // visible. Never cache MapUnit pointers across paints or save/map loads.
+    // Hover includes retained enemy contacts on explored terrain. The unit
+    // contact flag still rejects undiscovered enemies on that terrain.
+    // Never cache MapUnit pointers across paints or save/map loads.
     const wxPoint pointer = canvas->ScreenToClient(wxGetMousePosition());
     const bool overMap = !m_deployment_active && !m_boxSelecting &&
         !wxRect(x, y, width, height).Contains(pointer) &&
@@ -7424,7 +7425,7 @@ void MainFrame::DrawTacticalInfoPanel(wxDC& dc)
             auto* view = spell_map->unit_view;
             view->ResultLock(true);
             visible = static_cast<size_t>(tileIndex) < view->view.size() &&
-                view->view[tileIndex] == 2;
+                view->view[tileIndex] >= 1;
             view->ResultLock(false);
         }
     }

@@ -13403,6 +13403,10 @@ MapUnit* SpellMap::GetCursorUnit(TScroll* scroll)
 			continue;
 		if (unit->isDead())
 			continue;
+		// An undiscovered stacked air/ground enemy must not mask a known contact.
+		if (isGameMode() && unit->is_enemy &&
+			(unit->hide || (!show_map_cheat && unit->is_visible < 2)))
+			continue;
 		if (!cur_unit || !unit->unit->isAir() == unit_sel_land_preference)
 			cur_unit = unit;
 	}
