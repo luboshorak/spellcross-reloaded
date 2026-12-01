@@ -3,6 +3,19 @@
 int main()
 {
     using namespace spellcross_tactical;
+    // Normal unit targeting requires BOTH current side-wide contact
+    // and current unit visibility, including for previously seen enemies.
+    assert(CanTargetVisibleOpponent(false, false, 2, 2));
+    assert(!CanTargetVisibleOpponent(false, false, 0, 0));
+    assert(!CanTargetVisibleOpponent(false, false, 1, 1));
+    assert(!CanTargetVisibleOpponent(false, false, 2, 1));
+    assert(!CanTargetVisibleOpponent(false, false, 2, 0));
+    assert(!CanTargetVisibleOpponent(false, false, 1, 2));
+    assert(!CanTargetVisibleOpponent(false, false, 0, 2));
+    assert(!CanTargetVisibleOpponent(false, true, 2, 2));
+    assert(CanTargetVisibleOpponent(true, false, 0, 0));
+    assert(!CanTargetVisibleOpponent(true, true, 2, 2));
+
     // Original identity must not depend on percentage of grey PLA00 tiles.
     assert(IsOriginalMissionMapStem("M06_06"));
     assert(IsOriginalMissionMapStem("M06_12"));

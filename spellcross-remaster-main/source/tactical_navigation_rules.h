@@ -14,6 +14,17 @@
 // Render and editor access must continue to cover the full DTA grid.
 namespace spellcross_tactical
 {
+    // Player targeting uses the same side-wide current visibility as
+    // normal rendering. Explored fog (1) is not current contact (2).
+    // The explicit showmap cheat reveals opponents for the player, but
+    // never changes the real visibility map or the AI's sight.
+    constexpr bool CanTargetVisibleOpponent(bool show_map, bool hidden,
+        int unit_visibility, int tile_visibility)
+    {
+        return !hidden && (show_map ||
+            (unit_visibility >= 2 && tile_visibility == 2));
+    }
+
     // Static terrain eligibility only. Occupancy, slope/road AP costs and
     // per-order movement restrictions are handled by their respective callers.
     constexpr bool IsMovementTerrainPassable(int flags, bool hover,
