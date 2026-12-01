@@ -352,6 +352,44 @@ constexpr bool AIOrderRequiresAllianceTarget(unsigned order)
     return order == 2 || order == 3 || order == 9 || order == 11;
 }
 
+// EN DOS file 0x5458f..0x54631: seeing an Alliance company
+// resets its short knowledge byte to 2 and its stored-position timer to 10.
+// Group known bit 0x01 uses the short counter (0xc6ea4..0xc6ebf);
+// the longer timer still marks remembered companies (0xc6eda..0xc6f03).
+// Reloaded ages both once per enemy planning phase, not per animation tick.
+struct AIContactMemory
+{
+    MapXY last_position;
+    int recent = 0;
+    int remembered = 0;
+
+    bool Known() const { return recent > 0 && last_position.IsSelected(); }
+    bool HasPosition() const { return remembered > 0 && last_position.IsSelected(); }
+
+    void Observe(MapXY pos, bool direct_sight = true)
+    {
+        if (!pos.IsSelected())
+            return;
+        last_position = pos;
+        remembered = 10;
+        if (direct_sight)
+            recent = 2;
+    }
+
+    void Age()
+    {
+        if (recent > 0)
+            --recent;
+        if (remembered > 0)
+            --remembered;
+        if (!remembered)
+        {
+            recent = 0;
+            last_position.Clear();
+        }
+    }
+};
+
 // Runtime identity is a cohort of company IDs, independent of the
 // representative used by movement and legacy disk saves.
 constexpr bool AIOrderTracksAllianceGroup(unsigned order)
