@@ -304,7 +304,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("unit_range->FindPath(enemy, candidate.pos, enemy->action_points)", movement)
         self.assertIn("path_probes >= 12", movement)
         self.assertIn("require_shot_this_turn && !best_rank.shot_this_turn", movement)
-        self.assertNotRegex(movement, r"(?:coor|action_points)\\s*=(?!=)")
+        self.assertNotRegex(movement, r"(?:coor|action_points)\s*=(?!=)")
         preview = MAP.split("bool SpellMap::ViewRange::HasFiringLineFrom(", 1)[1].split(
             "int SpellMap::ViewRange::GetResults(", 1)[0]
         self.assertIn("HasSightOrFireLineFrom(unit, from, pos, true)", preview)
@@ -313,7 +313,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("if (indirect)", preview)
         self.assertIn("GetUnitsViewTileCenter(ref_pos)", preview)
         self.assertIn("GetUnitsViewMask(", preview)
-        self.assertNotRegex(preview, r"(?:coor|action_points|attack_map|is_visible)\\s*=(?!=)")
+        self.assertNotRegex(preview, r"(?:coor|action_points|attack_map|is_visible)\s*=(?!=)")
         assault = MAP.split("bool SpellMap::EnemyTurnStep()", 1)[1].split(
             "case AIGroupOrder::MOVE_ATTACK:", 1)[1].split("case AIGroupOrder::MOBILE_DEFENCE:", 1)[0]
         self.assertIn("if (!moved && group->phase_leader_goal.IsSelected())", assault)
