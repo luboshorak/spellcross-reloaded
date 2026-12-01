@@ -4995,69 +4995,60 @@ void StrategicLevelFrame::RefreshOriginalStrategicView()
         const wxColour& green = colours.active;
         const wxColour& dim = colours.blocked;
 
-        // Native geometry comes from the original COMMON.FS/STRSTAT.QH:
-        //   132,38,362,146  Overall Game statistics
-        //   132,193,362,146 Current level statistics
-        //   132,344,256,102 Player information
-        // The internal cell edges below are read from the original STATS.LZ
-        // artwork itself.  Stage 6.22 corrected STATS.LZ registration from (3,8)
-        // to its real (6,8), therefore all asset-derived internal X edges move
-        // +3 px as well.  QH-absolute regions (e.g. Player information) do not.
-        constexpr int kStatsX0 = 131;
+        // STRSTAT.QH defines the three outer regions. The internal geometry
+        // and text origins are measured in the original 640x480 DOS capture
+        // (Statistiky.png at 2x), with STATS.LZ registered at (6,8).
+        // FONT_001.FNT is 14px high; its uppercase/digit ink starts at y+3.
+        constexpr int kStatsLabelX = 138;
         constexpr int kStatsLabelX1 = 220;
         constexpr int kStatsAllianceX1 = 355;
-        constexpr int kStatsX1 = 496;
+        constexpr int kStatsX1 = 494;
+        constexpr int kStatsLevelOffset = 155;
 
-        auto drawCentered = [&](const wxString& value, int x0, int y0, int x1, int y1,
+        auto drawCentered = [&](const wxString& value, int x0, int x1, int y,
                                 const wxColour& colour)
         {
-            OriginalDrawSpellText(image, font, value,
-                x0, OriginalCenteredTextY(font, y0, y1 - y0), colour, x1 - x0, true);
+            OriginalDrawSpellText(image, font, value, x0, y, colour, x1 - x0, true);
         };
-        auto drawValue = [&](int value, int x0, int y0, int x1, int y1)
-        {
-            drawCentered(wxString::Format(L"%d", value), x0, y0, x1, y1, text);
-        };
-
-        // Overall game panel. STRSTAT.QH bounds it at 132,38,362x146; the
-        // decorative title/header/row cells are part of STATS.LZ.
-        drawCentered(RetailOriginalText(m_spellData, "OTHER", 50, spellcross_ui_locale::Tr("stats.game", "Overall game statistics")), 152, 33, 475, 56, text);
-        drawCentered(RetailOriginalText(m_spellData, "OTHER", 48, spellcross_ui_locale::Tr("stats.alliance_losses", "Alliance - losses")), kStatsLabelX1, 56, kStatsAllianceX1, 80, text);
-        drawCentered(RetailOriginalText(m_spellData, "OTHER", 49, spellcross_ui_locale::Tr("stats.enemy_losses", "Other Side - losses")), kStatsAllianceX1, 56, kStatsX1, 80, text);
 
         const std::array<wxString,4> labels = {RetailOriginalText(m_spellData, "OTHER", 44, spellcross_ui_locale::Tr("stats.light", "Light")), RetailOriginalText(m_spellData, "OTHER", 45, spellcross_ui_locale::Tr("stats.heavy", "Heavy")), RetailOriginalText(m_spellData, "OTHER", 46, spellcross_ui_locale::Tr("stats.air", "Air")), RetailOriginalText(m_spellData, "OTHER", 47, spellcross_ui_locale::Tr("stats.commanders", "Commanders"))};
+        const auto allianceHeader = RetailOriginalText(m_spellData, "OTHER", 48, spellcross_ui_locale::Tr("stats.alliance_losses", "Alliance - losses"));
+        const auto enemyHeader = RetailOriginalText(m_spellData, "OTHER", 49, spellcross_ui_locale::Tr("stats.enemy_losses", "Other Side - losses"));
+
+        auto drawLossTable = [&](const wxString& title, const std::array<int,4>& alliance,
+                                 const std::array<int,4>& enemy, int dy)
+        {
+            // The title is centred at x=318, the numeric columns at x=288
+            // and x=425 (original screenshot). Both tables use the same
+            // 26px row pitch, not the previously uneven estimated rows.
+            drawCentered(title, 161, 475, 36 + dy, text);
+            drawCentered(allianceHeader, 222, 352, 59 + dy, text);
+            drawCentered(enemyHeader, 357, kStatsX1 - 1, 59 + dy, text);
+            for (int r = 0; r < 4; ++r)
+            {
+                const int y = 83 + dy + 26 * r;
+                const auto idx = static_cast<size_t>(r);
+                // Keep the entire native label cell available: the English
+                // "Commanders" needs more than the old 77px clipping width.
+                OriginalDrawSpellText(image, font, labels[idx], kStatsLabelX, y,
+                    text, kStatsLabelX1 - kStatsLabelX);
+                drawCentered(wxString::Format(L"%d", alliance[idx]),
+                    kStatsLabelX1 + 2, kStatsAllianceX1 - 1, y, text);
+                drawCentered(wxString::Format(L"%d", enemy[idx]),
+                    kStatsAllianceX1 + 2, kStatsX1 - 1, y, text);
+            }
+        };
+
         const std::array<int,4> ay = {m_lossStats.alliance_all.light, m_lossStats.alliance_all.heavy,
                                       m_lossStats.alliance_all.air, m_lossStats.alliance_all.commanders};
         const std::array<int,4> ey = {m_lossStats.enemy_all.light, m_lossStats.enemy_all.heavy,
                                       m_lossStats.enemy_all.air, m_lossStats.enemy_all.commanders};
-        constexpr std::array<int,5> upperRows = {80, 104, 130, 156, 180};
-        for (int r = 0; r < 4; ++r)
-        {
-            OriginalDrawSpellText(image, font, labels[static_cast<size_t>(r)],
-                kStatsX0 + 7, OriginalCenteredTextY(font, upperRows[r], upperRows[r + 1] - upperRows[r]),
-                text, kStatsLabelX1 - kStatsX0 - 12, false);
-            drawValue(ay[static_cast<size_t>(r)], kStatsLabelX1, upperRows[r], kStatsAllianceX1, upperRows[r + 1]);
-            drawValue(ey[static_cast<size_t>(r)], kStatsAllianceX1, upperRows[r], kStatsX1, upperRows[r + 1]);
-        }
-
-        // Current-level panel.
-        drawCentered(RetailOriginalText(m_spellData, "OTHER", 51, spellcross_ui_locale::Tr("stats.level", "Current level statistics")), 152, 188, 475, 211, text);
-        drawCentered(RetailOriginalText(m_spellData, "OTHER", 48, spellcross_ui_locale::Tr("stats.alliance_losses", "Alliance - losses")), kStatsLabelX1, 211, kStatsAllianceX1, 235, text);
-        drawCentered(RetailOriginalText(m_spellData, "OTHER", 49, spellcross_ui_locale::Tr("stats.enemy_losses", "Other Side - losses")), kStatsAllianceX1, 211, kStatsX1, 235, text);
-
         const std::array<int,4> al = {m_lossStats.alliance_level.light, m_lossStats.alliance_level.heavy,
                                       m_lossStats.alliance_level.air, m_lossStats.alliance_level.commanders};
         const std::array<int,4> el = {m_lossStats.enemy_level.light, m_lossStats.enemy_level.heavy,
                                       m_lossStats.enemy_level.air, m_lossStats.enemy_level.commanders};
-        constexpr std::array<int,5> lowerRows = {235, 259, 285, 311, 335};
-        for (int r = 0; r < 4; ++r)
-        {
-            OriginalDrawSpellText(image, font, labels[static_cast<size_t>(r)],
-                kStatsX0 + 7, OriginalCenteredTextY(font, lowerRows[r], lowerRows[r + 1] - lowerRows[r]),
-                text, kStatsLabelX1 - kStatsX0 - 12, false);
-            drawValue(al[static_cast<size_t>(r)], kStatsLabelX1, lowerRows[r], kStatsAllianceX1, lowerRows[r + 1]);
-            drawValue(el[static_cast<size_t>(r)], kStatsAllianceX1, lowerRows[r], kStatsX1, lowerRows[r + 1]);
-        }
+        drawLossTable(RetailOriginalText(m_spellData, "OTHER", 50, spellcross_ui_locale::Tr("stats.game", "Overall game statistics")), ay, ey, 0);
+        drawLossTable(RetailOriginalText(m_spellData, "OTHER", 51, spellcross_ui_locale::Tr("stats.level", "Current level statistics")), al, el, kStatsLevelOffset);
 
         auto localizedRank = [this](int rank) -> wxString {
             static constexpr const char* ranks[] = {
@@ -5083,23 +5074,57 @@ void StrategicLevelFrame::RefreshOriginalStrategicView()
         }
         const int nextExp = FindNextRankExp(m_player.rank);
 
-        // Player information: STRSTAT.QH = 132,344,256x102. Keep all five
-        // live lines inside that native rectangle using the original 18px row
-        // cadence and fixed left insets.
-        constexpr int playerX = 132, playerY = 344, playerW = 256;
-        OriginalDrawSpellText(image, font, wxString(spellcross_ui_locale::Tr("stats.player_prefix", "Player - ")) + wxString::FromUTF8(m_player.name),
-            playerX + 10, playerY + 15, text, playerW - 20);
-        OriginalDrawSpellText(image, font, RetailOriginalText(m_spellData, "OTHER", 54, spellcross_ui_locale::Tr("stats.rank_caption", "Rank:")), playerX + 25, playerY + 36, green, 77);
-        OriginalDrawSpellText(image, font, localizedRank(m_player.rank), playerX + 88, playerY + 36, dim, 158);
-        OriginalDrawSpellText(image, font, RetailOriginalText(m_spellData, "INFOTEXT", 10, spellcross_ui_locale::Tr("stats.experience_caption", "Experience:")), playerX + 25, playerY + 54, green, 87);
-        OriginalDrawSpellText(image, font,
+        // Original player panel (STRSTAT.QH: 132,344,256,102).
+        // DOS screenshot: title x=142, fields x=158, text origins y=354,
+        // 370,386,402,418. Each value follows the actual localized caption,
+        // rather than a fixed X coordinate that overlaps longer translations.
+        constexpr int playerRight = 384;
+        constexpr int playerFieldX = 158;
+        constexpr int playerGap = 4; // in addition to the font's final advance
+
+        auto drawPlayerField = [&](wxString caption, const wxString& value, int y)
+        {
+            caption.Trim(true).Trim(false);
+            if (!caption.EndsWith(":"))
+                caption += ":";
+            const int valueWidth = OriginalTextWidth(font, value);
+            const int maxCaptionWidth = std::max(0,
+                playerRight - playerFieldX - playerGap - valueWidth);
+
+            // Normal retail CZ/EN captions fit in full. If an unusually long
+            // value consumes the row, abbreviate the caption, never overpaint
+            // the value or the panel frame.
+            if (OriginalTextWidth(font, caption) > maxCaptionWidth)
+            {
+                const wxString ellipsis = "...";
+                while (!caption.empty() &&
+                       OriginalTextWidth(font, caption + ellipsis) > maxCaptionWidth)
+                    caption.RemoveLast();
+                if (OriginalTextWidth(font, caption + ellipsis) <= maxCaptionWidth)
+                    caption += ellipsis;
+                else
+                    caption.clear();
+            }
+            const int captionWidth = OriginalTextWidth(font, caption);
+            const int valueX = playerFieldX + (caption.empty() ? 0 : captionWidth + playerGap);
+            if (!caption.empty())
+                OriginalDrawSpellText(image, font, caption, playerFieldX, y, green, captionWidth);
+            OriginalDrawSpellText(image, font, value, valueX, y, dim, playerRight - valueX);
+        };
+
+        wxString playerPrefix = spellcross_ui_locale::Tr("stats.player_prefix", "Player - ");
+        playerPrefix.Trim(true);
+        OriginalDrawSpellText(image, font, playerPrefix + " " + wxString::FromUTF8(m_player.name),
+            142, 354, text, playerRight - 142);
+        drawPlayerField(RetailOriginalText(m_spellData, "OTHER", 54, spellcross_ui_locale::Tr("stats.rank_caption", "Rank:")),
+            localizedRank(m_player.rank), 370);
+        drawPlayerField(RetailOriginalText(m_spellData, "INFOTEXT", 10, spellcross_ui_locale::Tr("stats.experience_caption", "Experience:")),
             nextExp > m_player.experience ? wxString::Format(L"%d (%d)", m_player.experience, nextExp)
-                                          : wxString::Format(L"%d (-)", m_player.experience),
-            playerX + 94, playerY + 54, dim, 152);
-        OriginalDrawSpellText(image, font, RetailOriginalText(m_spellData, "OTHER", 55, spellcross_ui_locale::Tr("stats.max_units", "Max. permanent units:")), playerX + 25, playerY + 72, green, 205);
-        OriginalDrawSpellText(image, font, wxString::Format(L"%d", maxUnits), playerX + 222, playerY + 72, dim, 30);
-        OriginalDrawSpellText(image, font, RetailOriginalText(m_spellData, "OTHER", 56, spellcross_ui_locale::Tr("stats.max_commanders", "Max. commanders:")), playerX + 25, playerY + 90, green, 170);
-        OriginalDrawSpellText(image, font, wxString::Format(L"%d", maxCommanders), playerX + 194, playerY + 90, dim, 35);
+                                          : wxString::Format(L"%d (-)", m_player.experience), 386);
+        drawPlayerField(RetailOriginalText(m_spellData, "OTHER", 55, spellcross_ui_locale::Tr("stats.max_units", "Max. permanent units:")),
+            wxString::Format(L"%d", maxUnits), 402);
+        drawPlayerField(RetailOriginalText(m_spellData, "OTHER", 56, spellcross_ui_locale::Tr("stats.max_commanders", "Max. commanders:")),
+            wxString::Format(L"%d", maxCommanders), 418);
 
         OriginalDrawStrategicStatus(image, font, m_money, m_research, m_turn, strategic_english(m_spellData));
     }
