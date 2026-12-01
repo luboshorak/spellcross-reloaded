@@ -9521,10 +9521,9 @@ static MapUnitType _normalize_enemy_behavior(const MapUnit* unit)
 
 void SpellMap::SetGroupOrder(AITacticalGroup& group, AIGroupOrder order, int target_unit_id, int target_group_id, int target_point_index)
 {
-    if (!spellcross_tactical::AIOrderTracksAllianceGroup(static_cast<unsigned>(order)) ||
-        (target_unit_id != group.target_unit_id &&
-         !spellcross_tactical::AIContainsAllianceMember(group.alliance_target_members, target_unit_id)))
-        group.alliance_target_members.clear();
+    // This is an explicit new order/assignment. A representative-only
+    // change uses SetAllianceRepresentative, which keeps the cohort.
+    group.alliance_target_members.clear();
     group.order = order;
     group.target_unit_id = target_unit_id;
     group.target_group_id = target_group_id;
@@ -9535,7 +9534,7 @@ void SpellMap::SetGroupOrder(AITacticalGroup& group, AIGroupOrder order, int tar
     group.phase_follower_goal.Clear();
     group.phase_waypoint_objective.Clear();
     if (spellcross_tactical::AIOrderTracksAllianceGroup(static_cast<unsigned>(order)) &&
-        target_unit_id >= 0 && group.alliance_target_members.empty())
+        target_unit_id >= 0)
         ReconcileAllianceTarget(group, BuildAllianceClusters());
 }
 
@@ -18676,6 +18675,12 @@ int SpellMap::Saves::Save(SpellMap::SavedState* slot)
 
 	// Other Side group/order state is part of the tactical position.
 	save->enemy_ai_groups = map->enemy_ai_groups;
+    // v8 persists a representative, not the cohort vector. Reconcile the
+    // copied snapshot (never the live orders) so a surviving cohort can be
+    // reconstructed even if its old representative died before this save.
+    const auto alliance = map->BuildAllianceClusters();
+    for (auto& group : save->enemy_ai_groups)
+        map->ReconcileAllianceTarget(group, alliance);
 	save->next_enemy_ai_group_id = map->next_enemy_ai_group_id;
 	save->enemy_ai_groups_initialized = map->enemy_ai_groups_initialized;
 	// The statistics page must reflect the restored tactical timeline.
@@ -18800,6 +18805,11 @@ int SpellMap::Saves::Load(SpellMap::SavedState* save)
 		map->PruneEnemyAIGroups();
 		map->AttachUnassignedEnemyUnits();
 		map->RefreshEnemyAIGroupStats();
+        // Disk v8 has only the anchor. Bootstrap immediately after relinking
+        // all companies, before gameplay can destroy that representative.
+        const auto alliance = map->BuildAllianceClusters();
+        for (auto& group : map->enemy_ai_groups)
+            map->ReconcileAllianceTarget(group, alliance);
 	}
 	else
 	{
