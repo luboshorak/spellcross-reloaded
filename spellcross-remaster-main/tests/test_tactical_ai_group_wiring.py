@@ -306,12 +306,41 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("group.phase_scout_checked = true;", scout)
         self.assertIn("BuildAIJoinDistances(leader->coor", scout)
         self.assertIn("IsMovementTerrainPassable(", scout)
-        self.assertIn("distances[ConvXY(group.target_pos)] >= 0", scout)
-        self.assertIn("distances[ConvXY(pos)] >= 2", scout)
+        self.assertIn("AIJoinApproachSteps(distances, x_size, y_size,", scout)
+        self.assertIn("memory->last_position", scout)
+        self.assertIn("AIChooseScoutGroup(ranks)", scout)
+        self.assertIn("if (ranks[index].claimed)", scout)
+        self.assertIn("ai_scout_claimed_members.clear()", scout)
+        self.assertIn("unit_range->FindScoutRange(leader)", scout)
+        self.assertIn("AIScoutFrontier(reachable, leader->coor)", scout)
         goal = MAP.split("MapXY SpellMap::ResolveEnemyGroupGoal", 1)[1].split(
             "MapUnit* SpellMap::SelectGroupAttackTarget", 1)[0]
         self.assertIn("return PrepareEnemyScoutGoal(group);", goal)
         self.assertIn("return AIAlliancePlanningPosition(target);", goal)
+
+    def test_partial_knowledge_priority_and_scout_range_use_recovered_rules(self):
+        plan = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+            "MapXY SpellMap::PrepareEnemyScoutGoal", 1)[0]
+        self.assertIn("AIUnknownCompanyAverage(unknown_power, unknown_count)", plan)
+        self.assertIn("AIEstimatedAlliancePower(marked_power, total, marked, unknown_average)", plan)
+        self.assertEqual(plan.count("AIEstimatedAlliancePower(marked_power, total, marked, unknown_average)"), 2)
+        self.assertIn("if (!is_marked(u))", plan)
+        self.assertIn("known_recently && representative", plan)
+        self.assertIn("marked_representative ? marked_representative : fallback", plan)
+        evaluator = MAP.split("double SpellMap::EstimateAIGroupStrengthRatio(", 1)[1].split(
+            "bool SpellMap::CanEnemyAIGroupRendezvous", 1)[0]
+        self.assertNotIn("AIUnknownCompanyAverage", evaluator)
+        self.assertNotIn("FindAIAllianceContact", evaluator)
+        scout_range = MAP.split("std::vector<MapXY> SpellMap::MoveRange::FindScoutRange(", 1)[1].split(
+            "// set default (idle) filter", 1)[0]
+        self.assertIn("FindPathInternal(unit, unit->coor, unit->action_points, false, 0.0, nullptr, &reachable)", scout_range)
+        self.assertIn("reachable->push_back(current_node->pos);", scout_range)
+        self.assertIn("int next_h = reachable ? 0", scout_range)
+        self.assertIn("next_g > max_ap", scout_range)
+        self.assertNotRegex(scout_range, r"action_points\s*=(?!=)")
+        turn = MAP.split("void SpellMap::StartEnemyTurn()", 1)[1].split(
+            "void SpellMap::EndEnemyTurn()", 1)[0]
+        self.assertIn("ai_scout_claimed_members.clear();", turn)
 
     def test_final_integration_retired_roster_slots_and_saved_target_loss(self):
         invalidate = MAP.split("void SpellMap::InvalidateRuntimeReferencesToUnit(", 1)[1].split(
