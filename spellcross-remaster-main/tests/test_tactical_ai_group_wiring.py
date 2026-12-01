@@ -342,6 +342,48 @@ class TacticalAIGroupWiring(unittest.TestCase):
             "void SpellMap::EndEnemyTurn()", 1)[0]
         self.assertIn("ai_scout_claimed_members.clear();", turn)
 
+    def test_system_integration_shared_attacks_flight_and_intelligence(self):
+        no_hud = MAP.split("bool SpellMap::StartAttack_NoHUD(", 1)[1].split(
+            "// DOS helper used", 1)[0]
+        self.assertIn("RecordEnemyIncomingAttack(attacker, target);", no_hud)
+        self.assertIn("StartKamikazeAttack(attacker, target);", no_hud)
+        self.assertIn("!attacker->coor.IsEqual(target->coor.x, target->coor.y)", no_hud)
+        shared = MAP.split("void SpellMap::StartKamikazeAttack(", 1)[1].split(
+            "int SpellMap::Attack(", 1)[0]
+        self.assertIn("MapUnit::ACTION_STATE::KAMIKAZE", shared)
+        self.assertIn("unit->ResetTurnsCounter();", shared)
+        player = MAP.split("int SpellMap::Attack(", 1)[1].split(
+            "MapUnit* SpellMap::GetSelectableUnit", 1)[0]
+        self.assertIn("StartKamikazeAttack(unit, target);", player)
+        self.assertIn("RecordEnemyIncomingAttack(unit, target);", player)
+        contact = MAP.split("void SpellMap::RecordEnemyIncomingAttack(", 1)[1].split(
+            "void SpellMap::StartKamikazeAttack(", 1)[0]
+        self.assertIn("if (!enemy_turn_running)", contact)
+        self.assertIn("EnsureEnemyAIGroups();", contact)
+        self.assertIn("FindEnemyAIGroupForUnit(target)", contact)
+        movement = MAP.split("bool SpellMap::MoveEnemyToward(", 1)[1].split(
+            "bool SpellMap::MoveEnemyToRefuge(", 1)[0]
+        self.assertIn("AIIsKnownFiringObjective(AIAllianceRecentlyKnown(target->id)", movement)
+        self.assertIn("if (stop_in_attack_range && !combat_target)", movement)
+        self.assertIn("stop_in_attack_range = false;", movement)
+        hold = MAP.split("bool SpellMap::EnemyCanFireFromPosition(", 1)[1].split(
+            "void SpellMap::PrepareEnemyGroupWaypoints(", 1)[0]
+        self.assertIn("AIIsKnownFiringObjective(AIAllianceRecentlyKnown(target->id)", hold)
+        flight = MAP.split("bool SpellMap::TryEnemyMagotarStance(", 1)[1].split(
+            "bool SpellMap::EnemyTurnStep()", 1)[0]
+        self.assertLess(flight.index("if (!enemy->CanSpecAction())"),
+                        flight.index("if (landing && !siteClearFor"))
+        self.assertIn("AILandingMovementBudget(", flight)
+        self.assertIn("FindPath(enemy, candidate, apBudget)", flight)
+        self.assertIn("StartMoveOnPreparedPath(enemy, cheapestPath)", flight)
+        late = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+            "// Complete pending JOINs", 1)[0]
+        self.assertIn("g.order == AIGroupOrder::WAIT_CONTACT &&", late)
+        self.assertIn("AILateAttackAllowed(static_cast<unsigned>(g.order), local_contact)", late)
+        goal = MAP.split("MapXY SpellMap::ResolveEnemyGroupGoal(", 1)[1].split(
+            "MapUnit* SpellMap::SelectGroupAttackTarget", 1)[0]
+        self.assertIn("return AIAlliancePlanningPosition(GetUnit(group.target_unit_id));", goal)
+
     def test_final_integration_retired_roster_slots_and_saved_target_loss(self):
         invalidate = MAP.split("void SpellMap::InvalidateRuntimeReferencesToUnit(", 1)[1].split(
             "void SpellMap::CleanupDeadUnits()", 1)[0]
