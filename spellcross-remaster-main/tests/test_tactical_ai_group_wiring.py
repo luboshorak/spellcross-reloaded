@@ -250,6 +250,14 @@ class TacticalAIGroupWiring(unittest.TestCase):
         _, writer, reader = MAP.split(GROUP_STATE, 2)
         self.assertNotIn("alliance_target_members", writer)
         self.assertNotIn("alliance_target_members", reader.split("// apply saved state into current map", 1)[0])
+        snapshot = MAP.split("int SpellMap::Saves::Save(", 1)[1].split(
+            "int SpellMap::Saves::LoadByID", 1)[0]
+        self.assertIn("for (auto& group : save->enemy_ai_groups)", snapshot)
+        self.assertIn("map->ReconcileAllianceTarget(group, alliance)", snapshot)
+        self.assertNotIn("for (auto& group : map->enemy_ai_groups)", snapshot)
+        restored = MAP.split("// restore persistent Other Side tactical orders", 1)[1].split(
+            "// AddUnit()", 1)[0]
+        self.assertIn("map->ReconcileAllianceTarget(group, alliance)", restored)
 
     def test_shared_group_waypoints_are_phase_local_and_scoped(self):
         prepare = MAP.split("void SpellMap::PrepareEnemyGroupWaypoints(", 1)[1].split(
