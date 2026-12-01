@@ -32,13 +32,13 @@ foreach ($name in @('AUTHORS.md','NOTICE.md','LICENSING.md','THIRD_PARTY_NOTICES
 foreach ($file in Get-ChildItem -LiteralPath (Join-Path $legalRoot 'LICENSES') -File) {
     Copy-Notice $file.FullName (Join-Path $licenses $file.Name.ToLowerInvariant())
 }
-Copy-Notice (Join-Path $Root 'third_party\libsmacker\COPYING') (Join-Path $licenses 'libsmacker-LGPL-2.1.txt')
+Copy-Notice (Join-Path $Root 'third_party\libsmacker\COPYING') (Join-Path $licenses 'libsmacker-lgpl-2.1.txt')
 Copy-Notice (Join-Path $Root 'third_party\stb\LICENSE.txt') (Join-Path $licenses 'stb_vorbis.txt')
-Copy-Notice (Join-Path $legalRoot 'LICENSES\LGPL-2.0.txt') (Join-Path $licenses 'XMIDI-LGPL-2.0.txt')
+Copy-Notice (Join-Path $legalRoot 'LICENSES\LGPL-2.0.txt') (Join-Path $licenses 'xmidi-lgpl-2.0.txt')
 # Extract the full copyright + permission + disclaimer from vendored headers.
 $headers = @{
-    'RtAudio.txt' = 'RtAudio.h'
-    'SimpleIni.txt' = 'SimpleIni.h'
+    'rtaudio.txt' = 'RtAudio.h'
+    'simpleini.txt' = 'SimpleIni.h'
     'cxxmidi.txt' = 'cxxmidi\file.hpp'
 }
 foreach ($name in $headers.Keys) {
