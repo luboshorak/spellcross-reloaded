@@ -366,6 +366,8 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("AIIsKnownFiringObjective(AIAllianceRecentlyKnown(target->id)", movement)
         self.assertIn("if (stop_in_attack_range && !combat_target)", movement)
         self.assertIn("stop_in_attack_range = false;", movement)
+        self.assertIn("if (enemy->unit->isActionKamikaze())", movement)
+        self.assertIn("const bool preview_fire = stop_in_attack_range &&", movement)
         hold = MAP.split("bool SpellMap::EnemyCanFireFromPosition(", 1)[1].split(
             "void SpellMap::PrepareEnemyGroupWaypoints(", 1)[0]
         self.assertIn("AIIsKnownFiringObjective(AIAllianceRecentlyKnown(target->id)", hold)
@@ -374,6 +376,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertLess(flight.index("if (!enemy->CanSpecAction())"),
                         flight.index("if (landing && !siteClearFor"))
         self.assertIn("AILandingMovementBudget(", flight)
+        self.assertIn("AIOrderAllowsLandingRelocation(order)", flight)
         self.assertIn("FindPath(enemy, candidate, apBudget)", flight)
         self.assertIn("StartMoveOnPreparedPath(enemy, cheapestPath)", flight)
         late = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
@@ -383,6 +386,16 @@ class TacticalAIGroupWiring(unittest.TestCase):
         goal = MAP.split("MapXY SpellMap::ResolveEnemyGroupGoal(", 1)[1].split(
             "MapUnit* SpellMap::SelectGroupAttackTarget", 1)[0]
         self.assertIn("return AIAlliancePlanningPosition(GetUnit(group.target_unit_id));", goal)
+
+    def test_panic_movement_uses_own_synchronous_reachability(self):
+        panic = MAP.split("bool SpellMap::MovePanickedEnemy(", 1)[1].split(
+            "// Special-action state-machine integration", 1)[0]
+        self.assertIn("unit_range->FindScoutRange(unit)", panic)
+        self.assertIn("unit_range->FindPath(unit, dst, unit->action_points)", panic)
+        self.assertIn("StartMoveOnPreparedPath(unit, path)", panic)
+        self.assertIn("dst.Distance(nearest->coor) <= current_distance", panic)
+        self.assertNotIn("unit_range->ap_left", panic)
+        self.assertNotIn("unit_range->FindRange(unit);", panic)
 
     def test_final_integration_retired_roster_slots_and_saved_target_loss(self):
         invalidate = MAP.split("void SpellMap::InvalidateRuntimeReferencesToUnit(", 1)[1].split(
