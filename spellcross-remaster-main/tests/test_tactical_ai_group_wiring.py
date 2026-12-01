@@ -259,6 +259,24 @@ class TacticalAIGroupWiring(unittest.TestCase):
             "// AddUnit()", 1)[0]
         self.assertIn("map->ReconcileAllianceTarget(group, alliance)", restored)
 
+    def test_final_integration_retired_roster_slots_and_saved_target_loss(self):
+        invalidate = MAP.split("void SpellMap::InvalidateRuntimeReferencesToUnit(", 1)[1].split(
+            "void SpellMap::CleanupDeadUnits()", 1)[0]
+        self.assertIn("for (auto*& queued : enemy_turn_list)", invalidate)
+        self.assertIn("if (queued == victim)", invalidate)
+        self.assertIn("queued = nullptr;", invalidate)
+        self.assertNotIn("enemy_turn_list.erase", invalidate)
+        step = MAP.split("bool SpellMap::EnemyTurnStep()", 1)[1].split(
+            "// Does the defending SIDE", 1)[0]
+        self.assertIn("!_ptr_in_units_list(units, enemy) || !enemy->is_enemy", step)
+        self.assertIn("!enemy->unit || enemy->isDead()", step)
+        snapshot = MAP.split("int SpellMap::Saves::Save(", 1)[1].split(
+            "int SpellMap::Saves::LoadByID", 1)[0]
+        self.assertIn("!map->ReconcileAllianceTarget(group, alliance)", snapshot)
+        self.assertIn("map->SetAllianceRepresentative(group, -1);", snapshot)
+        self.assertIn("group.alliance_target_members.clear();", snapshot)
+        self.assertNotIn("for (auto& group : map->enemy_ai_groups)", snapshot)
+
     def test_shared_group_waypoints_are_phase_local_and_scoped(self):
         prepare = MAP.split("void SpellMap::PrepareEnemyGroupWaypoints(", 1)[1].split(
             "bool SpellMap::MoveEnemyGroupFollower(", 1)[0]
