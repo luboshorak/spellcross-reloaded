@@ -11457,7 +11457,15 @@ bool SpellMap::MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_r
             return false;
         stop_in_attack_range = false;
     }
-    const bool preview_fire = unit_view && combat_target && enemy->unit->canAttack(combat_target->unit) &&
+    // A kamikaze attack is legal only directly above its target. The
+    // conventional nominal weapon radius is not its stopping condition.
+    if (enemy->unit->isActionKamikaze())
+    {
+        if (require_shot_this_turn)
+            return false;
+        stop_in_attack_range = false;
+    }
+    const bool preview_fire = stop_in_attack_range && unit_view && combat_target && enemy->unit->canAttack(combat_target->unit) &&
         enemy->GetMaxFireCount() > 0 && !enemy->unit->isActionKamikaze() &&
         !enemy->radar_up && !enemy->unit->usingTeleportMove();
     if (require_shot_this_turn && !preview_fire)
@@ -12261,30 +12269,30 @@ bool SpellMap::MovePanickedEnemy(MapUnit* unit)
 		return false;
 	}
 
-	unit_range->FindRange(unit);
-	unit_range->ResultLock(true);
-	int best_idx = -1;
-	double best_dist = unit->coor.Distance(nearest->coor);
-	for (int idx = 0; idx < (int)unit_range->ap_left.size(); ++idx)
-	{
-		if (unit_range->ap_left[idx] < 0) continue;
-		MapXY p; p.x = idx % x_size; p.y = idx / x_size;
-		if (!p.IsSelected()) continue;
-		bool occupied = false;
-		for (auto* other = Lunit[idx]; other; other = other->next)
-			if (other && other != unit) { occupied = true; break; }
-		if (occupied) continue;
-		const double d = p.Distance(nearest->coor);
-		if (d > best_dist) { best_dist = d; best_idx = idx; }
-	}
-	unit_range->ResultLock(false);
-
-	if (best_idx >= 0)
-	{
-		MapXY dst; dst.x = best_idx % x_size; dst.y = best_idx / x_size;
-		if (StartMove_NoRangeCheck(unit, dst))
-			return true;
-	}
+    // FindRange() queues an asynchronous HUD calculation. Reading ap_left
+    // immediately may use another company's range. Use the synchronous,
+    // AP-bounded movement graph already shared with scouting instead.
+    auto reachable = unit_range->FindScoutRange(unit);
+    const double current_distance = unit->coor.Distance(nearest->coor);
+    std::stable_sort(reachable.begin(), reachable.end(), [&](MapXY a, MapXY b) {
+        return a.Distance(nearest->coor) > b.Distance(nearest->coor);
+    });
+    for (auto dst : reachable)
+    {
+        if (dst.Distance(nearest->coor) <= current_distance)
+            break;
+        // Preserve the old panic policy of avoiding any occupied destination,
+        // even one occupied by the other movement layer.
+        const int idx = ConvXY(dst);
+        bool occupied = false;
+        for (auto* other = Lunit[idx]; other; other = other->next)
+            if (other != unit) { occupied = true; break; }
+        if (occupied)
+            continue;
+        const auto path = unit_range->FindPath(unit, dst, unit->action_points);
+        if (StartMoveOnPreparedPath(unit, path))
+            return true;
+    }
 	unit->action_points = 0;
 	return false;
 }
@@ -12503,6 +12511,8 @@ bool SpellMap::TryEnemyMagotarStance(MapUnit* enemy, AITacticalGroup& group)
         return false;
     if (landing && !siteClearFor(enemy->coor, true))
     {
+        if (!spellcross_tactical::AIOrderAllowsLandingRelocation(order))
+            return false; // STATIC/SUICIDE_DEFENCE must hold their tile
         // Original 0x9cdae evaluates the already-known reachable candidates
         // and picks the smallest path COST (0x666eb0), not Euclidean distance.
         // Our A* equivalent supplies that cost on path.back().g_cost.
@@ -13153,12 +13163,13 @@ void SpellMap::RecordEnemyIncomingAttack(MapUnit* unit, MapUnit* target)
         // this phase. Do not attach/prune groups in the middle of it.
         if (!enemy_turn_running)
 		    EnsureEnemyAIGroups();
+        // Record the real shot even if its victim was just spawned and has
+        // no group yet. The next planning phase can attach that company.
+        // Incoming fire supplies positional information, not visual contact.
+        ObserveAIAllianceContact(unit, false);
 		if (auto* group = FindEnemyAIGroupForUnit(target))
 		{
 			group->contacted = true;
-            // A real shot supplies a remembered source position, not proof
-            // of visual contact. Only actual sight refreshes the short flag.
-            ObserveAIAllianceContact(unit, false);
 			// Incoming fire wakes the group but should not replace a
 			// still-valid attack objective with an unrelated shooter.
 			const auto* assigned = GetUnit(group->target_unit_id);
