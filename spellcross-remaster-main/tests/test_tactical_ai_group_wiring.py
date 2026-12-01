@@ -288,6 +288,14 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("ObserveAIContactsFrom(enemy);", step)
         self.assertNotIn(".Age()", step)
         self.assertIn("goal = AIAlliancePlanningPosition(target);", step)
+        fire = MAP.split("MapUnit* SpellMap::SelectGroupAttackTarget(", 1)[1].split(
+            "bool SpellMap::MoveEnemyToward", 1)[0]
+        self.assertIn("if (AIAllianceRecentlyKnown(target->id))", fire)
+        self.assertIn("unit_view->HasDirectSight(observer, target->coor)", fire)
+        self.assertIn("ObserveAIAllianceContact(target);", fire)
+        self.assertLess(fire.index("enemy->attack_map[pos]"),
+                        fire.index("AIAllianceRecentlyKnown(target->id)"))
+        self.assertNotIn("HasPosition()", fire)
         self.assertIn("save->ai_alliance_contacts = map->ai_alliance_contacts;", MAP)
         self.assertIn("map->ai_alliance_contacts = save->ai_alliance_contacts;", MAP)
 
