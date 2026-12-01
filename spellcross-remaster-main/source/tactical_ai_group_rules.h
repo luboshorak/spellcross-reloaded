@@ -149,6 +149,48 @@ inline bool AIWithinPotentialFireRange(MapXY from, MapXY goal, int base_range,
     return from.Distance(goal) - 0.5 <= (std::max)(1, base_range) + height_bonus;
 }
 
+// Match the normal FIRE worker's range envelope. A direct shot also
+// requires its terrain ray; an indirect shot needs no ray but must clear
+// the worker's minimum range, including the half-tile tolerance.
+inline bool AIPositionWithinWeaponRange(MapXY from, MapXY goal, int base_range,
+    int from_elevation, int goal_elevation, bool indirect)
+{
+    if (!from.IsSelected() || !goal.IsSelected() || from == goal)
+        return false;
+    const double distance = from.Distance(goal);
+    if (indirect && distance - 0.5 <= 2.0)
+        return false;
+    if (base_range <= 1 && distance > 1.5)
+        return false;
+    return AIWithinPotentialFireRange(from, goal, base_range, from_elevation, goal_elevation);
+}
+
+struct AICombatAdvanceRank
+{
+    bool firing_position = false;
+    bool shot_this_turn = false;
+    double remaining = (std::numeric_limits<double>::max)();
+    int cost = (std::numeric_limits<int>::max)();
+};
+
+// A legal firing tile beats merely getting closer. Among firing tiles
+// preserve a shot first, then minimize movement cost. No new combat
+// strength, terrain cover or opponent-value heuristics are introduced.
+inline bool AIPreferCombatAdvance(const AICombatAdvanceRank& candidate,
+    const AICombatAdvanceRank& incumbent)
+{
+    if (candidate.firing_position != incumbent.firing_position)
+        return candidate.firing_position;
+    if (candidate.firing_position)
+    {
+        if (candidate.shot_this_turn != incumbent.shot_this_turn)
+            return candidate.shot_this_turn;
+        return candidate.cost < incumbent.cost;
+    }
+    return candidate.remaining < incumbent.remaining ||
+        (candidate.remaining == incumbent.remaining && candidate.cost < incumbent.cost);
+}
+
 template <typename Elevation>
 bool AIHasPotentialFireTile(const std::vector<int>& distances, int width, int height,
     MapXY goal, int base_range, Elevation elevation)
