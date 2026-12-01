@@ -200,6 +200,29 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("SetGroupOrder(*group, AIGroupOrder::NONE, unit->id);", attack)
         self.assertIn("group->order == AIGroupOrder::WAIT_CONTACT", attack)
 
+    def test_attack_order_terrain_separation_and_mid_phase_target_loss(self):
+        plan = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+            "MapXY SpellMap::ResolveEnemyGroupGoal", 1)[0]
+        scope = plan.split("auto can_pursue =", 1)[1].split(
+            "auto reachable_representative =", 1)[0]
+        self.assertIn("if (!routed_ground)", scope)
+        self.assertIn("group.unit_ids.size()", scope)
+        self.assertIn("BuildAIJoinDistances(member->coor", scope)
+        self.assertIn("AIHasPotentialFireTile(", scope)
+        self.assertIn("isActionTakeOff()", scope)
+        self.assertNotIn("action_points", scope)
+        self.assertIn("SetGroupOrder(group, group.order, replacement->id);", plan)
+        self.assertIn("target = reachable_representative(target);", plan)
+        self.assertIn("std::stable_sort(candidates.begin(), candidates.end()", plan)
+        self.assertRegex(plan, r"if \(assault\)\s*\{\s*SetGroupOrder\([^;]+;\s*break;")
+        step = MAP.split("bool SpellMap::EnemyTurnStep()", 1)[1].split(
+            "// WAIT_FOR_CONTACT is genuinely dormant.", 1)[0]
+        self.assertIn("AIOrderRequiresAllianceTarget(", step)
+        self.assertIn("SetGroupOrder(*group, AIGroupOrder::KAMIKAZE_MOVE_ATTACK, replacement->id);", step)
+        self.assertIn("SetGroupOrder(*group, AIGroupOrder::NONE, contact ? contact->id : -1);", step)
+        self.assertNotIn("PlanEnemyAIGroups();", step)
+        self.assertNotIn("enemy_turn_list.clear()", step)
+
     def test_shared_group_waypoints_are_phase_local_and_scoped(self):
         prepare = MAP.split("void SpellMap::PrepareEnemyGroupWaypoints(", 1)[1].split(
             "bool SpellMap::MoveEnemyGroupFollower(", 1)[0]
