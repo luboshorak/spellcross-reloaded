@@ -2208,6 +2208,7 @@ void SpellMap::Close()
 	counter_attack_post_player.clear();
 	enemy_ai_groups.clear();
     ai_alliance_contacts.clear();
+    ai_scout_claimed_members.clear();
     ai_last_observer_id = -1;
     ai_last_observer_position.Clear();
 	next_enemy_ai_group_id = 1;
@@ -8031,8 +8032,19 @@ vector<AStarNode> SpellMap::MoveRange::FindSafePathToNeighbor(MapUnit* unit, Map
         spellcross_tactical::kAIGroupApproachRadius, &threat);
 }
 
+// Synchronous, AP-bounded Dijkstra over the same movement graph as A*.
+ // Do not touch the asynchronous HUD result or temporarily grant AP.
+std::vector<MapXY> SpellMap::MoveRange::FindScoutRange(MapUnit* unit)
+{
+    std::vector<MapXY> reachable;
+    if (unit && unit->action_points > 0)
+        FindPathInternal(unit, unit->coor, unit->action_points, false, 0.0, nullptr, &reachable);
+    return reachable;
+}
+
 vector<AStarNode> SpellMap::MoveRange::FindPathInternal(MapUnit* unit, MapXY target,
-	int max_ap, bool return_best, double goal_radius, const std::vector<int>* threat)
+	int max_ap, bool return_best, double goal_radius, const std::vector<int>* threat,
+    std::vector<MapXY>* reachable)
 {
 	vector<AStarNode> path;
 	if (!unit || !unit->unit || unit->GetWalkAP() <= 0 ||
@@ -8115,7 +8127,12 @@ vector<AStarNode> SpellMap::MoveRange::FindPathInternal(MapUnit* unit, MapXY tar
 			}
 		}
 
-		if (current_node->pos == target ||
+        if (reachable)
+        {
+            if (current_node != start_node)
+                reachable->push_back(current_node->pos);
+        }
+		else if (current_node->pos == target ||
 			(goal_radius > 0.0 && current_node->pos.Distance(target) <= goal_radius))
 			return retrace(current_node);
 
@@ -8192,7 +8209,8 @@ vector<AStarNode> SpellMap::MoveRange::FindPathInternal(MapUnit* unit, MapXY tar
 			// allows for the fastest road discount and per-step rounding.
 			const double heuristic_step = goal_radius > 0.0
 				? (std::max)(0.0, ap_step_w * 0.75 - 1.0) : ap_step_w;
-			int next_h = (int)(heuristic_step * (std::max)(0.0, neighbor_node->pos.Distance(target) - goal_radius));
+			int next_h = reachable ? 0 :
+                (int)(heuristic_step * (std::max)(0.0, neighbor_node->pos.Distance(target) - goal_radius));
 			int next_f = next_g + next_h;
 
 			if (max_ap >= 0 && next_g > max_ap)
@@ -10377,6 +10395,31 @@ void SpellMap::PlanEnemyAIGroups()
     if (alliance.empty())
         return;
 
+    // EN DOS 0xc6f39..0xc6fb3: estimate each unknown company by the
+    // integer mean of ALL living unmarked Alliance companies, not its
+    // individually hidden power. The aggregate itself is omniscient in DOS.
+    // Keep this separate from EstimateAIGroupStrengthRatio (0xcb6ea),
+    // which actually iterates all living members of both groups.
+    auto is_marked = [&](const MapUnit* member) {
+        const auto* memory = FindAIAllianceContact(member->id);
+        return memory && memory->HasPosition();
+    };
+    int unknown_power = 0;
+    int unknown_count = 0;
+    for (const auto& cluster : alliance)
+        for (auto* u : cluster)
+            if (!is_marked(u))
+            {
+                unknown_power += spellcross_tactical::AICompanyPower(
+                    u->GetAttack(MapUnit::TARGET_TYPE::LIGHT),
+                    u->GetAttack(MapUnit::TARGET_TYPE::ARMOR),
+                    u->GetAttack(MapUnit::TARGET_TYPE::AIR));
+                ++unknown_count;
+            }
+    const int unknown_average = spellcross_tactical::AIUnknownCompanyAverage(unknown_power, unknown_count);
+    spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
+        "Alliance knowledge estimate: unknown=%d average_power=%d", unknown_count, unknown_average);
+
     // EN DOS has two late-battle branches: one remaining group with
     // known Alliance contact (0xc7dc4..0xc7fa7), or multiple groups whose
     // largest has at most two companies (0xc8158..0xc82a8).
@@ -10399,32 +10442,40 @@ void SpellMap::PlanEnemyAIGroups()
             int power;
         };
         std::vector<KnownAllianceGroup> known;
-        // The DOS candidate flag is side-wide, not restricted to the
-        // individual attacking group. Select the strongest recently known
-        // member with the recovered weighted power statistic.
+        // Short knowledge admits the cohort to the known list; the
+        // strongest marked (including long memory) member represents it.
+        // This separation follows 0xc6ea4..0xc6f22 and 0xc7063..0xc7175.
         for (const auto& cluster : alliance)
         {
             MapUnit* representative = nullptr;
             int strongest = INT_MIN;
-            int power = 0;
+            int marked_power = 0;
+            int total = 0;
+            int marked = 0;
+            bool known_recently = false;
             for (auto* u : cluster)
             {
                 if (!u || u->isDead() || !u->unit)
                     continue;
+                ++total;
+                known_recently = known_recently || AIAllianceRecentlyKnown(u->id);
+                if (!is_marked(u))
+                    continue;
+                ++marked;
                 const int score = spellcross_tactical::AICompanyPower(
                     u->GetAttack(MapUnit::TARGET_TYPE::LIGHT),
                     u->GetAttack(MapUnit::TARGET_TYPE::ARMOR),
                     u->GetAttack(MapUnit::TARGET_TYPE::AIR));
-                power += score;
-                const bool known_recently = AIAllianceRecentlyKnown(u->id);
-                if (known_recently && score > strongest)
+                marked_power += score;
+                if (score > strongest)
                 {
                     representative = u;
                     strongest = score;
                 }
             }
-            if (representative)
-                known.push_back({ &cluster, representative, power });
+            if (known_recently && representative)
+                known.push_back({ &cluster, representative,
+                    spellcross_tactical::AIEstimatedAlliancePower(marked_power, total, marked, unknown_average) });
         }
 
         for (auto& g : enemy_ai_groups)
@@ -11024,34 +11075,38 @@ void SpellMap::PlanEnemyAIGroups()
     bool any_known = false;
     for (const auto& cluster : alliance)
     {
-        int score = 0;
-        int strongest = INT_MIN;
-        int strongest_visible = INT_MIN;
-        MapUnit* representative = nullptr;
-        MapUnit* visible_representative = nullptr;
+        int marked_power = 0;
+        int total = 0;
+        int marked = 0;
+        int strongest_marked = INT_MIN;
+        MapUnit* fallback = nullptr;
+        MapUnit* marked_representative = nullptr;
+        bool known = false;
         for (auto* u : cluster)
         {
             if (!u || u->isDead() || !u->unit)
                 continue;
+            ++total;
+            if (!fallback)
+                fallback = u;
+            known = known || AIAllianceRecentlyKnown(u->id);
+            if (!is_marked(u))
+                continue;
+            ++marked;
             const int power = spellcross_tactical::AICompanyPower(
                 u->GetAttack(MapUnit::TARGET_TYPE::LIGHT),
                 u->GetAttack(MapUnit::TARGET_TYPE::ARMOR),
                 u->GetAttack(MapUnit::TARGET_TYPE::AIR));
-            score += power;
-            if (power > strongest)
+            marked_power += power;
+            if (power > strongest_marked)
             {
-                strongest = power;
-                representative = u;
-            }
-            if (power > strongest_visible && AIAllianceRecentlyKnown(u->id))
-            {
-                strongest_visible = power;
-                visible_representative = u;
+                strongest_marked = power;
+                marked_representative = u;
             }
         }
-        if (!representative)
+        if (!fallback)
             continue;
-        const bool known = visible_representative != nullptr;
+        const int score = spellcross_tactical::AIEstimatedAlliancePower(marked_power, total, marked, unknown_average);
         any_known = any_known || known;
         // DOS 0xc8374..0xc83c3 marks groups targeted by orders 2/3.
         // Count pending order 11 too: it already owns this assignment
@@ -11071,7 +11126,7 @@ void SpellMap::PlanEnemyAIGroups()
                 break;
             }
         }
-        candidates.push_back({ &cluster, known ? visible_representative : representative,
+        candidates.push_back({ &cluster, marked_representative ? marked_representative : fallback,
             score, known, claimed });
     }
     // Preserve strongest-first priority and one new assault per phase.
@@ -11129,21 +11184,21 @@ void SpellMap::PlanEnemyAIGroups()
     ConsolidateIdleEnemyGroups();
 }
 
-// Ordinary patrols select a real terrain-reachable tile, keep it
-// stable throughout this phase, and reconsider it next phase after
-// arrival or a terrain change. Do not invent a DEEP_SCOUT allocator.
+// Order 6 uses a separate reconnaissance allocation (EN 0xbcbad..0xbccfd).
+// Prefer a reachable marked cohort not already selected this phase. The
+// original uses a per-group visited bit; track membership IDs in Reloaded.
+// Keep this objective stable during the current phase, including callbacks.
 MapXY SpellMap::PrepareEnemyScoutGoal(AITacticalGroup& group)
 {
     if (group.phase_scout_checked)
         return group.target_pos;
     group.phase_scout_checked = true;
+    group.target_pos.Clear();
     auto* leader = GetUnit(group.leader_unit_id);
     if (!leader || !leader->unit || leader->isDead() || leader->GetWalkAP() <= 0 ||
-        !IsTacticalMovementTile(leader->coor))
-    {
-        group.target_pos.Clear();
+        !IsTacticalMovementTile(leader->coor) || !unit_range)
         return group.target_pos;
-    }
+
     const bool hover = leader->unit->isHover();
     const bool ignores_ground = leader->unit->isAir() || leader->unit->usingTeleportMove();
     const bool walk = leader->unit->isWalk();
@@ -11154,29 +11209,59 @@ MapXY SpellMap::PrepareEnemyScoutGoal(AITacticalGroup& group)
                 spellcross_tactical::IsMovementTerrainPassable(tiles[ConvXY(pos)].flags, hover,
                     ignores_ground, walk);
         });
-    const auto center = GetAIGroupCenter(group);
-    if (distances.size() != tiles.size())
+    const auto alliance = BuildAllianceClusters();
+    std::vector<spellcross_tactical::AIScoutGroupRank> ranks;
+    std::vector<MapXY> goals;
+    for (const auto& cluster : alliance)
     {
-        group.target_pos.Clear();
+        bool claimed = false;
+        int best_steps = INT_MAX;
+        MapXY best;
+        for (auto* member : cluster)
+        {
+            if (spellcross_tactical::AIContainsAllianceMember(ai_scout_claimed_members, member->id))
+                claimed = true;
+            const auto* memory = FindAIAllianceContact(member->id);
+            if (!memory || !memory->HasPosition() || !IsTacticalMovementTile(memory->last_position))
+                continue;
+            const MapXY pos = memory->last_position;
+            // Seek the remembered tile or its neighborhood. The DOS
+            // scout executor selects a member of its marked target group;
+            // using recorded rather than hidden live coordinates is the
+            // existing Reloaded memory policy, not exact DOS path mode 4.
+            const int steps = spellcross_tactical::AIJoinApproachSteps(distances, x_size, y_size,
+                pos, [this](MapXY tile, int dir) { return GetNeighborTile8D(tile, dir); });
+            if (steps > 0 && steps < best_steps)
+            {
+                best_steps = steps;
+                best = pos;
+            }
+        }
+        ranks.push_back({best.IsSelected(), claimed});
+        goals.push_back(best);
+    }
+    const int selected = spellcross_tactical::AIChooseScoutGroup(ranks);
+    if (selected >= 0)
+    {
+        const auto index = static_cast<std::size_t>(selected);
+        if (ranks[index].claimed)
+            ai_scout_claimed_members.clear(); // all reachable groups already visited
+        for (auto* member : alliance[index])
+            if (!spellcross_tactical::AIContainsAllianceMember(ai_scout_claimed_members, member->id))
+                ai_scout_claimed_members.push_back(member->id);
+        group.target_pos = goals[index];
+        spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
+            "Scout group %d marked cohort goal=(%d,%d)", group.id, group.target_pos.x, group.target_pos.y);
         return group.target_pos;
     }
-    if (IsTacticalMovementTile(group.target_pos) &&
-        distances[ConvXY(group.target_pos)] >= 0 &&
-        (!center.IsSelected() || center.Distance(group.target_pos) >= 2.0))
-        return group.target_pos;
 
-    std::vector<MapXY> candidates;
-    for (int y = 0; y < y_size; ++y)
-        for (int x = 0; x < x_size; ++x)
-        {
-            MapXY pos(x, y);
-            if (distances[ConvXY(pos)] >= 2 &&
-                (!center.IsSelected() || center.Distance(pos) >= 2.0))
-                candidates.push_back(pos);
-        }
-    group.target_pos.Clear();
-    if (!candidates.empty())
-        group.target_pos = candidates[static_cast<std::size_t>(rand()) % candidates.size()];
+    // EN DOS 0xcafa4..0xcb0e6 picks randomly from the farthest one-tile
+    // band of its movement candidates (max 50). Use actual affordable
+    // tiles, not a random point on the far side of the battlefield.
+    const auto reachable = unit_range->FindScoutRange(leader);
+    const auto frontier = spellcross_tactical::AIScoutFrontier(reachable, leader->coor);
+    if (!frontier.empty())
+        group.target_pos = frontier[static_cast<std::size_t>(rand()) % frontier.size()];
     return group.target_pos;
 }
 
@@ -11724,6 +11809,7 @@ void SpellMap::StartEnemyTurn()
     ai_advance_visited.clear();
     ai_deferred_advances.clear();
     ai_group_retry_pass_started = false;
+    ai_scout_claimed_members.clear();
     ai_last_observer_id = -1;
     ai_last_observer_position.Clear();
 
@@ -19009,6 +19095,7 @@ int SpellMap::Saves::Load(SpellMap::SavedState* save)
     // In-memory tactical snapshots retain contact history; disk v8 has no
     // such fields and starts with an empty ledger, refreshed by next sight.
     map->ai_alliance_contacts = save->ai_alliance_contacts;
+    map->ai_scout_claimed_members.clear();
     map->ai_last_observer_id = -1;
     map->ai_last_observer_position.Clear();
 	map->next_enemy_ai_group_id = save->next_enemy_ai_group_id;
