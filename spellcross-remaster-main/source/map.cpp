@@ -63,96 +63,85 @@
 
 namespace
 {
-    // For enemy movement: update ONLY the enemy unit's visibility based on the player's current view mask,
-    // without overwriting unit_view->view (which would reveal the map).
-    //static void UpdateEnemyVisibilityFromPlayerView(SpellMap* map, SpellMap::ViewRange* unit_view, MapUnit* enemy, int* new_contact)
-    //{
-    //    if (!map || !unit_view || !enemy)
-    //        return;
+    // Tile sight and retained contact are independent (EN EXE 0x90cc4).
+    static int ReadPlayerTileVisibility(SpellMap* map, SpellMap::ViewRange* view,
+        const MapUnit* unit)
+    {
+        if (!map || !view || !unit ||
+            unit->coor.x < 0 || unit->coor.y < 0 ||
+            unit->coor.x >= map->x_size || unit->coor.y >= map->y_size)
+            return -1;
+        const int idx = map->ConvXY(unit->coor.x, unit->coor.y);
+        view->ResultLock(true);
+        const int visibility = idx >= 0 && static_cast<size_t>(idx) < view->view.size()
+            ? view->view[idx] : -1;
+        view->ResultLock(false);
+        return visibility;
+    }
 
-    //    int mxy = map->ConvXY(enemy->coor);
-    //    if (mxy < 0 || (size_t)mxy >= unit_view->view.size())
-    //        return;
+    static void MarkObservedUnit(MapUnit* unit)
+    {
+        if (unit->is_visible < 2)
+            unit->was_moved = true;
+        unit->is_visible = 2;
+        unit->was_seen = true;
+        unit->attack_contact_restore = -1;
+    }
 
-    //    const bool currently_visible = (unit_view->view[mxy] == 2);
+    // A moving enemy must not leak its new position. Reconcile also at
+    // faction boundaries (0x4deb3, 0x54381), preserving discovery history.
+    static void UpdateEnemyVisibilityFromPlayerView(SpellMap* map,
+        SpellMap::ViewRange* view, MapUnit* enemy, int* new_contact)
+    {
+        if (!map || !view || !enemy)
+            return;
+        const int sight = ReadPlayerTileVisibility(map, view, enemy);
+        if (sight == 2 && !enemy->hide && !enemy->isDead())
+        {
+            if (new_contact && spellcross_tactical::IsNewEnemyContact(enemy->is_visible))
+                *new_contact = 1;
+            MarkObservedUnit(enemy);
+        }
+        else
+        {
+            const int contact = spellcross_tactical::ReconciledEnemyContact(
+                enemy->was_seen != 0, false);
+            if (enemy->is_visible != contact)
+                enemy->was_moved = true;
+            enemy->is_visible = contact;
+            enemy->attack_contact_restore = -1;
+        }
+    }
 
-    //    if (currently_visible)
-    //    {
-    //        if (enemy->is_visible < 2 && new_contact)
-    //            *new_contact = 1;
+    static void FinishTemporaryEnemyReveal(SpellMap* map, SpellMap::ViewRange* view,
+        MapUnit* enemy)
+    {
+        if (!enemy || enemy->attack_contact_restore < 0)
+            return;
+        const int old_contact = enemy->attack_contact_restore;
+        enemy->attack_contact_restore = -1;
+        if (ReadPlayerTileVisibility(map, view, enemy) == 2 && !enemy->hide && !enemy->isDead())
+            MarkObservedUnit(enemy);
+        else
+        {
+            enemy->is_visible = old_contact;
+            enemy->was_moved = true;
+        }
+    }
 
-    //        enemy->is_visible = 2;
-    //        enemy->was_seen = true;
-    //    }
-    //    else
-    //    {
-    //        // was visible -> degrade to "known but not currently visible"
-    //        if (enemy->is_visible > 1)
-    //            enemy->is_visible = 1;
-    //    }
-    //}
-
-	static void UpdateEnemyVisibilityFromPlayerView(SpellMap* map, SpellMap::ViewRange* unit_view, MapUnit* enemy, int* new_contact)
-	{
-		if (!map || !unit_view || !enemy)
-			return;
-
-		int mxy = map->ConvXY(enemy->coor);
-		if (mxy < 0 || (size_t)mxy >= unit_view->view.size())
-			return;
-
-		const bool currently_visible = (unit_view->view[mxy] == 2);
-
-		if (currently_visible)
-		{
-			// právě se stala viditelnou => vynutit refresh vykreslení
-			if (enemy->is_visible < 2)
-			{
-				enemy->was_moved = true;       // <-- DŮLEŽITÉ
-				if (new_contact)
-					*new_contact = 1;
-			}
-
-			enemy->is_visible = 2;
-			enemy->was_seen = true;
-		}
-		else
-		{
-			// was visible -> degrade to "known but not currently visible"
-			if (enemy->is_visible > 1)
-			{
-				enemy->is_visible = 1;
-				enemy->was_moved = true;       // <-- taky dobré, aby hned zmizela
-			}
-		}
-	}
-
-
-	static void HideEnemiesOutsidePlayerView(SpellMap* map, SpellMap::ViewRange* unit_view)
-	{
-		if (!map || !unit_view)
-			return;
-
-		// vezmeme snapshot player view mapy (abychom nelezli do unit_view->view bez locku)
-		std::vector<int> view_snapshot;
-		unit_view->ResultLock(true);
-		view_snapshot = unit_view->view;
-		unit_view->ResultLock(false);
-
-		for (auto* u : map->units)
-		{
-			if (!u) continue;
-			if (!u->is_enemy) continue;     // řešíme jen nepřítele
-			if (!u->was_seen) continue;     // nikdy neviděný ignoruj
-			int idx = map->ConvXY(u->coor);
-			if (idx < 0 || (size_t)idx >= view_snapshot.size())
-				continue;
-
-			// Pokud tile NENÍ aktuálně viditelný (2), jednotka nesmí zůstat visible=2.
-			if (view_snapshot[idx] != 2 && u->is_visible > 1)
-				u->is_visible = 1;          // "known but not currently visible"
-		}
-	}
+    static void ReconcileEnemyContactsAtPhaseBoundary(SpellMap* map,
+        SpellMap::ViewRange* view)
+    {
+        if (!view)
+            return;
+        view->WaitIdle();
+        view->ClearUnitsView(SpellMap::ViewRange::ClearMode::HIDE, true);
+        view->AddUnitsView();
+        view->WaitIdle();
+        for (auto* enemy : map->units)
+            if (enemy && enemy->is_enemy)
+                UpdateEnemyVisibilityFromPlayerView(map, view, enemy, nullptr);
+    }
 
 } // namespace
 
@@ -9318,6 +9307,7 @@ bool SpellMap::StartAttack_NoHUD(MapUnit* attacker, MapUnit* target)
 	// This also applies to enemy defensive fire during the player's phase.
 	if (attacker->is_enemy && attacker->is_visible < 2)
 	{
+		attacker->attack_contact_restore = attacker->is_visible;
 		attacker->is_visible = 2;
 		attacker->was_moved = true; // force render refresh
 	}
@@ -11869,6 +11859,7 @@ void SpellMap::StartEnemyTurn()
 
     // Dead companies cannot remain members of persistent tactical groups.
     CleanupDeadUnits();
+    ReconcileEnemyContactsAtPhaseBoundary(this, unit_view);
 
     for (auto* u : units)
     {
@@ -11990,6 +11981,7 @@ void SpellMap::EndEnemyTurn()
 
 	// Remove any dead units that weren't cleaned up during attack processing
 	CleanupDeadUnits();
+	ReconcileEnemyContactsAtPhaseBoundary(this, unit_view);
 
 	// The original entrenchment rule is based on the whole round: a unit may
 	// dig only if it stayed put and lost no AP.  Finalize both sides here,
@@ -13411,6 +13403,10 @@ MapUnit* SpellMap::GetCursorUnit(TScroll* scroll)
 			continue;
 		if (unit->isDead())
 			continue;
+		// An undiscovered stacked air/ground enemy must not mask a known contact.
+		if (isGameMode() && unit->is_enemy &&
+			(unit->hide || (!show_map_cheat && unit->is_visible < 2)))
+			continue;
 		if (!cur_unit || !unit->unit->isAir() == unit_sel_land_preference)
 			cur_unit = unit;
 	}
@@ -14751,6 +14747,7 @@ int SpellMap::ViewRange::ClearUnitsViewCore(ClearMode clear, std::vector<int>* p
 		{
 			unit->was_seen = false;
 			unit->is_visible = 0;
+			unit->attack_contact_restore = -1;
 		}
 	}
 	else if (clear == ClearMode::HIDE || clear == ClearMode::HIDE_ALL)
@@ -14775,55 +14772,10 @@ int SpellMap::ViewRange::ClearUnitsViewCore(ClearMode clear, std::vector<int>* p
 
 	
 
-	// keep deployed radar vision visible even after CLEAR/HIDE (prevents "re-darkening" after unit changes)
-	if (clear == ClearMode::HIDE || clear == ClearMode::HIDE_ALL ||
-		clear == ClearMode::HIDE_UNITS || clear == ClearMode::HIDE_ENEMY)
-	{
-		for (auto& radar : map->units)
-		{
-			if (!radar || !radar->unit)
-				continue;
-			if (!radar->isActive())
-				continue;
-			if (!radar->radar_up || !radar->unit->isActionToggleRadar())
-				continue;
-
-			int rr = radar->unit->action_params[2]; // par3 = radar sight radius
-			if (rr <= 0)
-				continue;
-
-			MapXY ref = radar->coor;
-
-			// reveal tiles in radar radius (no LoS)
-			int y_min = (std::max)(0, ref.y - rr - 4);
-			int y_max = (std::min)(map->y_size - 1, ref.y + rr + 4);
-			for (int y = y_min; y <= y_max; y++)
-			{
-				for (int x = 0; x < map->x_size; x++)
-				{
-					MapXY p(x, y);
-					if ((p.Distance(ref) - 0.5) > rr)
-						continue;
-					int idx = map->ConvXY(p);
-					if (idx >= 0 && idx < (int)p_view->size())
-						(*p_view)[idx] = (std::max)((*p_view)[idx], 2);
-				}
-			}
-
-			// reveal units too
-			for (auto& u : map->units)
-			{
-				if (!u)
-					continue;
-				if (u->is_enemy == radar->is_enemy)
-					continue;
-				if ((u->coor.Distance(ref) - 0.5) > rr)
-					continue;
-				u->is_visible = 2;
-				u->was_seen = true;
-			}
-		}
-	}
+	// HIDE is terrain-only. Every living allied radar is recalculated by
+	// AddUnitsView/Worker with the same sight/contact rules as other units.
+	// Do not inject a second radar radius here: that bypasses discovery,
+	// ignores elevation and can leak an opposing radar into the player map.
 
 	return(0);
 }
@@ -15227,6 +15179,15 @@ void SpellMap::ViewRange::Worker()
 		if (!target)
 			continue;
 
+		// The shared map belongs to Alliance only; AI uses independent LOS.
+		if (!is_fire && map->isGameMode() &&
+			(target->is_enemy || target->hide || target->isDead() || !target->isActive()))
+			continue;
+		if (!target->unit || !target->coor.IsSelected() ||
+			target->coor.x < 0 || target->coor.y < 0 ||
+			target->coor.x >= map->x_size || target->coor.y >= map->y_size)
+			continue;
+
 		// no new contact
 		int new_contact = false;
 		// no events detected
@@ -15280,6 +15241,35 @@ void SpellMap::ViewRange::Worker()
 		std::vector<int> seen_units;
 		seen_units.reserve(100);
 
+		// Radar, ray, building and stacked air/ground share the same contact bit.
+		auto observe_tile = [&](int index)
+		{
+			if (is_fire || index < 0 || static_cast<size_t>(index) >= map->Lunit.size())
+				return;
+			for (MapUnit* observed = map->Lunit[index]; observed; observed = observed->next)
+			{
+				if (!observed->unit || (map->isGameMode() && (observed->hide || observed->isDead())))
+					continue;
+				if (observed->is_enemy != target->is_enemy)
+				{
+					seen_units.push_back(observed->id);
+					const int previous_contact = observed->attack_contact_restore >= 0
+						? observed->attack_contact_restore : observed->is_visible;
+					if (detect_events && !target->is_enemy &&
+						spellcross_tactical::IsNewEnemyContact(previous_contact))
+						new_contact = true;
+				}
+				if (detect_events)
+					for (auto& trig_event : observed->trig_events)
+						if (trig_event->isSeeUnit() && !trig_event->is_done && !trig_event->hide)
+						{
+							trig_event->is_done = true;
+							events_list.push_back(trig_event);
+						}
+				MarkObservedUnit(observed);
+			}
+		};
+
 		// recursion buffer
 		vector<int> dirz;
 		vector<MapXY> posz;
@@ -15298,6 +15288,7 @@ void SpellMap::ViewRange::Worker()
 		// mark my position as visible
 		units_view[map->ConvXY(ref_pos)] = 2;
 		this_unit_view[map->ConvXY(ref_pos)] = 2;
+		observe_tile(ref_mxy);
 		if (!is_fire && detect_events && map->events->CheckEventMap(ref_mxy))
 		{
 			auto list = map->events->GetEvents(ref_mxy, true);
@@ -15360,38 +15351,7 @@ void SpellMap::ViewRange::Worker()
 				units_view[next_mxy] = 5;
 				this_unit_view[next_mxy] = 5;
 
-				// radar should reveal units too (not only tiles)
-				if (!is_fire && !map->Lunit.empty())
-				{
-					MapUnit* u = map->Lunit[next_mxy];
-					while (u)
-					{
-						// new opponent contact?
-						if (u->is_visible < 2 && u->is_enemy != target->is_enemy)
-						{
-							seen_units.push_back(u->id);
-							if (detect_events && !target->is_enemy && !u->was_seen)
-								new_contact = true;
-						}
-
-						// linked SeeUnit() events?
-						if (detect_events)
-						{
-							for (auto& trig_event : u->trig_events)
-								if (trig_event->isSeeUnit() && !trig_event->is_done && !trig_event->hide)
-								{
-									trig_event->is_done = true;
-									events_list.push_back(trig_event);
-								}
-						}
-
-						// mark unit as seen
-						u->is_visible = 2;
-						u->was_seen = true;
-
-						u = u->next;
-					}
-				}
+				observe_tile(next_mxy);
 
 				// events on tile
 				if (!is_fire && detect_events && map->events->CheckEventMap(next_mxy))
@@ -15506,40 +15466,7 @@ void SpellMap::ViewRange::Worker()
 							units_view[next_mxy] = 5;
 							this_unit_view[next_mxy] = 5;
 
-							// check new unit contact
-							if (!is_fire && !map->Lunit.empty())
-							{
-								MapUnit* unit = map->Lunit[next_mxy];
-								while (unit)
-								{
-									// new oponent contact?
-									if (unit->is_visible < 2 && unit->is_enemy != target->is_enemy)
-									{
-										// add seen oponents to list
-										seen_units.push_back(unit->id);
-										if (detect_events && !target->is_enemy && !unit->was_seen)
-											new_contact = true;
-									}
-									// check linked events?
-									if (detect_events)
-									{
-										for (auto& trig_event : unit->trig_events)
-											if (trig_event->isSeeUnit() && !trig_event->is_done && !trig_event->hide)
-											{
-												trig_event->is_done = true;
-												events_list.push_back(trig_event);
-											}
-									}
-									// set unit seen flag
-									if (unit->is_visible < 2)  // právě se stala viditelnou
-										unit->was_moved = true; // vynutí překreslení sprite
-
-									unit->is_visible = 2;
-									unit->was_seen = true;
-
-									unit = unit->next;
-								}
-							}
+							observe_tile(next_mxy);
 							if (!is_fire && detect_events && map->events->CheckEventMap(next_mxy))
 							{
 								// possibly some event here: get all undone events							
@@ -15597,41 +15524,7 @@ void SpellMap::ViewRange::Worker()
 							units_view[hnext_mxy] = 5;
 							this_unit_view[hnext_mxy] = 5;
 
-							// check new enemy contact
-							// check new unit contact
-							if (!map->Lunit.empty())
-							{
-								MapUnit* unit = map->Lunit[hnext_mxy];
-								while (unit)
-								{
-									// new oponent contact?
-									if (unit->is_visible < 2 && unit->is_enemy != target->is_enemy)
-									{
-										// add seen oponents to list
-										seen_units.push_back(unit->id);
-										if (detect_events && !target->is_enemy && !unit->was_seen)
-											new_contact = true;
-									}
-									// check linked SeeUnit() event?
-									if (detect_events)
-									{
-										for (auto& trig_event : unit->trig_events)
-											if (trig_event->isSeeUnit() && !trig_event->is_done && !trig_event->hide)
-											{
-												trig_event->is_done = true;
-												events_list.push_back(trig_event);
-											}
-									}
-									// mark unit as seen
-									if (unit->is_visible < 2)  // právě se stala viditelnou
-										unit->was_moved = true; // vynutí překreslení sprite
-
-									unit->is_visible = 2;
-									unit->was_seen = true;
-
-									unit = unit->next;
-								}
-							}
+							observe_tile(hnext_mxy);
 							if (detect_events && map->events->CheckEventMap(hnext_mxy))
 							{
 								// possibly some event here: get all undone events
@@ -15699,6 +15592,8 @@ void SpellMap::ViewRange::Worker()
 				if (tile > 2)
 					tile -= 3;
 
+			std::sort(seen_units.begin(), seen_units.end());
+			seen_units.erase(std::unique(seen_units.begin(), seen_units.end()), seen_units.end());
 			// detect newly seen oponents
 			for (auto& id : seen_units)
 				if (std::find(target->units_in_view.begin(), target->units_in_view.end(), id) == target->units_in_view.end())
@@ -15836,7 +15731,8 @@ int SpellMap::CanUnitAttack(MapUnit* target)
 	// Attack range is a weapon/terrain map, not a contact map. In
 	// particular, direct-fire UDES can reach tiles beyond its own sight.
 	// Use the combined Alliance fog and current unit visibility, not
-	// the selected shooter's personal LOS. Both cursor and actual Attack()
+	// the selected shooter's personal LOS. Retained contact on explored fog
+	// is targetable. Both cursor and actual Attack()
 	// resolve targets through this check, including the air/ground popup.
 	unit_view->ResultLock(true);
 	const bool in_range = pos >= 0 &&
@@ -16198,6 +16094,7 @@ void SpellMap::AbortAttackOnMissingTarget(MapUnit* attacker)
 	attacker->frame = 0;
 	attacker->frame_stop = 0;
 	attacker->attack_state = MapUnit::ATTACK_STATE::IDLE;
+	FinishTemporaryEnemyReveal(this, unit_view, attacker);
 }
 
 // Remove transient raw-pointer references before a MapUnit leaves the tactical
@@ -16616,7 +16513,6 @@ int SpellMap::Tick()
 					unit_view->ClearUnitsView(ViewRange::ClearMode::HIDE, true);
 					unit_view->AddUnitsView(UNIT_TYPE_ALIANCE, true);
 					unit_view->WaitIdle();
-					HideEnemiesOutsidePlayerView(this, unit_view);
 				}
 			}
 		}
@@ -16687,7 +16583,6 @@ int SpellMap::Tick()
 		if (!mover->is_enemy)
 		{
 			unit_view->AddUnitView(mover, ViewRange::ClearMode::NONE);
-			HideEnemiesOutsidePlayerView(this, unit_view);
 		}
 		else
 			UpdateEnemyVisibilityFromPlayerView(this, unit_view, mover, nullptr);
@@ -16756,9 +16651,13 @@ int SpellMap::Tick()
 					// update view of all but this unit:
 					unit_view->ClearUnitsView();
 					unit_view->AddUnitsView(UNIT_TYPE_ALIANCE, true, unit);
-					unit_view->StoreUnitsView(unit->is_enemy);
+					unit_view->StoreUnitsView(true);
 					if (!unit->is_enemy)
+					{
 						unit_view->AddUnitView(unit);
+						// Finish the departure observation BEFORE changing coordinates.
+						unit_view->WaitIdle();
+					}
 
 					// go directly to last step
 					unit->move_step = unit->move_nodes.size() - 1;
@@ -16789,6 +16688,8 @@ int SpellMap::Tick()
 						unit->PlayStop();
 
 						SortUnits();
+						if (unit->is_enemy)
+							UpdateEnemyVisibilityFromPlayerView(this, unit_view, unit, nullptr);
 						// A hidden departure may land in sight: show the arrival.
 						if (enemy_turn_running && unit->is_enemy && !departure_presented &&
 							movement_visible_to_player(unit))
@@ -16818,17 +16719,14 @@ int SpellMap::Tick()
 					if (!unit->is_enemy)
 					{
 						unit_view->AddUnitView(unit, ViewRange::ClearMode::NONE, &new_contact, &events);
-						HideEnemiesOutsidePlayerView(this, unit_view);
 					}
 					else
 					{
 						new_contact = 0;
 						UpdateEnemyVisibilityFromPlayerView(this, unit_view, unit, nullptr);
 					}
-					if (new_contact)
-					{
-						unit->PlayContact();
-					}
+					const bool contact_interrupt = spellcross_tactical::InterruptPlayerMovementOnContact(
+						isGameMode(), unit->is_enemy, panic_turn_running, new_contact != 0);
 					// append events
 					event_list.insert(event_list.end(), events.begin(), events.end());
 
@@ -16842,6 +16740,12 @@ int SpellMap::Tick()
 
 					// done
 					unit->PlayStop(); // also stop audio started on a visible arrival
+					if (contact_interrupt)
+					{
+						unit->PlayContact();
+						if (group_move_active)
+							StopGroupMoveCommand(false);
+					}
 					unit->in_animation = NULL;
 					unit->azimuth = 0x0A; // azimuth matching teleport animation which has only one azimumth
 					unit->move_nodes.clear();
@@ -16899,9 +16803,13 @@ int SpellMap::Tick()
 					// update view of all but this unit:
 					unit_view->ClearUnitsView();
 					unit_view->AddUnitsView(UNIT_TYPE_ALIANCE, true, unit);
-					unit_view->StoreUnitsView(unit->is_enemy);
+					unit_view->StoreUnitsView(true);
 					if (!unit->is_enemy)
+					{
 						unit_view->AddUnitView(unit);
+						// Finish the departure observation BEFORE changing coordinates.
+						unit_view->WaitIdle();
+					}
 
 				}
 
@@ -16938,17 +16846,13 @@ int SpellMap::Tick()
 				if (!unit->is_enemy)
 				{
 					unit_view->AddUnitView(unit, ViewRange::ClearMode::NONE, &new_contact, &events);
-					HideEnemiesOutsidePlayerView(this, unit_view);
 				}
 				else
 				{
 					UpdateEnemyVisibilityFromPlayerView(this, unit_view, unit, nullptr);
 				}
-				if (new_contact)
-				{
-					// enemy contact event:
-					unit->PlayContact();
-				}
+				const bool contact_interrupt = spellcross_tactical::InterruptPlayerMovementOnContact(
+					isGameMode(), unit->is_enemy, panic_turn_running, new_contact != 0);
 				// append eventual events
 				event_list.insert(event_list.end(), events.begin(), events.end());
 
@@ -16962,7 +16866,8 @@ int SpellMap::Tick()
 					CheckReactionFire(unit, this_pos);
 
 				presented_after_step = movement_visible_to_player(unit);
-				const bool movement_finished = unit->move_step >= unit->move_nodes.size();
+				const bool movement_finished = contact_interrupt ||
+					unit->move_step >= unit->move_nodes.size();
 
 				// Sounds and animations exist only while the mover is seen.
 				if (unit->is_enemy && presented_after_step != presented_before_step)
@@ -16999,18 +16904,25 @@ int SpellMap::Tick()
 				}
 				unit->azimuth_turret = unit->azimuth;
 
-				//if (new_contact || !events.empty() || unit->move_step >= unit->move_nodes.size())
-
+				// Retail checks the contact stop flag after each real step (0x4caac).
+				// Reaction and script checks above still execute; no untraversed AP.
 				if (movement_finished)
-
 				{
 					// movement done:
 					unit->move_state = MapUnit::MOVE_STATE::IDLE;
 					unit->move_nodes.clear();
+					unit->move_step = 0;
 					unit->was_moved = true; // this will force range recalculation
 
 					// stop move sound (async - this is just flag to shut donw in next sound frame)
 					unit->PlayStop();
+					if (contact_interrupt)
+					{
+						unit->PlayContact();
+						// Group movement is a Reloaded extension. Stop the queue too.
+						if (group_move_active)
+							StopGroupMoveCommand(false);
+					}
 
 					// stop animation (switch to static)
 					unit->in_animation = NULL;
@@ -17492,7 +17404,6 @@ int SpellMap::Tick()
 						unit_view->ClearUnitsView(ViewRange::ClearMode::HIDE, true);
 						unit_view->AddUnitsView(UNIT_TYPE_ALIANCE, true);
 						unit_view->WaitIdle();
-						HideEnemiesOutsidePlayerView(this, unit_view);
 					}
 				}
 			}
@@ -17519,10 +17430,9 @@ int SpellMap::Tick()
 			// idle
 			unit->attack_state = MapUnit::ATTACK_STATE::IDLE;
 
-			// after an enemy attack (normal AI or defensive fire), re-hide the
-			// attacker if it is outside the player's current view.
+			// Only expire this shot's temporary reveal, not other contacts.
 			if (unit->is_enemy)
-				HideEnemiesOutsidePlayerView(this, unit_view);
+				FinishTemporaryEnemyReveal(this, unit_view, unit);
 
 			update = true;
 		}
@@ -17854,14 +17764,17 @@ int SpellMap::Tick()
 			unit->was_moved = true; // this will force range recalculation			
 			// resort units in map
 			//SortUnits();
-			// update this unit view
-			unit_view->RestoreUnitsView(unit->is_enemy);
+			// Form/radar changes have no fresh movement snapshot. Rebuild the
+			// other living allies instead of restoring stale view_mem.
 			SpellMapEventsList events;
 			int new_contact = 0;
 			if (!unit->is_enemy)
 			{
+				unit_view->WaitIdle();
+				unit_view->ClearUnitsView(ViewRange::ClearMode::HIDE, true);
+				unit_view->AddUnitsView(UNIT_TYPE_ALIANCE, false, unit);
+				unit_view->WaitIdle();
 				unit_view->AddUnitView(unit, ViewRange::ClearMode::NONE, &new_contact, &events);
-				HideEnemiesOutsidePlayerView(this, unit_view);
 			}
 			else
 			{
@@ -17909,7 +17822,6 @@ int SpellMap::Tick()
 			unit_view->ClearUnitsView(ViewRange::ClearMode::HIDE, true);
 			unit_view->AddUnitsView(UNIT_TYPE_ALIANCE, true);
 			unit_view->WaitIdle();
-			HideEnemiesOutsidePlayerView(this, unit_view);
 		}
 	}
 
@@ -17951,7 +17863,6 @@ int SpellMap::Tick()
 				unit_view->ClearUnitsView(ViewRange::ClearMode::HIDE, true);
 				unit_view->AddUnitsView(UNIT_TYPE_ALIANCE, true);
 				unit_view->WaitIdle();
-				HideEnemiesOutsidePlayerView(this, unit_view);
 			}
 		}
 	}
