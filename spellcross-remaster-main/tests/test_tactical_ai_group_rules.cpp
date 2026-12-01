@@ -486,8 +486,34 @@ static bool TestPartialAlliancePowerAndScoutFrontier()
     return AIScoutFrontier(many, {0, 0}).size() == 50;
 }
 
+static bool TestAIIntegrationContracts()
+{
+    if (!AIIsKnownFiringObjective(true, {2, 3}, {2, 3}) ||
+        AIIsKnownFiringObjective(false, {2, 3}, {2, 3}) ||
+        AIIsKnownFiringObjective(true, {2, 3}, {2, 4}) ||
+        AIIsKnownFiringObjective(true, {}, {}) ||
+        AILandingMovementBudget(30, 12) != 18 ||
+        AILandingMovementBudget(12, 12) != 0 ||
+        AILandingMovementBudget(11, 12) != -1 ||
+        AILandingMovementBudget(20, -1) != -1)
+        return false;
+    for (unsigned order = 0; order < 15; ++order)
+    {
+        if (AILateAttackAllowed(order, false) != (order != 12 && order != 13) ||
+            AILateAttackAllowed(order, true) != (order != 12) ||
+            AIOrderAllowsLandingRelocation(order) != (order != 4 && order != 12 && order != 13))
+            return false;
+    }
+    return true;
+}
+
 int main()
 {
+    if (!TestAIIntegrationContracts())
+    {
+        std::cerr << "Unexpected tactical AI integration contract.\n";
+        return 1;
+    }
     if (!TestPartialAlliancePowerAndScoutFrontier())
     {
         std::cerr << "Unexpected partial Alliance power or scout frontier.\n";

@@ -428,6 +428,34 @@ inline int AIChooseScoutGroup(const std::vector<AIScoutGroupRank>& choices)
     return first_reachable;
 }
 
+// A remembered coordinate is a navigation objective, not automatically
+// a valid live firing target. Keep the two contracts separate.
+inline bool AIIsKnownFiringObjective(bool recently_known, MapXY current, MapXY goal)
+{
+    return recently_known && current.IsSelected() && goal.IsSelected() &&
+        current.IsEqual(goal.x, goal.y);
+}
+
+// A landing approach must leave enough AP to execute the intended action.
+constexpr int AILandingMovementBudget(int remaining_ap, int action_ap)
+{
+    return action_ap >= 0 && remaining_ap >= action_ap ? remaining_ap - action_ap : -1;
+}
+
+// Fixed mission defence and dormant ambushes must survive the general
+// late-battle allocation. A real local contact releases an ambush.
+constexpr bool AILateAttackAllowed(unsigned order, bool local_contact)
+{
+    return order != 12 && (order != 13 || local_contact);
+}
+
+// A hold order may change form on its own tile, but must not turn a
+// blocked landing site into an unrelated movement order.
+constexpr bool AIOrderAllowsLandingRelocation(unsigned order)
+{
+    return order != 4 && order != 12 && order != 13;
+}
+
 // Runtime identity is a cohort of company IDs, independent of the
 // representative used by movement and legacy disk saves.
 constexpr bool AIOrderTracksAllianceGroup(unsigned order)

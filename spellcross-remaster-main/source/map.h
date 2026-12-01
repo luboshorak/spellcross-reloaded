@@ -446,6 +446,8 @@ public:
 		bool StartMove_NoRangeCheck(MapUnit* unit, MapXY target);
         bool StartMoveOnPreparedPath(MapUnit* unit, const std::vector<AStarNode>& path);
 		bool StartAttack_NoHUD(MapUnit* attacker, MapUnit* target);
+        void RecordEnemyIncomingAttack(MapUnit* unit, MapUnit* target);
+        void StartKamikazeAttack(MapUnit* unit, MapUnit* target);
 		bool TryEnemyMoraleSpecialAction(MapUnit* unit);
         bool TryEnemyMagotarStance(MapUnit* unit, AITacticalGroup& group);
 		bool StartMoraleSpecialAction(MapUnit* unit);
