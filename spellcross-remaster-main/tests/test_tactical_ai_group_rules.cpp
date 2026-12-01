@@ -340,8 +340,38 @@ static bool TestAttackOrderTerrainSeparation()
         AIWithinPotentialFireRange({5, 4}, goal, 1, 0, 0);
 }
 
+static bool TestCombatPositionSelection()
+{
+    const MapXY goal(6, 4);
+    // Neighboring melee position, artillery dead zone and elevation bonus.
+    if (!AIPositionWithinWeaponRange({5, 4}, goal, 1, 0, 0, false) ||
+        AIPositionWithinWeaponRange({5, 4}, goal, 6, 0, 0, true) ||
+        AIPositionWithinWeaponRange({4, 4}, goal, 2, 0, 0, false) ||
+        !AIPositionWithinWeaponRange({4, 4}, goal, 2, 2, 0, false) ||
+        AIPositionWithinWeaponRange({4, 4}, goal, 1, 5, 0, false) ||
+        !AIPositionWithinWeaponRange({3, 4}, goal, 6, 0, 0, true) ||
+        AIPositionWithinWeaponRange(goal, goal, 6, 0, 0, false))
+        return false;
+
+    const AICombatAdvanceRank blocked_near{false, false, 1.0, 4};
+    const AICombatAdvanceRank legal_no_shot{true, false, 4.0, 20};
+    const AICombatAdvanceRank legal_shot{true, true, 5.0, 10};
+    const AICombatAdvanceRank cheaper_shot{true, true, 6.0, 8};
+    return AIPreferCombatAdvance(legal_no_shot, blocked_near) &&
+        AIPreferCombatAdvance(legal_shot, legal_no_shot) &&
+        AIPreferCombatAdvance(cheaper_shot, legal_shot) &&
+        !AIPreferCombatAdvance(blocked_near, legal_shot) &&
+        !AIPreferCombatAdvance(legal_shot, cheaper_shot) &&
+        !AIPreferCombatAdvance(legal_shot, legal_shot);
+}
+
 int main()
 {
+    if (!TestCombatPositionSelection())
+    {
+        std::cerr << "Unexpected combat firing-position selection.\n";
+        return 1;
+    }
     if (!TestAttackOrderTerrainSeparation())
     {
         std::cerr << "Unexpected attack order terrain-separation result.\n";
