@@ -9529,6 +9529,7 @@ void SpellMap::SetGroupOrder(AITacticalGroup& group, AIGroupOrder order, int tar
     group.phase_waypoints_prepared = false;
     group.phase_leader_goal.Clear();
     group.phase_follower_goal.Clear();
+    group.phase_waypoint_objective.Clear();
 }
 
 SpellMap::AITacticalGroup* SpellMap::FindEnemyAIGroupForUnit(const MapUnit* unit)
@@ -9798,43 +9799,57 @@ void SpellMap::EnsureEnemyAIGroups()
 void SpellMap::RefreshEnemyAIGroupStats()
 {
     for (auto& group : enemy_ai_groups)
+        RefreshEnemyAIGroupStats(group);
+}
+
+void SpellMap::RefreshEnemyAIGroupStats(AITacticalGroup& group)
+{
+    const int previous_leader = group.leader_unit_id;
+    const int previous_speed = group.speed;
+    int strongest_score = INT_MIN;
+    int leader_score = INT_MAX;
+    group.strongest_unit_id = -1;
+    group.leader_unit_id = -1;
+    group.strength = 0;
+    group.speed = INT_MAX;
+
+    for (int uid : group.unit_ids)
     {
-        int strongest_score = INT_MIN;
-        int leader_score = INT_MAX;
-        group.strongest_unit_id = -1;
-        group.leader_unit_id = -1;
-        group.strength = 0;
-        group.speed = INT_MAX;
+        MapUnit* u = GetUnit(uid);
+        if (!u || !u->is_enemy || u->isDead() || !u->unit)
+            continue;
 
-        for (int uid : group.unit_ids)
+        // DOS 0xc73a5..0xc73ce and 0xc74ee: the separate group
+        // power statistic sums light + 2*armour + 2*air attack.
+        const int score = spellcross_tactical::AICompanyPower(
+            u->GetAttack(MapUnit::TARGET_TYPE::LIGHT),
+            u->GetAttack(MapUnit::TARGET_TYPE::ARMOR),
+            u->GetAttack(MapUnit::TARGET_TYPE::AIR));
+        group.strength += score;
+        group.speed = (std::min)(group.speed,
+            spellcross_tactical::AIBaseTilesPerTurn(u->GetMaxAP(), u->GetWalkAP()));
+        if (score > strongest_score)
         {
-            MapUnit* u = GetUnit(uid);
-            if (!u || u->isDead() || !u->unit)
-                continue;
-
-            // DOS 0xc73a5..0xc73ce and 0xc74ee: the separate group
-            // power statistic sums light + 2*armour + 2*air attack.
-            const int score = spellcross_tactical::AICompanyPower(
-                u->GetAttack(MapUnit::TARGET_TYPE::LIGHT),
-                u->GetAttack(MapUnit::TARGET_TYPE::ARMOR),
-                u->GetAttack(MapUnit::TARGET_TYPE::AIR));
-            group.strength += score;
-            group.speed = (std::min)(group.speed,
-                spellcross_tactical::AIBaseTilesPerTurn(u->GetMaxAP(), u->GetWalkAP()));
-            if (score > strongest_score)
-            {
-                strongest_score = score;
-                group.strongest_unit_id = u->id;
-            }
-            const int lscore = spellcross_tactical::AIGroupLeaderPriority(u->unit->utype);
-            if (lscore < leader_score)
-            {
-                leader_score = lscore;
-                group.leader_unit_id = u->id;
-            }
+            strongest_score = score;
+            group.strongest_unit_id = u->id;
         }
-        if (group.speed == INT_MAX)
-            group.speed = 0;
+        const int lscore = spellcross_tactical::AIGroupLeaderPriority(u->unit->utype);
+        if (lscore < leader_score)
+        {
+            leader_score = lscore;
+            group.leader_unit_id = u->id;
+        }
+    }
+    if (group.speed == INT_MAX)
+        group.speed = 0;
+    // Casualties may remove the route owner or the slowest company.
+    // Keep the persistent order/target; only invalidate derived references.
+    if (previous_leader != group.leader_unit_id || previous_speed != group.speed)
+    {
+        group.phase_waypoints_prepared = false;
+        group.phase_leader_goal.Clear();
+        group.phase_follower_goal.Clear();
+        group.phase_waypoint_objective.Clear();
     }
 }
 
@@ -9998,8 +10013,11 @@ bool SpellMap::UsesRoutedAIJoin(const AITacticalGroup& group)
     for (int uid : group.unit_ids)
     {
         MapUnit* u = GetUnit(uid);
-        if (!u || !u->is_enemy || u->isDead() || !u->unit ||
-            u->unit->isAir() || u->unit->isFly() || u->unit->usingTeleportMove() ||
+        // Dead/removed IDs can remain in persistent membership until the
+        // next planning pass. They do not change the survivors' movement mode.
+        if (!u || !u->is_enemy || u->isDead())
+            continue;
+        if (!u->unit || u->unit->isAir() || u->unit->isFly() || u->unit->usingTeleportMove() ||
             u->GetWalkAP() <= 0)
             return false;
     }
@@ -10892,6 +10910,11 @@ MapXY SpellMap::ResolveEnemyGroupGoal(AITacticalGroup& group)
         AITacticalGroup* target_group = FindEnemyAIGroupById(group.target_group_id);
         if (!target_group)
             return MapXY();
+        // Scripted removal or reaction fire can invalidate the destination's
+        // leader during this phase. Repair only derived stats, never merge
+        // or rebuild the active execution roster.
+        if (!IsTacticalMovementTile(GetAIGroupLeaderPosition(*target_group)))
+            RefreshEnemyAIGroupStats(*target_group);
         if (group.order == AIGroupOrder::RETREAT && group.behavior == MapUnitType::NormalUnit)
             return GetAIGroupLeaderPosition(*target_group);
         if (group.order == AIGroupOrder::JOIN && UsesRoutedAIJoin(group) && UsesRoutedAIJoin(*target_group))
@@ -11204,15 +11227,18 @@ bool SpellMap::MoveEnemyToRefuge(MapUnit* enemy, MapXY goal, int movement_ap_lim
 
     // Use the same destination radius as the planner, even when the leader
     // occupies the tile or the route initially leads away from that tile.
-    const auto path = unit_range->FindPathToNeighbor(enemy, goal, spellcross_tactical::kAIRetreatRouteBudget);
-    MapXY advance = enemy->coor;
+    auto path = unit_range->FindPathToNeighbor(enemy, goal, spellcross_tactical::kAIRetreatRouteBudget);
+    std::size_t end = 1;
     for (size_t i = 1; i < path.size() && path[i].g_cost <= enemy->action_points; ++i)
     {
         if (movement_ap_limit >= 0 && path[i].g_cost > movement_ap_limit)
             break;
-        advance = path[i].pos;
+        end = i + 1;
     }
-    return advance != enemy->coor && StartMove_NoRangeCheck(enemy, advance);
+    if (end < 2)
+        return false;
+    path.resize(end);
+    return StartMoveOnPreparedPath(enemy, path);
 }
 
 // Use the very route that passed the zero-exposure search, not an ordinary
@@ -11256,8 +11282,20 @@ bool SpellMap::EnemyCanFireFromPosition(MapUnit* enemy, const MapUnit* target)
 void SpellMap::PrepareEnemyGroupWaypoints(AITacticalGroup& group, MapXY goal)
 {
     if (group.phase_waypoints_prepared)
-        return;
+    {
+        // An empty objective marks the deliberate flight-form disable.
+        if (!group.phase_waypoint_objective.IsSelected())
+            return;
+        const bool same_goal = group.phase_waypoint_objective.IsEqual(goal.x, goal.y);
+        if (same_goal && (group.phase_leader_goal.IsSelected() ||
+            group.phase_waypoint_revision == group.phase_motion_revision))
+            return;
+    }
     group.phase_waypoints_prepared = true;
+    group.phase_waypoint_objective = goal;
+    group.phase_waypoint_revision = group.phase_motion_revision;
+    group.phase_leader_goal.Clear();
+    group.phase_follower_goal.Clear();
     if (!unit_range || group.unit_ids.size() < 2 || group.speed <= 0 ||
         !IsTacticalMovementTile(goal) || !UsesRoutedAIJoin(group))
         return;
@@ -11312,12 +11350,18 @@ bool SpellMap::MoveEnemyGroupFollower(MapUnit* enemy, const AITacticalGroup& gro
         [](const AStarNode& step) { return step.g_cost; });
     if (index >= 0)
     {
-        const auto advance = path[static_cast<std::size_t>(index)].pos;
-        return enemy->coor != advance && StartMove_NoRangeCheck(enemy, advance);
+        if (index == 0)
+            return false; // holding inside the recovered radius is intentional
+        path.resize(static_cast<std::size_t>(index) + 1);
+        return StartMoveOnPreparedPath(enemy, path);
     }
 
-    // Try the same precomputed forward reference for disconnected or
-    // lagging followers. Live blockers/terrain and AP remain enforced.
+    // If separated from the leader, first try to close the actual gap
+    // rather than blindly chase a farther precomputed waypoint. A blocked
+    // rendezvous still falls back to the original shared reference.
+    if (spellcross_tactical::AIGroupTileDistance(enemy->coor, leader->coor) >= (joining ? 6 : 5) &&
+        MoveEnemyToRefuge(enemy, leader->coor))
+        return true;
     return MoveEnemyToRefuge(enemy, group.phase_follower_goal);
 }
 
@@ -11363,6 +11407,8 @@ void SpellMap::StartEnemyTurn()
     ai_advance_unit_id = -1;
     ai_advance_goal.Clear();
     ai_advance_visited.clear();
+    ai_deferred_advances.clear();
+    ai_group_retry_pass_started = false;
 
     // Dead companies cannot remain members of persistent tactical groups.
     CleanupDeadUnits();
@@ -11399,6 +11445,9 @@ void SpellMap::StartEnemyTurn()
         group.phase_waypoints_prepared = false;
         group.phase_leader_goal.Clear();
         group.phase_follower_goal.Clear();
+        group.phase_waypoint_objective.Clear();
+        group.phase_waypoint_revision = 0;
+        group.phase_motion_revision = 0;
         spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
             "Group plan id=%d order=%u companies=%llu leader=%d strongest=%d base_tiles=%d strength=%d target_unit=%d target_group=%d target_point=%d",
             group.id, static_cast<unsigned int>(group.order),
@@ -11408,8 +11457,19 @@ void SpellMap::StartEnemyTurn()
         // DOS prepares a leader-first action list for several moving
         // orders. Keep the saved membership order intact and preserve
         // the existing per-company animation/reaction-fire scheduler.
-        const auto roster = spellcross_tactical::AIGroupExecutionRoster(
+        auto roster = spellcross_tactical::AIGroupExecutionRoster(
             group.unit_ids, group.leader_unit_id, static_cast<unsigned>(group.order));
+        if (spellcross_tactical::AIOrderUsesSharedWaypoints(static_cast<unsigned>(group.order)) &&
+            UsesRoutedAIJoin(group))
+        {
+            const MapXY goal = ResolveEnemyGroupGoal(group);
+            if (IsTacticalMovementTile(goal))
+                spellcross_tactical::AISortGroupFollowers(roster, group.leader_unit_id, [&](int uid) {
+                    const auto* company = GetUnit(uid);
+                    return company && !company->isDead() ?
+                        spellcross_tactical::AIGroupTileDistance(company->coor, goal) : INT_MAX;
+                });
+        }
         for (int uid : roster)
         {
             MapUnit* u = GetUnit(uid);
@@ -12062,6 +12122,7 @@ bool SpellMap::TryEnemyMagotarStance(MapUnit* enemy, AITacticalGroup& group)
     group.phase_waypoints_prepared = true;
     group.phase_leader_goal.Clear();
     group.phase_follower_goal.Clear();
+    group.phase_waypoint_objective.Clear();
     spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
         "Magotar DOS action id=%d type=%d form=%d preference=%d projected=%d "
         "air=%d/%d ground=%d/%d at=(%d,%d) group_order=%u travel=%d",
@@ -12084,8 +12145,35 @@ bool SpellMap::EnemyTurnStep()
 
     LockMap();
 
-    while (enemy_turn_idx < enemy_turn_list.size())
+    while (enemy_turn_idx < enemy_turn_list.size() || !ai_group_retry_pass_started)
     {
+        if (enemy_turn_idx >= enemy_turn_list.size())
+        {
+            // At most one extra pass, using live IDs rather than retaining
+            // pointers to companies that could die during reaction fire.
+            for (const auto& deferred : ai_deferred_advances)
+            {
+                auto* company = GetUnit(deferred.unit_id);
+                if (!company || !company->is_enemy || company->isDead() ||
+                    !company->unit || company->action_points <= 0)
+                    continue;
+                auto* group = FindEnemyAIGroupForUnit(company);
+                if (!group || group->id != deferred.group_id || group->order != deferred.order ||
+                    group->target_unit_id != deferred.target_unit_id ||
+                    group->target_group_id != deferred.target_group_id ||
+                    group->target_point_index != deferred.target_point_index ||
+                    !spellcross_tactical::AIShouldRetryGroupAdvance(ai_group_retry_pass_started,
+                        deferred.revision, group->phase_motion_revision))
+                    continue;
+                enemy_turn_list.push_back(company);
+                spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
+                    "Group %d deferred movement retry for company %d", group->id, company->id);
+            }
+            ai_deferred_advances.clear();
+            ai_group_retry_pass_started = true;
+            if (enemy_turn_idx >= enemy_turn_list.size())
+                break;
+        }
         MapUnit* enemy = enemy_turn_list[enemy_turn_idx];
         if (!enemy || !_ptr_in_units_list(units, enemy) || enemy->isDead())
         {
@@ -12146,6 +12234,11 @@ bool SpellMap::EnemyTurnStep()
             ++enemy_turn_idx;
             continue;
         }
+
+        // Handle a scripted disappearance even if it did not pass through
+        // the normal casualty cleanup. Do not change membership or orders.
+        if (!IsTacticalMovementTile(GetAIGroupLeaderPosition(*group)))
+            RefreshEnemyAIGroupStats(*group);
 
         unit_selection = enemy;
         unit_selection_mod = true;
@@ -12353,6 +12446,7 @@ bool SpellMap::EnemyTurnStep()
 
         if (moved)
         {
+            ++group->phase_motion_revision;
             spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
                 "AI move company=%d at=(%d,%d) group_order=%d",
                 enemy->id, enemy->coor.x, enemy->coor.y, static_cast<int>(group->order));
@@ -12362,6 +12456,19 @@ bool SpellMap::EnemyTurnStep()
             return true;
         }
 
+        // A later company may clear a bridge or the leader's approach.
+        // Defer only ordinary shared ground orders with real remaining AP;
+        // the second pass never queues another retry.
+        if (!ai_group_retry_pass_started && IsTacticalMovementTile(goal) &&
+            spellcross_tactical::AIOrderUsesSharedWaypoints(static_cast<unsigned>(group->order)) &&
+            UsesRoutedAIJoin(*group) && enemy->action_points > 0 &&
+            enemy->GetWalkAP() > 0 && !enemy->radar_up &&
+            enemy->paralyze_turns == 0 && enemy->freeze_turns == 0)
+        {
+            ai_deferred_advances.push_back({enemy->id, group->id, group->order,
+                group->target_unit_id, group->target_group_id, group->target_point_index,
+                group->phase_motion_revision});
+        }
         ++enemy_turn_idx;
     }
 
@@ -15659,7 +15766,13 @@ void SpellMap::CleanupDeadUnits()
 			extracted->Kill(event_list);
 	}
 	if (!dead_list.empty())
+    {
 		SortUnits();
+        // Refresh derived leader/speed immediately after casualties, while
+        // leaving the active roster and persistent group IDs untouched.
+        if (enemy_turn_running)
+            RefreshEnemyAIGroupStats();
+    }
 }
 
 // returns true when tile is in the normally visible area of map, false for the dark map bevel
