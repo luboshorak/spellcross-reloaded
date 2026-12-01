@@ -314,6 +314,8 @@ public:
         };
         // One side-wide contact record per Alliance company, not player fog.
         std::vector<AIAllianceContact> ai_alliance_contacts;
+        // Temporary order-6 selection marks, reset each enemy phase.
+        std::vector<int> ai_scout_claimed_members;
         int ai_last_observer_id = -1;
         MapXY ai_last_observer_position;
         const spellcross_tactical::AIContactMemory* FindAIAllianceContact(int id) const;
@@ -925,10 +927,12 @@ public:
 			vector<AStarNode> FindPathToNeighbor(MapUnit* unit, MapXY target, int max_ap);
             vector<AStarNode> FindSafePathToNeighbor(MapUnit* unit, MapXY target, int max_ap,
                 const std::vector<int>& threat);
+            std::vector<MapXY> FindScoutRange(MapUnit* unit);
 
 		private:
 			vector<AStarNode> FindPathInternal(MapUnit* unit, MapXY target, int max_ap,
-				bool return_best, double goal_radius = 0.0, const std::vector<int>* threat = nullptr);
+				bool return_best, double goal_radius = 0.0, const std::vector<int>* threat = nullptr,
+                std::vector<MapXY>* reachable = nullptr);
 
 		public:
 			vector<AStarNode> range_nodes_buffer; // this is preinitialized buffer holding the nodes
