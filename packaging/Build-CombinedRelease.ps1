@@ -327,7 +327,7 @@ New-Item -ItemType Directory -Path $licenseDir -Force | Out-Null
 Copy-Required (Join-Path $root 'LICENSE') (Join-Path $licenseDir 'license-reloaded.txt')
 Copy-Required (Join-Path $editor 'LICENSE') (Join-Path $licenseDir 'license-map-editor.txt')
 if ($SkipBuild) { Write-Warning 'Verify that existing binaries match the supplied corresponding source before distribution.' }
-& (Join-Path $PSScriptRoot 'Add-DistributionLicenses.ps1') -Root $root -EditorRoot $editor -Stage $stage -WxRoot $WxRoot -SourceArchive (Join-Path $OutputDirectory ("spellcross_reloaded_v$($packageVersion.ToLowerInvariant())_source.zip")) -ReleaseTag $releaseTag
+& (Join-Path $PSScriptRoot 'Add-DistributionLicenses.ps1') -Root $root -EditorRoot $editor -Stage $stage -WxRoot $WxRoot -ReleaseTag $releaseTag
 $wxLicense = Join-Path $WxRoot 'share\wxwidgets\copyright'
 if (Test-Path -LiteralPath $wxLicense -PathType Leaf) {
     $licenseDir = Join-Path $stage 'licenses'

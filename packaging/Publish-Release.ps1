@@ -43,9 +43,6 @@ try {
 $assets = New-Object System.Collections.ArrayList
 [void]$assets.Add($fullZip)
 [void]$assets.Add($sfx)
-$source = Join-Path $dist ("spellcross_reloaded_v{0}_source.zip" -f $label.ToLowerInvariant())
-if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "Corresponding source archive missing: $source" }
-[void]$assets.Add($source)
 
 if (-not $NotesFile) { $NotesFile = Join-Path $root ("packaging\releases\v{0}.md" -f $label) }
 if (-not (Test-Path -LiteralPath $NotesFile -PathType Leaf)) {

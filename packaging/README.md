@@ -70,18 +70,18 @@ With custom dependencies:
     -WxRoot "$HOME\vcpkg\installed\x64-windows"
 ```
 
-Output contains two player distribution archives and a separate corresponding-source archive (example version):
+Output contains only two player distribution archives (example version):
 
 ```text
 dist/Spellcross_Reloaded_v0.9.7.zip
 dist/Spellcross_Reloaded_v0.9.7.exe
-dist/spellcross_reloaded_v0.9.7_source.zip
 ```
 
 Both player archives contain the whole game and editor; no previous build or patch
-manifest is needed. Publish the separate source archive alongside both player archives,
-including when uploading manually. It must not be extracted into the game directory. The EXE requires WinRAR. `Publish-Release.ps1` requires
-all three assets, because the in-game updater downloads the EXE. `-SkipBuild` is still available for manual
+manifest is needed. GitHub automatically generates the source archives from the
+release tag; no custom source archive is built or uploaded. The EXE requires
+WinRAR. `Publish-Release.ps1` requires both player assets, because the in-game
+updater downloads the EXE. `-SkipBuild` is still available for manual
 repackaging of binaries that match the already committed version.
 
 **Reproducibility:** checkout of the pushed release tag contains the version
@@ -188,7 +188,7 @@ Use a clean Windows x64 rebuild and test the extracted package outside the sourc
 ## Publish the tested build
 
 The release script pushes the version commit and annotated tag. After testing,
-publish through the validating wrapper, which requires the full ZIP, EXE and corresponding-source ZIP:
+publish through the validating wrapper, which requires the full ZIP and EXE:
 
 ```powershell
 .\packaging\Publish-Release.ps1 -Version 0.9.6
@@ -200,6 +200,6 @@ available; resolve the conflict without force-pushing.
 
 ## Attribution and corresponding source
 
-Each package includes the CPAL attribution, original MIT and third-party license notices, in `licenses/`. The versioned `_source.zip` is a separate release asset containing game/editor build inputs and LGPL source, never installed with the game. `licenses/source-and-relinking.txt` links to the matching archive and explains rebuilding with modified LGPL libraries. The universal builder snapshots the actual local source before reverting any temporary version metadata. A `-SkipBuild` package must only be redistributed when the existing binaries match the supplied source. The separate editor retains MIT. No original commercial game data is added. See [LICENSING.md](../docs/legal/LICENSING.md).
+Each package includes the CPAL attribution, original MIT and third-party license notices, in `licenses/`. GitHub supplies the automatic tagged source archives, including vendored LGPL sources. `licenses/source-and-relinking.txt` links to the release and the precise editor submodule revision and explains rebuilding with modified LGPL libraries. Use a recursive checkout for the pinned submodules. The universal builder may use unpublished local changes and is for local testing; do not distribute its output or a `-SkipBuild` package unless the exact corresponding source is publicly available. The separate editor retains MIT. No original commercial game data is added. See [LICENSING.md](../docs/legal/LICENSING.md).
 
 The game build and both release packagers place all six original OGG files in `data/music`. Compiler intermediates and `.tlog` directories are not release assets. Runtime diagnostics are created in `debug/` on the player's machine, not included from the developer's output folder.

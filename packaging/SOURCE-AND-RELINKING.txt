@@ -1,6 +1,9 @@
 SPELLCROSS RELOADED - SOURCE AND RELINKING
 
-Corresponding source is supplied as a separate versioned source ZIP beside the binary release on GitHub (see the exact release URL in the installed notice).
+GitHub automatically provides the tagged game source as Source code (zip)
+and Source code (tar.gz) on the release page. The editor is a Git submodule;
+its corresponding source is available from the exact editor revision linked
+in the installed notice. No custom source archive is generated.
 Project-owned Covered Code is licensed under CPAL-1.0 (license-reloaded.txt);
 inherited MIT and third-party code retain their original licenses. See
 licensing.md, authors.md, notice.md and the other notices in the binary
@@ -13,8 +16,10 @@ The separate editor also incorporates the XMIDI converter. You may modify
 these libraries, rebuild/relink the applications and reverse engineer
 the applications for debugging such modifications under the LGPL terms.
 
-To rebuild from the supplied source, extract the corresponding source ZIP into a writable
-folder. Install Visual Studio C++ build tools (v145 for the game) and the
+To rebuild, clone https://github.com/luboshorak/spellcross-reloaded.git,
+check out the release tag and run git submodule update --init --recursive.
+Alternatively, extract GitHub's automatic source archive and fetch the pinned
+submodules separately (the editor revision is linked in the installed notice). Install Visual Studio C++ build tools (v145 for the game) and the
 compatible x64 wxWidgets/vcpkg dependencies; use the project's original
 MSVC configuration. From Developer PowerShell, change to the extracted
 source root and run these commands with your own wxWidgets path:
@@ -33,5 +38,6 @@ https://github.com/luboshorak/spellcross-reloaded
 
 Redistributors must preserve notices and provide corresponding source and
 relinking rights under the applicable licenses; a link alone must not
-replace any required source availability. For a -SkipBuild package, the
-packager is responsible for ensuring that its binary and source match.
+replace any required source availability. Only distribute binaries that match the public tagged source and pinned
+submodules. Local or modified builds are for testing, not public distribution
+unless their exact corresponding source is separately made available.
