@@ -464,8 +464,35 @@ static bool TestContactMemory()
         memory.remembered == 10 && memory.last_position.IsEqual(6, 7);
 }
 
+static bool TestPartialAlliancePowerAndScoutFrontier()
+{
+    const int average = AIUnknownCompanyAverage(31, 2);
+    if (average != 15 || AIUnknownCompanyAverage(0, 0) != 0 ||
+        AIEstimatedAlliancePower(60, 3, 1, average) != 90 ||
+        AIEstimatedAlliancePower(0, 2, 0, average) != 30 ||
+        AIEstimatedAlliancePower(75, 2, 2, average) != 75)
+        return false;
+    // Unreachable groups do not consume claims; reuse only after all
+    // reachable groups have been visited.
+    if (AIChooseScoutGroup({{false, false}, {true, true}, {true, false}}) != 2 ||
+        AIChooseScoutGroup({{false, false}, {true, true}, {true, true}}) != 1 ||
+        AIChooseScoutGroup({{false, false}}) != -1)
+        return false;
+    const auto frontier = AIScoutFrontier({{1, 0}, {2, 0}, {3, 0}, {4, 0}}, {0, 0});
+    if (frontier.size() != 2 || !frontier[0].IsEqual(3, 0) || !frontier[1].IsEqual(4, 0) ||
+        !AIScoutFrontier({{0, 0}}, {0, 0}).empty())
+        return false;
+    std::vector<MapXY> many(60, MapXY(4, 0));
+    return AIScoutFrontier(many, {0, 0}).size() == 50;
+}
+
 int main()
 {
+    if (!TestPartialAlliancePowerAndScoutFrontier())
+    {
+        std::cerr << "Unexpected partial Alliance power or scout frontier.\n";
+        return 1;
+    }
     if (!TestContactMemory())
     {
         std::cerr << "Unexpected Alliance contact memory lifecycle.\n";
