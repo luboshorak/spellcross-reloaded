@@ -371,7 +371,7 @@ public:
 		MapXY GetAllianceClusterCenter(const std::vector<MapUnit*>& cluster) const;
 		std::vector<std::vector<MapUnit*>> BuildAllianceClusters() const;
 		MapUnit* SelectGroupAttackTarget(MapUnit* enemy, const AITacticalGroup& group);
-		bool MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_range);
+		bool MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_range, bool require_shot_this_turn = false);
 		bool MoveEnemyToRefuge(MapUnit* enemy, MapXY goal, int movement_ap_limit = -1);
 		void PrepareEnemyGroupWaypoints(AITacticalGroup& group, MapXY goal);
 		bool MoveEnemyGroupFollower(MapUnit* enemy, const AITacticalGroup& group, MapXY goal);
@@ -757,8 +757,12 @@ public:
 			int CalcAttackRange(MapUnit *unit, bool immediate=false);
 			// Side-effect-free single-tile LOS query using the same terrain ray test.
 			bool HasDirectSight(MapUnit* unit, MapXY pos);
+            // Preview a conventional weapon from a hypothetical tile without
+            // moving its owner or writing the real attack/visibility maps.
+            bool HasFiringLineFrom(MapUnit* unit, MapXY from, MapXY pos);
 
 		private:
+            bool HasSightOrFireLineFrom(MapUnit* unit, MapXY ref_pos, MapXY pos, bool firing);
 
 			enum class Action
 			{
