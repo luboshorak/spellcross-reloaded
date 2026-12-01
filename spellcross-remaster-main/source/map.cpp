@@ -10945,10 +10945,42 @@ MapUnit* SpellMap::SelectGroupAttackTarget(MapUnit* enemy, const AITacticalGroup
     return best;
 }
 
-bool SpellMap::MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_range)
+bool SpellMap::MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_range, bool require_shot_this_turn)
 {
-    if (!enemy || !goal.IsSelected() || enemy->action_points <= 0)
+    if (!enemy || !enemy->unit || !unit_range || !IsTacticalMovementTile(goal) || enemy->action_points <= 0)
         return false;
+
+    const MapUnit* combat_target = nullptr;
+    if (stop_in_attack_range)
+    {
+        const auto* group = FindEnemyAIGroupForUnit(enemy);
+        const auto* target = group ? GetUnit(group->target_unit_id) : nullptr;
+        if (target && !target->is_enemy && !target->isDead() && target->unit &&
+            target->coor.IsEqual(goal.x, goal.y))
+            combat_target = target;
+    }
+    const bool preview_fire = unit_view && combat_target && enemy->unit->canAttack(combat_target->unit) &&
+        enemy->GetMaxFireCount() > 0 && !enemy->unit->isActionKamikaze() &&
+        !enemy->radar_up && !enemy->unit->usingTeleportMove();
+    if (require_shot_this_turn && !preview_fire)
+        return false;
+
+    // Ordinary fire is attempted before movement. If the real FIRE map
+    // already permits the shot, stay here even when remaining AP is too
+    // low for another shot; moving would needlessly lose entrenchment.
+    if (preview_fire && EnemyCanFireFromPosition(enemy, combat_target))
+        return false;
+
+    std::unordered_map<int, bool> fire_preview_cache;
+    auto firing_tile = [&](MapXY pos) {
+        const int index = ConvXY(pos);
+        const auto cached = fire_preview_cache.find(index);
+        if (cached != fire_preview_cache.end())
+            return cached->second;
+        const bool result = unit_view->HasFiringLineFrom(enemy, pos, goal);
+        fire_preview_cache.emplace(index, result);
+        return result;
+    };
 
     auto tile_free = [&](MapXY t) -> bool
     {
@@ -10988,28 +11020,32 @@ bool SpellMap::MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_r
     }
 
     MapXY best_advance;
-    int best_remaining = INT_MAX;
-    int best_cost = INT_MAX;
+    spellcross_tactical::AICombatAdvanceRank best_rank;
     const int fire_range = enemy->GetFireRange();
 
-    for (auto dest : destinations)
-    {
-        // Explore past the current turn without exposing temporary AP to the
-        // movement-range worker. The path prefix still obeys actual AP below.
-        auto path = unit_range->FindPath(enemy, dest, 200000);
+    auto consider_path = [&](const std::vector<AStarNode>& path) {
         if (path.size() < 2)
-            continue;
-
+            return;
         MapXY advance = enemy->coor;
         int cost = 0;
+        bool firing = false;
         for (int i = 1; i < (int)path.size(); ++i)
         {
             if (path[i].g_cost > enemy->action_points)
                 break;
             advance = path[i].pos;
             cost = path[i].g_cost;
-            if (stop_in_attack_range && fire_range > 0)
+            if (preview_fire)
             {
+                // A nominal range hit is not a firing position if a ridge,
+                // forbidden slope or the artillery dead zone blocks it.
+                firing = firing_tile(advance);
+                if (firing)
+                    break;
+            }
+            else if (stop_in_attack_range && fire_range > 0)
+            {
+                // Preserve exceptional/unsupported movement and weapon modes.
                 const double d = advance.Distance(goal);
                 const bool min_ok = !(enemy->unit->isIndirectFire() && d <= 2.0);
                 const int heightBonus = fire_range <= 1 ? 0 : (std::max)(0,
@@ -11019,16 +11055,76 @@ bool SpellMap::MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_r
             }
         }
         if (advance == enemy->coor)
-            continue;
-        int remaining = (int)advance.Distance(goal);
-        if (remaining < best_remaining || (remaining == best_remaining && cost < best_cost))
+            return;
+        const spellcross_tactical::AICombatAdvanceRank rank{
+            firing, firing && enemy->GetFireCount(enemy->action_points - cost) > 0,
+            preview_fire ? advance.Distance(goal) : static_cast<double>((int)advance.Distance(goal)), cost};
+        if (spellcross_tactical::AIPreferCombatAdvance(rank, best_rank))
         {
-            best_remaining = remaining;
-            best_cost = cost;
+            best_rank = rank;
             best_advance = advance;
+        }
+    };
+
+    for (auto dest : destinations)
+    {
+        // Explore past the current turn without exposing temporary AP to the
+        // movement-range worker. The path prefix still obeys actual AP above.
+        auto path = unit_range->FindPath(enemy, dest, 200000);
+        consider_path(path);
+    }
+
+    // Approaching the occupied target is not always the right maneuver:
+    // artillery inside minimum range must back away, and direct fire may
+    // need a lateral position. Probe a bounded set of nearby, potentially
+    // legal firing tiles only if the ordinary routes found no firing tile
+    // and we are near the target or have no ordinary advance at all.
+    if (preview_fire && !best_rank.firing_position &&
+        (!best_advance.IsSelected() ||
+         spellcross_tactical::AIWithinPotentialFireRange(enemy->coor, goal, fire_range,
+             tiles[ConvXY(enemy->coor)].elev, tiles[ConvXY(goal)].elev)))
+    {
+        struct FireCandidate { MapXY pos; double distance; };
+        std::vector<FireCandidate> candidates;
+        const int goal_elevation = tiles[ConvXY(goal)].elev;
+        const bool indirect = enemy->unit->isIndirectFire();
+        for (int y = 0; y < y_size; ++y)
+            for (int x = 0; x < x_size; ++x)
+            {
+                MapXY pos(x, y);
+                if (pos == enemy->coor || !IsTacticalMovementTile(pos))
+                    continue;
+                const auto& tile = tiles[ConvXY(pos)];
+                if (!tile.L1 ||
+                    ((enemy->unit->fire_flags & SpellUnitRec::FIRE_NOT_SLOPES) && tile.L1->GetSlope() != 'A') ||
+                    !spellcross_tactical::AIPositionWithinWeaponRange(pos, goal, fire_range,
+                        tile.elev, goal_elevation, indirect) ||
+                    !spellcross_tactical::IsMovementTerrainPassable(tile.flags, enemy->unit->isHover(),
+                        enemy->unit->isAir(), enemy->unit->isWalk()) || !tile_free(pos))
+                    continue;
+                candidates.push_back({pos, enemy->coor.Distance(pos)});
+            }
+        std::stable_sort(candidates.begin(), candidates.end(),
+            [](const FireCandidate& a, const FireCandidate& b) { return a.distance < b.distance; });
+        // Bound both ray and A* work per company/action. This is a local
+        // firing-position recovery, not a replacement for the pathfinder.
+        int ray_probes = 0;
+        int path_probes = 0;
+        for (const auto& candidate : candidates)
+        {
+            if (++ray_probes > 48 || path_probes >= 12)
+                break;
+            if (!firing_tile(candidate.pos))
+                continue;
+            ++path_probes;
+            const auto path = unit_range->FindPath(enemy, candidate.pos, enemy->action_points);
+            if (!path.empty())
+                consider_path(path);
         }
     }
 
+    if (require_shot_this_turn && !best_rank.shot_this_turn)
+        return false;
     return best_advance.IsSelected() && StartMove_NoRangeCheck(enemy, best_advance);
 }
 
@@ -12137,6 +12233,11 @@ bool SpellMap::EnemyTurnStep()
                     moved = MoveEnemyGroupFollower(enemy, *group, goal);
                 else
                     moved = MoveEnemyToward(enemy, goal, true);
+                // Shared reference movement still has priority. Recover a
+                // firing position after a blocked/finished shared advance
+                // only when the company can actually shoot this phase.
+                if (!moved && group->phase_leader_goal.IsSelected())
+                    moved = MoveEnemyToward(enemy, goal, true, true);
             }
             break;
 
@@ -14101,12 +14202,47 @@ int SpellMap::ViewRange::CalcAttackRange(MapUnit* unit, bool immediate)
 // uses the same terrain mask, range rule and multisampled ray test as Worker().
 bool SpellMap::ViewRange::HasDirectSight(MapUnit* unit, MapXY pos)
 {
-	if (!map || !unit || !unit->unit || !pos.IsSelected())
+    return HasSightOrFireLineFrom(unit, unit ? unit->coor : MapXY(), pos, false);
+}
+
+bool SpellMap::ViewRange::HasFiringLineFrom(MapUnit* unit, MapXY from, MapXY pos)
+{
+    return HasSightOrFireLineFrom(unit, from, pos, true);
+}
+
+bool SpellMap::ViewRange::HasSightOrFireLineFrom(MapUnit* unit, MapXY ref_pos, MapXY pos, bool firing)
+{
+	if (!map || !unit || !unit->unit || !pos.IsSelected() || !ref_pos.IsSelected())
 		return(false);
-	if (pos.x < 0 || pos.y < 0 || pos.x >= map->x_size || pos.y >= map->y_size)
+	if (pos.x >= map->x_size || pos.y >= map->y_size ||
+        ref_pos.x >= map->x_size || ref_pos.y >= map->y_size)
 		return(false);
-	if (!unit->coor.IsSelected())
-		return(false);
+
+    const int ref_mxy = map->ConvXY(ref_pos);
+    const int next_mxy = map->ConvXY(pos);
+    if (ref_mxy < 0 || next_mxy < 0 || ref_mxy >= (int)map->tiles.size() || next_mxy >= (int)map->tiles.size())
+        return(false);
+    const int ref_alt = map->tiles[ref_mxy].elev;
+    const int next_alt = map->tiles[next_mxy].elev;
+
+    if (firing)
+    {
+        // The conventional preview deliberately excludes the exceptional
+        // radar and same-tile kamikaze fire-map modes.
+        if (unit->unit->isActionKamikaze() ||
+            (unit->radar_up && unit->unit->isActionToggleRadar()))
+            return false;
+        const auto* sprite = map->tiles[ref_mxy].L1;
+        if (!sprite || ((unit->unit->fire_flags & SpellUnitRec::FIRE_NOT_SLOPES) &&
+            map->tiles[ref_mxy].L1->GetSlope() != 'A'))
+            return false;
+        const bool indirect = unit->unit->isIndirectFire();
+        if (!spellcross_tactical::AIPositionWithinWeaponRange(ref_pos, pos, unit->GetFireRange(),
+            ref_alt, next_alt, indirect))
+            return false;
+        if (indirect)
+            return true; // the normal indirect FIRE map does not cast rays
+    }
 
 	// Keep the height mask coherent with the normal view worker.  Map loading and
 	// terrain edits normally prepare it already; the fallback is only for unusual
@@ -14120,33 +14256,23 @@ bool SpellMap::ViewRange::HasDirectSight(MapUnit* unit, MapXY pos)
 	if (view_mask.empty() || view_map.empty())
 		return(false);
 
-	MapXY ref_pos = unit->coor;
-	if (ref_pos == pos)
-		return(true);
+    if (!firing)
+    {
+        if (ref_pos == pos)
+            return true;
 
-	const int ref_mxy = map->ConvXY(ref_pos);
-	const int next_mxy = map->ConvXY(pos);
-	if (ref_mxy < 0 || next_mxy < 0 || ref_mxy >= (int)map->tiles.size() || next_mxy >= (int)map->tiles.size())
-		return(false);
-
-	const int ref_alt = map->tiles[ref_mxy].elev;
-	const int next_alt = map->tiles[next_mxy].elev;
-
-	// Radar visibility in the normal Spellcross view code is omnidirectional and
-	// ignores terrain rays.  Preserve that behaviour if an armed transformed unit
-	// ever combines radar with a weapon.
-	if (unit->radar_up && unit->unit->isActionToggleRadar())
-	{
-		const int radar_range = unit->unit->action_params[2] +
-			(std::max)(ref_alt - next_alt, 0);
-		return((pos.Distance(ref_pos) - 0.5) <= radar_range);
-	}
-
-	// Looking downhill may extend sight by the elevation difference; this is the
-	// exact range rule used by the normal view worker.
-	const int view = unit->unit->sdir + (std::max)(ref_alt - next_alt, 0);
-	if ((pos.Distance(ref_pos) - 0.5) > view)
-		return(false);
+        // Preserve the existing visibility rules; weapon previews use their
+        // own range above, not the company's sight distance.
+        if (unit->radar_up && unit->unit->isActionToggleRadar())
+        {
+            const int radar_range = unit->unit->action_params[2] +
+                (std::max)(ref_alt - next_alt, 0);
+            return (pos.Distance(ref_pos) - 0.5) <= radar_range;
+        }
+        const int view = unit->unit->sdir + (std::max)(ref_alt - next_alt, 0);
+        if ((pos.Distance(ref_pos) - 0.5) > view)
+            return false;
+    }
 
 	const int msx_ofs[4] = { 0,-1,-1, 0 };
 	const int msy_ofs[4] = { 0, 0,-1,-1 };
