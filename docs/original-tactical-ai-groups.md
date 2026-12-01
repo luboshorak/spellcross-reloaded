@@ -611,3 +611,52 @@ and a retreating Predator or Harpya. These are source/unit checks, not a
 claim that all interactions are already campaign-tested.
 The scoped DOS dispatch observations do not establish full
 execution parity for any of the four attack and scouting orders.
+
+
+## Tactical AI stabilization round — PRs #237–#240 and #242
+
+These follow-up changes address observed implementation weaknesses, not newly
+verified DOS disassembly. The five PRs are merged in main as of 2026-12-01;
+all three PR workflow checks passed on their respective heads, including
+the native tactical AI rules tests and source wiring checks. The Windows
+fullscreen CI exercises its own GUI harness, not a full build/playthrough
+of the game.
+
+| PR | Stabilization | Boundary |
+| --- | --- | --- |
+| [#237](https://github.com/luboshorak/spellcross-reloaded/pull/237) | Revalidate attack orders and terrain-separated representatives; try another eligible idle assault target. | Terrain-only reachability is an optimistic envelope; not weapon LOS. |
+| [#238](https://github.com/luboshorak/spellcross-reloaded/pull/238) | Preview weapon range, elevation, terrain firing restrictions, direct rays and indirect minimum range; rank a shot-capable advance ahead of mere proximity. | Bounded local alternate-position search; actual FIRE map is authoritative. |
+| [#239](https://github.com/luboshorak/spellcross-reloaded/pull/239) | Filter exposed tiles inside retreat A*, revalidate active retreat, execute the checked route prefix; bounded best-effort advance and endpoint history. | Nominal Alliance fire footprint; includes origin; refreshed before scheduling, not every step. |
+| [#240](https://github.com/luboshorak/spellcross-reloaded/pull/240) | Preserve leader-first, sort ordinary routed followers, refresh leader/speed after casualties, retry blocked movement once after later group activity. | No new AP, no global cooperative path reservations; not proven DOS scheduling parity. |
+| [#242](https://github.com/luboshorak/spellcross-reloaded/pull/242) | Track Alliance cohort IDs per assignment, reconcile largest overlap after split/death, choose legal member targets, preserve v8 anchor. | Runtime cohort, not a globally numbered or serialized Alliance group table. |
+
+### Campaign acceptance checklist (not yet executed)
+
+Build the normal Windows game from main. Set `debug_verbose = true` and
+retain `debug/debug.log`, the exact pre-turn save, mission, difficulty, and
+commit hash for each failure. Disable cheats for comparisons. Use the same
+mission, difficulty, initial deployment and comparable player moves in the
+original English build; do not assume identical RNG streams. Check CZ
+separately where available. Record observed orders, movement and shots,
+not just victory/defeat.
+
+| Scenario | Expected Reloaded invariant | Evidence |
+| --- | --- | --- |
+| A1: assigned target separated by destroyed bridge | Find a feasible same-cohort representative or release impossible attack; no permanent pursuit of isolated anchor. | Group order/target before and after, bridge state |
+| A2: direct-fire unit behind ridge; artillery inside minimum range | Do not stop solely on nominal distance; seek legal position if reachable, retain AP for a shot where possible. | Before/after tiles, AP, attack and movement logs |
+| A3: safe longer retreat versus exposed shortcut | If source and safe route have zero nominal exposure, search the detour and execute checked prefix; if no safe path, do not invent extra AP or an exposed retreat. | Refuge, actual path, Alliance fire coverage |
+| A4: narrow bridge with mixed-speed ground column | Leader-first, front followers clear space, eligible stalled companies get at most one deferred pass after group movement. | Unit positions and deferred retry log |
+| A5: leader killed by reaction fire | Recompute surviving leader/speed without replacing the active group order or losing the enemy phase. | Casualty, group log, subsequent actions |
+| A6: target representative destroyed but cohort survives | Keep valid 2/3 assignment and select surviving representative; no unrelated target takeover. | Cohort replacement log, target IDs |
+| A7: Alliance cluster split or merge | Follow greatest surviving membership overlap at next reconciliation; complete cohort loss releases assignment. | Before/after unit IDs, order/target logs |
+| A8: two unrelated Alliance clusters | Pending 11 transitions on own cohort contact; local legal opportunistic fire remains possible. | Contact, assignment and shot logs |
+| A9: pre-change v8 save and new save after representative casualty | Load without layout/version change; restore a live cohort anchor if available. A lost cohort does not silently rebind. | Old/new save, restored orders |
+| A10: Magotar retreat, patrol/ambush, mixed air/ground groups | Preserve order-aware takeoff, WAIT_CONTACT, and original special-order boundaries. | Special-action log, order IDs |
+| A11: large late-game enemy phase | Finish turn, respect AP and reaction fire; measure wall-clock enemy phase time on same hardware and save. | At least three timings per build, logs |
+
+Treat these as acceptance scenarios, not claims of successful gameplay
+verification. The complete Windows build, campaign behavior, original
+parity and performance still need real runtime evidence. Keep remaining
+unverified DOS details (contact memory, deep scout, exact target-group
+internals) separate from stabilization defects; do not invent mechanics
+just to satisfy a checklist.
