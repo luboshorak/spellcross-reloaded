@@ -11237,7 +11237,7 @@ MapXY SpellMap::PrepareEnemyScoutGoal(AITacticalGroup& group)
                 best = pos;
             }
         }
-        ranks.push_back({best.IsSelected(), claimed});
+        ranks.push_back({best.IsSelected() != 0, claimed});
         goals.push_back(best);
     }
     const int selected = spellcross_tactical::AIChooseScoutGroup(ranks);
