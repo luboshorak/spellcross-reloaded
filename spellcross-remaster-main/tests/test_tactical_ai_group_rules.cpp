@@ -417,8 +417,31 @@ static bool TestGroupColumnOrderAndRetry()
         !AIShouldRetryGroupAdvance(true, 2, 3);
 }
 
+static bool TestAllianceTargetIdentity()
+{
+    const std::vector<int> old{10, 11, 12, 13};
+    // Representative dies: retain the surviving cohort, not an unrelated cluster.
+    if (AISelectAllianceTargetCluster(old, 10, {{90, 91}, {11, 12, 13}}) != 1 ||
+        AISelectAllianceTargetCluster(old, 10, {{10}, {11, 12, 13}}) != 1 ||
+        AISelectAllianceTargetCluster(old, 10, {{12, 13}, {10, 11}}) != 1 ||
+        AISelectAllianceTargetCluster(old, 10, {{12}, {11}}) != 1 ||
+        AISelectAllianceTargetCluster(old, 10, {{91, 92}}) != -1 ||
+        AISelectAllianceTargetCluster(old, 10, {{90}, {10, 11, 12, 13, 90}}) != 1 ||
+        AISelectAllianceTargetCluster({}, 10, {{11, 12}, {10, 13}}) != 1 ||
+        AISelectAllianceTargetCluster({}, 10, {{11, 12}}) != -1)
+        return false;
+    return AIOrderTracksAllianceGroup(2) && AIOrderTracksAllianceGroup(3) &&
+        AIOrderTracksAllianceGroup(11) && AIOrderTracksAllianceGroup(14) &&
+        !AIOrderTracksAllianceGroup(7) && !AIOrderTracksAllianceGroup(8);
+}
+
 int main()
 {
+    if (!TestAllianceTargetIdentity())
+    {
+        std::cerr << "Unexpected Alliance target cohort identity.\n";
+        return 1;
+    }
     if (!TestGroupColumnOrderAndRetry())
     {
         std::cerr << "Unexpected group column order / retry result.\n";
