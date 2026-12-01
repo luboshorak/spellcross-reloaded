@@ -240,7 +240,8 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("AISelectFollowerAdvance(path, leader->coor,", follower)
         self.assertIn("enemy->action_points, joining", follower)
         self.assertIn("MoveEnemyToRefuge(enemy, group.phase_follower_goal)", follower)
-        self.assertIn("return enemy->coor != advance && StartMove_NoRangeCheck(enemy, advance);", follower)
+        self.assertIn("path.resize(static_cast<std::size_t>(index) + 1);", follower)
+        self.assertIn("StartMoveOnPreparedPath(enemy, path)", follower)
         self.assertNotRegex(follower, r"action_points\s*=(?!=)")
         reset = MAP.split("void SpellMap::SetGroupOrder(", 1)[1].split("}", 1)[0]
         turn = MAP.split("void SpellMap::StartEnemyTurn()", 1)[1].split(
@@ -268,6 +269,45 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("MoveEnemyGroupFollower(enemy, *group, goal)", assault)
         self.assertIn("MoveEnemyToward(enemy, goal, true)", assault)
         self.assertIn("MoveEnemyToward(enemy, goal, combat)", follower)
+
+    def test_column_order_leader_repair_and_bounded_retry(self):
+        turn = MAP.split("void SpellMap::StartEnemyTurn()", 1)[1].split(
+            "void SpellMap::EndEnemyTurn()", 1)[0]
+        self.assertIn("AISortGroupFollowers(roster, group.leader_unit_id", turn)
+        self.assertIn("UsesRoutedAIJoin(group)", turn)
+        self.assertIn("AIGroupTileDistance(company->coor, goal)", turn)
+        self.assertIn("ai_group_retry_pass_started = false;", turn)
+        self.assertIn("ai_deferred_advances.clear();", turn)
+        stats = MAP.split("void SpellMap::RefreshEnemyAIGroupStats(AITacticalGroup& group)", 1)[1].split(
+            "bool SpellMap::GroupHasDirectContact", 1)[0]
+        self.assertIn("previous_leader != group.leader_unit_id || previous_speed != group.speed", stats)
+        self.assertIn("group.phase_waypoints_prepared = false;", stats)
+        self.assertNotIn("SetGroupOrder(", stats)
+        cleanup = MAP.split("void SpellMap::CleanupDeadUnits()", 1)[1].split(
+            "bool SpellMap::TileIsVisible", 1)[0]
+        self.assertIn("if (enemy_turn_running)", cleanup)
+        self.assertIn("RefreshEnemyAIGroupStats();", cleanup)
+        route = MAP.split("bool SpellMap::UsesRoutedAIJoin(", 1)[1].split(
+            "std::vector<int> SpellMap::BuildEnemyAIJoinDistances", 1)[0]
+        self.assertIn("if (!u || !u->is_enemy || u->isDead())", route)
+        step = MAP.split("bool SpellMap::EnemyTurnStep()", 1)[1].split(
+            "// Does the defending SIDE", 1)[0]
+        self.assertIn("RefreshEnemyAIGroupStats(*group);", step)
+        self.assertIn("GetUnit(deferred.unit_id)", step)
+        self.assertIn("group->order != deferred.order", step)
+        self.assertIn("AIShouldRetryGroupAdvance(ai_group_retry_pass_started,", step)
+        self.assertIn("ai_group_retry_pass_started = true;", step)
+        self.assertIn("++group->phase_motion_revision;", step)
+        self.assertIn("if (!ai_group_retry_pass_started && IsTacticalMovementTile(goal)", step)
+        self.assertNotIn("PlanEnemyAIGroups();", step)
+        prepare = MAP.split("void SpellMap::PrepareEnemyGroupWaypoints(", 1)[1].split(
+            "bool SpellMap::MoveEnemyGroupFollower(", 1)[0]
+        self.assertIn("group.phase_waypoint_objective.IsEqual(goal.x, goal.y)", prepare)
+        self.assertIn("group.phase_waypoint_revision == group.phase_motion_revision", prepare)
+        follower = MAP.split("bool SpellMap::MoveEnemyGroupFollower(", 1)[1].split(
+            "bool SpellMap::MoveEnemyRandomly(", 1)[0]
+        self.assertIn("MoveEnemyToRefuge(enemy, leader->coor)", follower)
+        self.assertIn("if (index == 0)", follower)
 
     def test_defence_uses_real_fire_positions_and_keeps_anti_stall_exception(self):
         plan = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
