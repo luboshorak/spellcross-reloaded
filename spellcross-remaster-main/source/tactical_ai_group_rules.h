@@ -390,6 +390,44 @@ struct AIContactMemory
     }
 };
 
+// EN DOS 0xc6f39..0xc6fb3 averages the weighted power of all
+// live unmarked Alliance companies (integer truncation). 0xc7192..0xc71c9
+// adds that average once for each unmarked member of a particular group.
+// This group-priority statistic is NOT the full pairwise combat ratio.
+constexpr int AIUnknownCompanyAverage(int sum, int count)
+{
+    return count > 0 ? sum / count : 0;
+}
+
+constexpr int AIEstimatedAlliancePower(int marked_power, int total, int marked, int unknown_average)
+{
+    return marked_power + (std::max)(0, total - marked) * unknown_average;
+}
+
+// EN DOS order 6 (0xbcbad..0xbccfd) prefers the first marked group
+// not already visited in this pass; when all have been picked it clears
+// the visited flags and starts another cycle. The caller filters routes.
+struct AIScoutGroupRank
+{
+    bool reachable = false;
+    bool claimed = false;
+};
+
+inline int AIChooseScoutGroup(const std::vector<AIScoutGroupRank>& choices)
+{
+    int first_reachable = -1;
+    for (std::size_t i = 0; i < choices.size(); ++i)
+    {
+        if (!choices[i].reachable)
+            continue;
+        if (first_reachable < 0)
+            first_reachable = static_cast<int>(i);
+        if (!choices[i].claimed)
+            return static_cast<int>(i);
+    }
+    return first_reachable;
+}
+
 // Runtime identity is a cohort of company IDs, independent of the
 // representative used by movement and legacy disk saves.
 constexpr bool AIOrderTracksAllianceGroup(unsigned order)
@@ -515,6 +553,26 @@ inline int AIGroupTileDistance(MapXY a, MapXY b)
     if ((a.y & 1) == 0)
         std::swap(a, b); // a is the odd-row tile
     return dy + (a.x > b.x ? a.x - b.x : b.x - a.x + 1);
+}
+
+// 0xcafa4..0xcb0e6: choose randomly from at most 50 legal movement
+// candidates at distance >= maximum-1, using the staggered metric.
+inline std::vector<MapXY> AIScoutFrontier(const std::vector<MapXY>& reachable, MapXY from)
+{
+    int farthest = 0;
+    for (MapXY p : reachable)
+        if (p.IsSelected())
+            farthest = (std::max)(farthest, AIGroupTileDistance(from, p));
+    std::vector<MapXY> choices;
+    for (MapXY p : reachable)
+        if (p.IsSelected() && !p.IsEqual(from.x, from.y) &&
+            AIGroupTileDistance(from, p) >= farthest - 1)
+        {
+            choices.push_back(p);
+            if (choices.size() == 50)
+                break;
+        }
+    return choices;
 }
 
 // Followers prefer the last currently reachable path tile within the

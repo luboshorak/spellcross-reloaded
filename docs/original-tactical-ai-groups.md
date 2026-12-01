@@ -734,3 +734,99 @@ ridge, radar/shared artillery spotting, an Alliance unit leaving
 contact, a destroyed bridge isolating a patrol objective, and a
 save/reload during lost contact. Full Windows build, original timing
 parity and runtime performance are not established by these tests.
+
+
+## Reconnaissance follow-up: partial-knowledge power and SCOUT allocation
+
+The supplied EN executable was extracted from `SPELL/SPELCROS.EXE` and
+its SHA-256 checked again:
+`ff6b6554a2a8c532a2a2ed2c6d437ce63b7fc6b480efb29e9f7e14f441837623`.
+These observations come from static x86 disassembly (file offsets).
+
+### Unknown company strength
+
+- `0xc6ea4–0xc6f29` distinguishes recently known (short counter) from
+  marked companies (short knowledge or nonzero position timer). The
+  group counts marked members and all living members separately.
+- `0xc6f39–0xc6fb3` sums weighted power via `0xc74ee` for living
+  unmarked Alliance companies across all groups, counts them and uses
+  signed integer division. With no unmarked companies the mean is zero.
+- `0xc7063–0xc7098` sums marked-company power and selects its strongest
+  marked company; `0xc7192–0xc71c9` adds
+  `(total living - marked) * mean unmarked power` to that sum.
+- The weighted power helper `0xc74ee–0xc7538` uses light + 2*armour +
+  2*air attack. This is a separate ranking statistic. The detailed
+  ratio at `0xcb6ea–0xcb969` actually iterates all living members of
+  both groups, without a marked-company filter. Replacing the pairwise
+  ratio with an estimated ratio would contradict that evidence.
+
+Reloaded computes the common unknown mean once per planning pass and
+uses the recovered estimate for idle assault priorities and the known
+late-battle target selection. A short-known member admits a group to
+the known list; its representative may be a stronger member marked
+only by long memory. If no marked representative exists, the existing
+strategic fallback uses a live member and route search. The estimate
+intentionally uses the aggregate real strength of unknown companies,
+as DOS does; it is not a strict fog-of-war intelligence model.
+
+### Order 6 — reconnaissance
+
+- `0xbcbad–0xbcc00` enumerates Alliance groups with group flag 0x04
+  (marked). With none, `0xbcc06–0xbcc3a` calls `0xcafa4` for the
+  leader's exploratory position.
+- `0xbcc43–0xbcc94` selects the first marked group without selection
+  flag 0x02; `0xbcc9d–0xbcce0` clears the flags when all have been
+  selected and restarts the cycle. `0xbcce6–0xbccfd` marks the selected
+  group and stores the target. `0xc6e0c` clears the selection bit
+  during group refresh.
+- `0xbf022–0xbf0c5` scans members of the selected group; it keeps
+  nearest-member and separately unflagged-member candidates. The
+  following branches use movement routes and affordable tiles
+  (`0xbf0dd–0xbf277`). This confirms scouting toward a group is
+  distinct from simply assigning a random battlefield coordinate.
+- `0xcafa4–0xcb0e6` builds a movement candidate list using
+  `0xa00e7` and `0xa014d`. It finds the maximum distance by
+  `0xa4250`, admits candidates at distance >= maximum-1, caps that
+  list at 50 and picks randomly. The movement candidate generator
+  reads movement/AP fields at `0xa0264–0xa0299` and records tiles,
+  AP costs and move flags at `0xa0c32–0xa0c60`.
+
+Reloaded now rotates ordinary scouts among reachable marked Alliance
+cohorts using their recorded positions. Claims are phase-local member
+IDs; they restart when all eligible cohorts have been selected.
+A remembered target with no terrain approach (or already reached)
+does not consume a claim. With no usable marked group, a synchronous
+zero-heuristic search of the existing movement graph enumerates tiles
+affordable with the leader's real remaining AP. The frontier helper
+uses the recovered staggered metric, maximum-minus-one band and
+50-candidate limit. Random selection occurs once per group per phase.
+The shared HUD result, ordinary A* path modes, reaction fire, AP,
+order IDs and v8 disk format are unchanged.
+
+This is not a complete port of per-company DOS scout route mode 4:
+Reloaded uses a shared group goal and last-known positions rather than
+all live target coordinates. Claim ordering follows current cluster
+order, route eligibility is an additional consistency safeguard and
+the movement candidate enumeration order may differ from DOS.
+DEEP_SCOUT still has no newly invented assignment condition.
+
+The contact decay loop is within the Alliance housekeeping routine:
+`0x54397–0x543c4` iterates living Alliance slots and
+`0x54424–0x54469` tests AP and updates a consecutive-idle counter
+before `0x5458f–0x54631` refreshes/ages contact. This supports
+round-level rather than animation-tick aging. The containing function
+starts at `0x44f3f` (call at `0x44dc3`). No claim is made about
+exact ordering of all updates inside an original round; the prior
+once-per-enemy-phase cadence is retained.
+
+Added native helper tests for integer truncation, no unknown members,
+all-unknown and mixed groups, unclaimed scout selection, claim reuse,
+unreachable groups, frontier width and cap. Source guards verify both
+planning call sites use the estimate while the detailed combat ratio
+is unchanged, and the scout range enumerator shares real movement
+costs without changing AP. Campaign checks still needed: two scouts
+with two marked cohorts; one remembered group across a blocked bridge;
+no-contact patrol with road and slope costs; a long-memory-only
+representative in a recently known group; unknown average changing as
+companies are discovered. Full game build and original replay parity
+remain unverified.
