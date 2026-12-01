@@ -136,6 +136,40 @@ int AIJoinApproachSteps(const std::vector<int>& distance, int width, int height,
     return best;
 }
 
+// A deliberately optimistic firing envelope for order invalidation only.
+// The real fire-map worker still decides whether a shot is legal. Match
+// its half-tile tolerance and downhill range bonus, ignoring LOS, AP,
+// temporary blockers, minimum range and weapon/target compatibility.
+// A false result can prove terrain separation; true does not prove a shot.
+inline bool AIWithinPotentialFireRange(MapXY from, MapXY goal, int base_range,
+    int from_elevation, int goal_elevation)
+{
+    const int height_bonus = base_range <= 1 ? 0 :
+        (std::max)(0, from_elevation - goal_elevation);
+    return from.Distance(goal) - 0.5 <= (std::max)(1, base_range) + height_bonus;
+}
+
+template <typename Elevation>
+bool AIHasPotentialFireTile(const std::vector<int>& distances, int width, int height,
+    MapXY goal, int base_range, Elevation elevation)
+{
+    // An incomplete search is unknown, not proof of an impossible attack.
+    if (width <= 0 || height <= 0 || !goal.IsSelected() ||
+        goal.x >= width || goal.y >= height ||
+        distances.size() != static_cast<std::size_t>(width) * height)
+        return true;
+    const int goal_elevation = elevation(goal);
+    for (std::size_t i = 0; i < distances.size(); ++i)
+    {
+        if (distances[i] < 0)
+            continue;
+        const MapXY pos(static_cast<int>(i % width), static_cast<int>(i / width));
+        if (AIWithinPotentialFireRange(pos, goal, base_range, elevation(pos), goal_elevation))
+            return true;
+    }
+    return false;
+}
+
 // Exact tile distance for an authored tactical post, as distinct from the
 // occupied-target approach used for a company or a group.
 inline int AITacticalPostSteps(const std::vector<int>& distances, int width, int height, MapXY goal)
