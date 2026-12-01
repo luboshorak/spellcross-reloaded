@@ -473,6 +473,30 @@ inline std::vector<int> AIGroupExecutionRoster(const std::vector<int>& members,
     return result;
 }
 
+// Preserve the original leader-first policy, but let the front of a
+// routed column clear a narrow passage before its trailing companies.
+// Only the transient execution roster is sorted; equal distances retain
+// their saved membership order. The caller restricts this to ground moves.
+template <typename Distance>
+void AISortGroupFollowers(std::vector<int>& roster, int leader, Distance distance)
+{
+    auto first = roster.begin();
+    if (first != roster.end() && *first == leader)
+        ++first;
+    std::stable_sort(first, roster.end(), [&](int a, int b) {
+        return distance(a) < distance(b);
+    });
+}
+
+// One deferred attempt, only after later movement in the same group.
+// A scheduled move is sufficient to trigger the bounded retry; actual
+// terrain, occupancy, status and remaining AP are checked on execution.
+constexpr bool AIShouldRetryGroupAdvance(bool retry_pass, unsigned recorded_revision,
+    unsigned current_revision)
+{
+    return !retry_pass && current_revision > recorded_revision;
+}
+
 // EN DOS JOIN at 0xbeb39..0xbebae clamps the leader's total AP
 // allowance to group speed * leader normal-step AP. Reloaded tracks
 // remaining AP rather than DOS allowance/spent bytes. Limit only the

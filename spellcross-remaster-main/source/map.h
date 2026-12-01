@@ -348,7 +348,23 @@ public:
 			bool phase_waypoints_prepared = false;
 			MapXY phase_leader_goal;
 			MapXY phase_follower_goal;
+            MapXY phase_waypoint_objective;
+            unsigned phase_waypoint_revision = 0;
+            unsigned phase_motion_revision = 0;
 		};
+
+        struct AIDeferredGroupAdvance
+        {
+            int unit_id;
+            int group_id;
+            AIGroupOrder order;
+            int target_unit_id;
+            int target_group_id;
+            int target_point_index;
+            unsigned revision;
+        };
+        std::vector<AIDeferredGroupAdvance> ai_deferred_advances;
+        bool ai_group_retry_pass_started = false;
 
 		std::vector<AITacticalGroup> enemy_ai_groups;
 		int next_enemy_ai_group_id = 1;
@@ -360,6 +376,7 @@ public:
 		void PruneEnemyAIGroups();
 		void AttachUnassignedEnemyUnits();
 		void RefreshEnemyAIGroupStats();
+        void RefreshEnemyAIGroupStats(AITacticalGroup& group);
 		void PlanEnemyAIGroups();
 		void ConsolidateIdleEnemyGroups();
 		bool CanEnemyAIGroupRendezvous(const AITacticalGroup& from, const AITacticalGroup& to);

@@ -395,8 +395,35 @@ static bool TestSafeRetreatAndAdvanceHistory()
         !AIHasVisitedAdvance({}, {1, 2});
 }
 
+static bool TestGroupColumnOrderAndRetry()
+{
+    const std::vector<int> members{9, 3, 5, 6, 8};
+    auto roster = AIGroupExecutionRoster(members, 5, 7);
+    auto distance = [](int uid) {
+        switch (uid)
+        {
+        case 5: return 100; // leader remains first despite being farther away
+        case 3: return 2;
+        case 8: return 2; // stable tie with 3
+        case 6: return 4;
+        default: return 8;
+        }
+    };
+    AISortGroupFollowers(roster, 5, distance);
+    return roster == std::vector<int>{5, 3, 8, 6, 9} &&
+        members == std::vector<int>{9, 3, 5, 6, 8} &&
+        AIShouldRetryGroupAdvance(false, 2, 3) &&
+        !AIShouldRetryGroupAdvance(false, 2, 2) &&
+        !AIShouldRetryGroupAdvance(true, 2, 3);
+}
+
 int main()
 {
+    if (!TestGroupColumnOrderAndRetry())
+    {
+        std::cerr << "Unexpected group column order / retry result.\n";
+        return 1;
+    }
     if (!TestSafeRetreatAndAdvanceHistory())
     {
         std::cerr << "Unexpected safe retreat / advance history result.\n";
