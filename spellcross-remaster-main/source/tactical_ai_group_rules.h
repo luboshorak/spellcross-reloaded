@@ -65,6 +65,22 @@ inline void AIAccumulateThreatCoverage(std::vector<int>& coverage,
             ++coverage[i];
 }
 
+// Safe search is fail-closed: a missing/invalid footprint is not proof of
+// an unexposed tile. The same predicate applies to source and every step.
+inline bool AIThreatTileClear(const std::vector<int>& coverage, std::size_t index)
+{
+    return index < coverage.size() && coverage[index] == 0;
+}
+
+// A company may legitimately move away from a goal to follow a detour,
+// but not repeatedly end at the same tiles under the same phase objective.
+inline bool AIHasVisitedAdvance(const std::vector<MapXY>& visited, MapXY tile)
+{
+    return std::any_of(visited.begin(), visited.end(), [&](const MapXY& pos) {
+        return pos.IsEqual(tile.x, tile.y);
+    });
+}
+
 // DOS selects the lowest exposure then the shortest route, but only
 // authorizes order 8 when the exposure is exactly zero. Rejecting exposed
 // paths before ranking the zero-exposure candidates is equivalent.

@@ -299,6 +299,12 @@ public:
 		size_t enemy_turn_idx = 0;
 		MapUnit* enemy_turn_prev_selection = nullptr;
 		int enemy_turn_prev_sel_mod = false;
+        // Transient endpoint history for the current company's objective.
+        // Never serialized; cleared on a new company, goal or enemy phase.
+        int ai_advance_unit_id = -1;
+        MapXY ai_advance_goal;
+        bool ai_advance_combat = false;
+        std::vector<MapXY> ai_advance_visited;
 
 		// Original Spellcross tactical AI is group/order based.  The DEF behaviour
 		// value only chooses the group's initial order; subsequent orders are
@@ -373,6 +379,8 @@ public:
 		MapUnit* SelectGroupAttackTarget(MapUnit* enemy, const AITacticalGroup& group);
 		bool MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_range, bool require_shot_this_turn = false);
 		bool MoveEnemyToRefuge(MapUnit* enemy, MapXY goal, int movement_ap_limit = -1);
+        std::vector<int> BuildEnemyRetreatThreat();
+        bool MoveEnemyToSafeRefuge(MapUnit* enemy, MapXY goal);
 		void PrepareEnemyGroupWaypoints(AITacticalGroup& group, MapXY goal);
 		bool MoveEnemyGroupFollower(MapUnit* enemy, const AITacticalGroup& group, MapXY goal);
 		bool EnemyCanFireFromPosition(MapUnit* enemy, const MapUnit* target);
@@ -392,6 +400,7 @@ public:
 		void EndPanicTurn();
 		bool PanicTurnStep();
 		bool StartMove_NoRangeCheck(MapUnit* unit, MapXY target);
+        bool StartMoveOnPreparedPath(MapUnit* unit, const std::vector<AStarNode>& path);
 		bool StartAttack_NoHUD(MapUnit* attacker, MapUnit* target);
 		bool TryEnemyMoraleSpecialAction(MapUnit* unit);
         bool TryEnemyMagotarStance(MapUnit* unit, AITacticalGroup& group);
@@ -872,10 +881,12 @@ public:
 			vector<AStarNode> FindPathToward(MapUnit* unit, MapXY target, int max_ap = -1);
 			// Exact approach to an occupied goal, not a best-effort partial path.
 			vector<AStarNode> FindPathToNeighbor(MapUnit* unit, MapXY target, int max_ap);
+            vector<AStarNode> FindSafePathToNeighbor(MapUnit* unit, MapXY target, int max_ap,
+                const std::vector<int>& threat);
 
 		private:
 			vector<AStarNode> FindPathInternal(MapUnit* unit, MapXY target, int max_ap,
-				bool return_best, double goal_radius = 0.0);
+				bool return_best, double goal_radius = 0.0, const std::vector<int>* threat = nullptr);
 
 		public:
 			vector<AStarNode> range_nodes_buffer; // this is preinitialized buffer holding the nodes

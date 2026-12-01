@@ -167,7 +167,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("enemy->GetWalkAP(), enemy->GetMaxAP(), enemy->action_points", join)
         self.assertIn("MoveEnemyToRefuge(enemy, goal, movement_ap_limit)", join)
         retreat = step.split("case AIGroupOrder::RETREAT:", 1)[1].split("case AIGroupOrder::FREE_ATTACK:", 1)[0]
-        self.assertIn("MoveEnemyToRefuge(enemy, goal)", retreat)
+        self.assertIn("MoveEnemyToSafeRefuge(enemy, goal)", retreat)
         self.assertNotIn("AIJoinLeaderMovementAP", retreat)
         move = MAP.split("bool SpellMap::MoveEnemyToRefuge(", 1)[1].split(
             "bool SpellMap::MoveEnemyRandomly(", 1)[0]
@@ -381,7 +381,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("SelectAIRetreatRefuge(enemy_ai_groups,", planner)
         self.assertIn("other.strength <= group.strength || other.order == AIGroupOrder::SCOUT", planner)
         self.assertIn("GetAIGroupLeaderPosition(other)", planner)
-        self.assertIn("FindPathToNeighbor(leader, goal,", planner)
+        self.assertIn("FindSafePathToNeighbor(leader, goal,", planner)
         self.assertIn("spellcross_tactical::kAIRetreatRouteBudget", planner)
         self.assertIn("AIUnexposedRouteSteps(path,", planner)
         self.assertIn("ensure_retreat_threat();", planner)
@@ -396,10 +396,13 @@ class TacticalAIGroupWiring(unittest.TestCase):
     def test_retreat_threat_map_uses_alliance_fire_maps_once_without_live_ap_changes(self):
         plan = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
             "MapXY SpellMap::ResolveEnemyGroupGoal", 1)[0]
-        build = plan.split("auto ensure_retreat_threat = [&]() {", 1)[1].split(
+        cache = plan.split("auto ensure_retreat_threat = [&]() {", 1)[1].split(
             "// First resolve groups which already have contact", 1)[0]
-        self.assertIn("if (!retreat_threat.empty())", build)
-        self.assertIn("retreat_threat.assign(tiles.size(), 0)", build)
+        self.assertIn("if (retreat_threat_ready)", cache)
+        self.assertIn("retreat_threat = BuildEnemyRetreatThreat();", cache)
+        build = MAP.split("std::vector<int> SpellMap::BuildEnemyRetreatThreat()", 1)[1].split(
+            "void SpellMap::PlanEnemyAIGroups()", 1)[0]
+        self.assertIn("std::vector<int> retreat_threat(tiles.size(), 0)", build)
         self.assertIn("shooter->is_enemy || shooter->isDead()", build)
         self.assertIn("shooter->GetMaxFireCount() <= 0", build)
         self.assertIn("unit_view->CalcAttackRange(shooter, true)", build)
@@ -420,7 +423,44 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("unit_range->FindPathToNeighbor(enemy, goal, spellcross_tactical::kAIRetreatRouteBudget)", move)
         self.assertIn("path[i].g_cost <= enemy->action_points", move)
         self.assertNotRegex(move, r"action_points\s*=(?!=)")
-        self.assertIn("? MoveEnemyToRefuge(enemy, goal) : MoveEnemyToward(enemy, goal, false)", MAP)
+        self.assertIn("? MoveEnemyToSafeRefuge(enemy, goal) : MoveEnemyToward(enemy, goal, false)", MAP)
+
+    def test_retreat_search_filters_exposure_and_executes_exact_safe_prefix(self):
+        search = MAP.split("vector<AStarNode> SpellMap::MoveRange::FindPathInternal(", 1)[1].split(
+            "// set default (idle) filter", 1)[0]
+        self.assertIn("threat->size() != map->tiles.size()", search)
+        self.assertIn("AIThreatTileClear(*threat, map->ConvXY(unit->coor))", search)
+        self.assertIn("AIThreatTileClear(*threat, n_idx)", search)
+        self.assertLess(search.index("AIThreatTileClear(*threat, n_idx)"),
+                        search.index("AStarNode* neighbor_node"))
+        move = MAP.split("bool SpellMap::MoveEnemyToSafeRefuge(", 1)[1].split(
+            "// Test the nominal current firing position", 1)[0]
+        self.assertIn("BuildEnemyRetreatThreat()", move)
+        self.assertIn("FindSafePathToNeighbor(enemy, goal,", move)
+        self.assertIn("path[end].g_cost <= enemy->action_points", move)
+        self.assertIn("path.resize(end);", move)
+        self.assertIn("StartMoveOnPreparedPath(enemy, path)", move)
+        self.assertNotIn("StartMove_NoRangeCheck", move)
+        prepared = MAP.split("bool SpellMap::StartMoveOnPreparedPath(", 1)[1].split(
+            "bool SpellMap::StartAttack_NoHUD", 1)[0]
+        self.assertIn("path.back().g_cost > unit->action_points", prepared)
+        self.assertIn("unit->move_nodes.assign(path.begin() + 1, path.end())", prepared)
+        self.assertNotIn("FindPath(", prepared)
+
+    def test_advance_fallback_and_endpoint_history_are_phase_local(self):
+        move = MAP.split("bool SpellMap::MoveEnemyToward(", 1)[1].split(
+            "bool SpellMap::MoveEnemyToRefuge(", 1)[0]
+        self.assertIn("ai_advance_unit_id != enemy->id", move)
+        self.assertIn("!ai_advance_goal.IsEqual(goal.x, goal.y)", move)
+        self.assertIn("AIHasVisitedAdvance(ai_advance_visited, advance)", move)
+        self.assertIn("FindPathToward(enemy, goal,", move)
+        self.assertIn("path.back().pos.Distance(goal) < enemy->coor.Distance(goal)", move)
+        self.assertIn("best_path.assign(path.begin(), path.begin() + last_step + 1)", move)
+        self.assertIn("StartMoveOnPreparedPath(enemy, best_path)", move)
+        self.assertIn("ai_advance_visited.push_back(best_advance)", move)
+        turn = MAP.split("void SpellMap::StartEnemyTurn()", 1)[1].split(
+            "void SpellMap::EndEnemyTurn()", 1)[0]
+        self.assertIn("ai_advance_visited.clear()", turn)
 
     def test_normal_retreat_cannot_complete_by_group_centres_or_replan_after_arrival(self):
         planning = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1]
