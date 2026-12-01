@@ -8033,7 +8033,8 @@ vector<AStarNode> SpellMap::MoveRange::FindPathInternal(MapUnit* unit, MapXY tar
 {
 	vector<AStarNode> path;
 	if (!unit || !unit->unit || unit->GetWalkAP() <= 0 ||
-        !map->IsTacticalMovementTile(unit->coor) || !map->IsTacticalMovementTile(target))
+        !unit->coor.IsSelected() || unit->coor.x >= map->x_size || unit->coor.y >= map->y_size ||
+        !map->IsTacticalMovementTile(target))
 		return path;
 
     // Filter the actual search, not just its cheapest result. A longer,
