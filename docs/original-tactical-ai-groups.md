@@ -660,3 +660,77 @@ parity and performance still need real runtime evidence. Keep remaining
 unverified DOS details (contact memory, deep scout, exact target-group
 internals) separate from stabilization defects; do not invent mechanics
 just to satisfy a checklist.
+
+
+## Reconnaissance and knowledge follow-up — decaying contact memory
+
+A new static disassembly of the supplied EN retail executable confirmed its
+SHA-256 matches the baseline above. In addition to the earlier observations:
+
+- `0x545a9–0x545af` writes 2 to the short unit knowledge byte; the
+  store at `0x545d0–0x545e8` records the position and writes 10 to the
+  separate word timer. Both decrement when the tile flag is absent
+  (`0x545eb–0x54631`).
+- `0xc6ea4–0xc6ebf` sets Alliance group known bit 0x01 for a living
+  company's nonzero short byte. The alternative at `0xc6eda–0xc6f03`
+  checks the longer timer and marks the company/group without setting
+  the short known bit. `0xc6f03–0xc6f22` counts marked and total members
+  separately. Do not equate long-term positional memory with current
+  short-term firing knowledge.
+- `0xc0cd2–0xc0ce0` skips an Alliance candidate with zero short byte
+  before the combat score call; `0xcab65–0xcab82` tests the same short
+  byte on the Other Side shooter branch (unit index >= 50). This is
+  evidence for a knowledge gate in ordinary target selection, not a
+  prohibition on all strategic targeting without contact.
+- `0xc9732–0xc975f` permits a short-known or separately marked company in
+  the contact evaluation roster. The exact unknown-company strength
+  approximation and all downstream transitions remain open.
+
+Reloaded now maintains side-wide short (2) and long (10) contact counters
+and last known positions per living Alliance company. Actual terrain-aware
+sight, including the existing radar rule, refreshes both. An incoming
+attack is treated as real positional information but does not itself
+set the short visual-knowledge flag (Reloaded approximation). Contacts
+are sampled at the beginning of each enemy phase, at company handoff or
+after completed enemy movement, and when Alliance movement is spotted by
+the existing reaction-contact check. The counters age only at the
+beginning of the enemy phase; the original update cadence has not been
+fully established. This avoids dependence on animation speed.
+
+Known-group allocation and the sole-group late-battle branch use the
+short flag, while approach routes and tracked attack goals use remembered
+positions where available. Known-group assault allocation does not use a
+never-observed member as its route anchor. Previously contacted groups
+without a surviving remembered contact no longer retain an indefinite
+local contact flag. Conventional AI target selection requires short
+knowledge or new side-wide sight, in addition to the existing legal
+FIRE map and weapon checks. No change to reaction-fire eligibility,
+player fog, special-action eligibility or the documented strategic
+fallback for unknown targets. Actual current positions can still be
+used in that fallback, in cohort topology, or by existing special
+mechanics; this is not a full simulation of the original intelligence
+model.
+
+Ordinary order-6 patrol goals are now validated against the terrain
+connected component of their live leader once per phase. A valid
+unreached goal is preserved; an unreachable or completed goal is
+replaced by a random reachable tactical tile. Occupancy and actual AP
+remain enforced by the movement executor. This is a consistency repair
+to Reloaded's random destination policy, not a disassembly-proven
+original patrol selection algorithm. Order 9 still has no new allocator.
+
+Disk v8 is deliberately unchanged. In-memory snapshots preserve the
+contact ledger; loading from disk starts with no historic ledger and
+rebuilds observations from actual sight. Full on-disk contact persistence
+requires a versioned save extension, rather than silently overloading
+legacy fields. Historical paragraphs above describe earlier passes,
+not the current absence of short/long counters.
+
+Regression cases: observe, miss one update (short=1), miss a second
+(short=0, long=8), continue until positional expiry, reacquire at a
+different position; incoming fire without direct sight refreshes only
+the long timer. Campaign acceptance should include a scout behind a
+ridge, radar/shared artillery spotting, an Alliance unit leaving
+contact, a destroyed bridge isolating a patrol objective, and a
+save/reload during lost contact. Full Windows build, original timing
+parity and runtime performance are not established by these tests.
