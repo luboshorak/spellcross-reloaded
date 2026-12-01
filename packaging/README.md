@@ -79,7 +79,8 @@ dist/spellcross_reloaded_v0.9.7_source.zip
 ```
 
 Both player archives contain the whole game and editor; no previous build or patch
-manifest is needed. The EXE requires WinRAR. `Publish-Release.ps1` requires
+manifest is needed. Publish the separate source archive alongside both player archives,
+including when uploading manually. It must not be extracted into the game directory. The EXE requires WinRAR. `Publish-Release.ps1` requires
 all three assets, because the in-game updater downloads the EXE. `-SkipBuild` is still available for manual
 repackaging of binaries that match the already committed version.
 
@@ -139,7 +140,11 @@ EXE header before it is launched. The game exits; the player then chooses the
 installation folder in WinRAR's SFX dialog. Select the existing folder to
 replace the old build. The downloader does **not** patch any local files or
 change imported retail data or saves. Confirm that the target folder is correct
-and back up any important data before replacing an installation.
+and back up any important data before replacing an installation. The SFX deletes
+only explicitly named obsolete package files before extraction. It does not recursively
+remove old directories or touch saves, config or imported game data. For an exact
+clean layout, use an empty folder; manually extracting a ZIP over an older build
+does not remove obsolete files.
 
 If no connection is available, the existing game continues without warnings.
 No PowerShell updater, patch manifests, delta archives or previous-version

@@ -462,8 +462,9 @@ Before publishing, verify the package on a clean Windows machine.
 '@ | Set-Content -LiteralPath (Join-Path $stage 'readme-first.txt') -Encoding UTF8
 # Normalize only our freshly staged Windows distribution, not the source tree
 # or any existing installation. Use a temporary name for case-only renames.
-foreach ($item in (Get-ChildItem -LiteralPath $stage -Recurse -Force | Sort-Object { $_.FullName.Length } -Descending)) {
-    if ((Split-Path -Parent $item.FullName) -eq $stage -and $item.Name -ceq 'Spellcross.exe') { continue }
+$stageFullPath = (Resolve-Path -LiteralPath $stage).Path
+foreach ($item in (Get-ChildItem -LiteralPath $stageFullPath -Recurse -Force | Sort-Object { $_.FullName.Length } -Descending)) {
+    if ((Split-Path -Parent $item.FullName) -eq $stageFullPath -and $item.Name -ceq 'Spellcross.exe') { continue }
     $lower = $item.Name.ToLowerInvariant()
     if ($item.Name -ceq $lower) { continue }
     $parent = Split-Path -Parent $item.FullName
@@ -471,6 +472,7 @@ foreach ($item in (Get-ChildItem -LiteralPath $stage -Recurse -Force | Sort-Obje
     Rename-Item -LiteralPath $item.FullName -NewName $temporary -ErrorAction Stop
     Rename-Item -LiteralPath (Join-Path $parent $temporary) -NewName $lower -ErrorAction Stop
 }
+if (-not (Get-ChildItem -LiteralPath $stageFullPath -File | Where-Object { $_.Name -ceq 'Spellcross.exe' })) { throw 'Incorrect game executable casing in staged package.' }
 
 # Optional delta assets from the *previous verified release staging folder*.
 # The new build always remains a complete, standalone portable distribution.
