@@ -128,7 +128,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("AIUseKamikaze(enemy_ai_groups.size(), max_group_size, sole_contact)", phase)
         self.assertIn("AIPreferSoleGroupTarget(", phase)
         self.assertIn("EstimateAIGroupStrengthRatio(g, *candidate.members)", phase)
-        self.assertIn("observer->is_enemy", phase)
+        self.assertIn("entry.memory.Known()", phase)
         self.assertIn("AIAllianceRecentlyKnown(u->id)", phase)
         self.assertIn("AIAlliancePlanningPosition(candidate.representative)", phase)
         self.assertIn("score > strongest", phase)
