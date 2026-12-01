@@ -365,8 +365,43 @@ static bool TestCombatPositionSelection()
         !AIPreferCombatAdvance(legal_shot, legal_shot);
 }
 
+static bool TestSafeRetreatAndAdvanceHistory()
+{
+    // A direct shortcut is exposed, but a longer zero-threat detour exists.
+    const std::vector<int> threat{0, 1, 0, 0, 0, 0, 0, 0, 0};
+    auto neighbor = [](MapXY p, int dir) {
+        switch (dir)
+        {
+        case 0: return MapXY(p.x + 1, p.y);
+        case 1: return MapXY(p.x - 1, p.y);
+        case 2: return MapXY(p.x, p.y + 1);
+        case 3: return MapXY(p.x, p.y - 1);
+        default: return MapXY();
+        }
+    };
+    const auto safe = BuildAIJoinDistances({0, 0}, 3, 3, neighbor,
+        [&](MapXY p) {
+            return AIThreatTileClear(threat, static_cast<std::size_t>(p.y) * 3 + p.x);
+        });
+    if (AITacticalPostSteps(safe, 3, 3, {2, 0}) != 4 ||
+        AIThreatTileClear(threat, 1) || AIThreatTileClear(threat, 99) ||
+        AIThreatTileClear({}, 0))
+        return false;
+
+    const std::vector<MapXY> visited{{1, 2}, {2, 3}};
+    return AIHasVisitedAdvance(visited, {1, 2}) &&
+        AIHasVisitedAdvance(visited, {2, 3}) &&
+        !AIHasVisitedAdvance(visited, {2, 2}) &&
+        !AIHasVisitedAdvance({}, {1, 2});
+}
+
 int main()
 {
+    if (!TestSafeRetreatAndAdvanceHistory())
+    {
+        std::cerr << "Unexpected safe retreat / advance history result.\n";
+        return 1;
+    }
     if (!TestCombatPositionSelection())
     {
         std::cerr << "Unexpected combat firing-position selection.\n";
