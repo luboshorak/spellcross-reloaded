@@ -12323,7 +12323,8 @@ bool SpellMap::EnemyTurnStep()
                 break;
         }
         MapUnit* enemy = enemy_turn_list[enemy_turn_idx];
-        if (!enemy || !_ptr_in_units_list(units, enemy) || enemy->isDead())
+        if (!enemy || !_ptr_in_units_list(units, enemy) || !enemy->is_enemy ||
+            !enemy->unit || enemy->isDead())
         {
             ++enemy_turn_idx;
             continue;
@@ -15868,6 +15869,12 @@ void SpellMap::InvalidateRuntimeReferencesToUnit(MapUnit* victim, MapUnit* prese
 		reaction_fire_restore_selection = nullptr;
 	if (enemy_turn_prev_selection == victim)
 		enemy_turn_prev_selection = nullptr;
+    // Keep indices stable for the running scheduler, including its bounded
+    // retry pass. A freed pointer could otherwise be reused by an event-created
+    // company before the roster reaches this slot.
+    for (auto*& queued : enemy_turn_list)
+        if (queued == victim)
+            queued = nullptr;
 	if (panic_turn_restore_selection == victim)
 		panic_turn_restore_selection = nullptr;
 
@@ -18680,7 +18687,16 @@ int SpellMap::Saves::Save(SpellMap::SavedState* slot)
     // reconstructed even if its old representative died before this save.
     const auto alliance = map->BuildAllianceClusters();
     for (auto& group : save->enemy_ai_groups)
-        map->ReconcileAllianceTarget(group, alliance);
+    {
+        if (spellcross_tactical::AIOrderTracksAllianceGroup(static_cast<unsigned>(group.order)) &&
+            !map->ReconcileAllianceTarget(group, alliance))
+        {
+            // No surviving cohort: do not serialize a stale anchor that
+            // could bind an unrelated current company on disk restore.
+            map->SetAllianceRepresentative(group, -1);
+            group.alliance_target_members.clear();
+        }
+    }
 	save->next_enemy_ai_group_id = map->next_enemy_ai_group_id;
 	save->enemy_ai_groups_initialized = map->enemy_ai_groups_initialized;
 	// The statistics page must reflect the restored tactical timeline.
