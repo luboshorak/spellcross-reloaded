@@ -14,15 +14,32 @@
 // Render and editor access must continue to cover the full DTA grid.
 namespace spellcross_tactical
 {
-    // Player targeting uses the same side-wide current visibility as
-    // normal rendering. Explored fog (1) is not current contact (2).
-    // The explicit showmap cheat reveals opponents for the player, but
-    // never changes the real visibility map or the AI's sight.
+    // Retail keeps the company contact bit independently of the tile's
+    // current sight counter (EN EXE file offsets 0x898cc, 0x90cc4, 0x91c15).
+    // 0 = unknown, 1 = historically known, 2 = current/retained contact.
     constexpr bool CanTargetVisibleOpponent(bool show_map, bool hidden,
         int unit_visibility, int tile_visibility)
     {
         return !hidden && (show_map ||
-            (unit_visibility >= 2 && tile_visibility == 2));
+            (unit_visibility >= 2 && tile_visibility >= 1));
+    }
+
+    // Reconcile at faction phase boundaries or when an enemy changes tile.
+    // Ordinary allied movement recalculates tile sight, not retained contact.
+    constexpr int ReconciledEnemyContact(bool historically_seen, bool tile_in_sight)
+    {
+        return tile_in_sight ? 2 : (historically_seen ? 1 : 0);
+    }
+
+    constexpr bool IsNewEnemyContact(int contact_before_observation)
+    {
+        return contact_before_observation < 2;
+    }
+
+    constexpr bool InterruptPlayerMovementOnContact(bool game_mode, bool enemy,
+        bool panic, bool new_contact)
+    {
+        return game_mode && !enemy && !panic && new_contact;
     }
 
     // Static terrain eligibility only. Occupancy, slope/road AP costs and

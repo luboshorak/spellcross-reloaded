@@ -1925,9 +1925,10 @@ int MapUnit::PlayReport()
 // play contact sound
 int MapUnit::PlayContact()
 {
+	if (!unit || !unit->sound_contact)
+		return 1;
 	auto sound_contact = new SpellSound(*unit->sound_contact);
-	sound_contact->Play(true);
-	return(0);
+	return sound_contact->Play(true);
 }
 
 // play being hit sound

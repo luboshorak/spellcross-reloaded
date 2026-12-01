@@ -583,10 +583,14 @@ public:
 	int in_placement;
 	// unit moved flag (cleared when rendered)
 	int was_moved;
-	// unit was already seen?
+	// Historical discovery (research/events), distinct from retained contact.
 	int was_seen;
-	// unit visible level (this is used for in-game checking of the unit in view range)
+	// 0 unknown, 1 historically known, 2 retained tactical contact. Tile sight
+	// is stored separately in ViewRange::view; a dark tile can contain a contact.
 	int is_visible;
+	// Temporary enemy shot reveal is not a discovery. Idle saves already
+	// serialize was_seen/is_visible; this transient is not serialized.
+	int attack_contact_restore = -1;
 	// list of other units in view range
 	std::vector<int> units_in_view;
 

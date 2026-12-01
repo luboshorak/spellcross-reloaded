@@ -8,7 +8,20 @@ int main()
     assert(CanTargetVisibleOpponent(false, false, 2, 2));
     assert(!CanTargetVisibleOpponent(false, false, 0, 0));
     assert(!CanTargetVisibleOpponent(false, false, 1, 1));
-    assert(!CanTargetVisibleOpponent(false, false, 2, 1));
+    assert(CanTargetVisibleOpponent(false, false, 2, 1));
+    // Stationary contacts remain targetable on dark explored terrain.
+    // Reconciliation expires them without erasing research history.
+    assert(ReconciledEnemyContact(true, false) == 1);
+    assert(ReconciledEnemyContact(false, false) == 0);
+    assert(ReconciledEnemyContact(false, true) == 2);
+    assert(!IsNewEnemyContact(2));
+    assert(IsNewEnemyContact(1));
+    assert(IsNewEnemyContact(0));
+    assert(InterruptPlayerMovementOnContact(true, false, false, true));
+    assert(!InterruptPlayerMovementOnContact(true, false, false, false));
+    assert(!InterruptPlayerMovementOnContact(true, true, false, true));
+    assert(!InterruptPlayerMovementOnContact(true, false, true, true));
+    assert(!InterruptPlayerMovementOnContact(false, false, false, true));
     assert(!CanTargetVisibleOpponent(false, false, 2, 0));
     assert(!CanTargetVisibleOpponent(false, false, 1, 2));
     assert(!CanTargetVisibleOpponent(false, false, 0, 2));
