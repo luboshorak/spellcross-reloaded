@@ -2,7 +2,7 @@
 #include "../source/tactical_filters.h"
 #include <cassert>
 #include <iostream>
-int main()
+int main(int argc,char** argv)
 {
     using namespace spellcross_gpu;
     Backend gpu;
@@ -191,5 +191,33 @@ int main()
         for(int x=0;x<8;++x) valid &= (data[x]&0xffffffu)==0;
     },true)) {std::cerr<<gpu.Error()<<'\n';return 1;}
     assert(valid);
+    // Invalid presentation target must preserve the bitmap output.
+    int rows=0;
+    if(!gpu.Run(frame,art.data(),art.data(),pal,tags.data(),hud.data(),
+        [&](int,const uint32_t*){++rows;},true,HWND_MESSAGE))
+    {std::cerr<<gpu.Error()<<'\n';return 1;}
+    assert(!gpu.presentedDirect&&rows==frame.height);
+    gpu.ReleasePresentation();
+    // A real HWND is needed for swap-chain validation. Run explicitly on a
+    // Windows desktop; the ordinary WARP test remains headless-friendly.
+    if(argc>1&&std::string(argv[1])=="--direct")
+    {
+        HWND hwnd=CreateWindowExW(0,L"STATIC",L"Spellcross DXGI smoke",
+            WS_POPUP,0,0,frame.width,frame.height,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
+        if(!hwnd) {std::cerr<<"Test window creation failed\n";return 1;}
+        ShowWindow(hwnd,SW_SHOWNOACTIVATE);
+        rows=0;
+        const auto countRows=[&](int,const uint32_t*){++rows;};
+        const bool ok=gpu.Run(frame,art.data(),art.data(),pal,tags.data(),hud.data(),countRows,true,hwnd);
+        const bool direct=ok&&gpu.presentedDirect&&rows==0&&gpu.readbackMs==0;
+        rows=0;
+        const bool fallback=gpu.Run(frame,art.data(),art.data(),pal,tags.data(),hud.data(),countRows,true);
+        const bool restored=fallback&&!gpu.presentedDirect&&rows==frame.height;
+        gpu.ReleasePresentation();
+        DestroyWindow(hwnd);
+        if(!direct||!restored)
+        {std::cerr<<"Direct presentation or bitmap restoration failed\n";return 1;}
+        std::cout<<"Direct DXGI presentation and bitmap restoration verified\n";
+    }
     std::cout<<"D3D11 compute shader dispatch verified\n";
 }
