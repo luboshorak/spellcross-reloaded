@@ -2,9 +2,10 @@
 #include "../source/tactical_filters.h"
 #include <cassert>
 #include <iostream>
-int main()
+int main(int argc,char** argv)
 {
     using namespace spellcross_gpu;
+    static_assert(spellcross_present::PackRGBA(1,2,3,4)==0x04030201u);
     Backend gpu;
     uint8_t pal[256][3]{};
     for(int i=0;i<256;++i) {pal[i][0]=uint8_t(i);pal[i][1]=uint8_t(i/2);pal[i][2]=uint8_t(i/3);}
@@ -191,5 +192,58 @@ int main()
         for(int x=0;x<8;++x) valid &= (data[x]&0xffffffu)==0;
     },true)) {std::cerr<<gpu.Error()<<'\n';return 1;}
     assert(valid);
+    // Invalid presentation target must preserve the bitmap output.
+    int rows=0;
+    if(!gpu.Run(frame,art.data(),art.data(),pal,tags.data(),hud.data(),
+        [&](int,const uint32_t*){++rows;},true,HWND_MESSAGE))
+    {std::cerr<<gpu.Error()<<'\n';return 1;}
+    assert(!gpu.presentedDirect&&rows==frame.height);
+    gpu.ReleasePresentation();
+    // A real HWND is needed for swap-chain validation. Run explicitly on a
+    // Windows desktop; the ordinary WARP test remains headless-friendly.
+    if(argc>1&&std::string(argv[1])=="--direct")
+    {
+        HWND hwnd=CreateWindowExW(0,L"STATIC",L"Spellcross DXGI smoke",
+            WS_POPUP,0,0,frame.width,frame.height,nullptr,nullptr,GetModuleHandleW(nullptr),nullptr);
+        if(!hwnd) {std::cerr<<"Test window creation failed\n";return 1;}
+        ShowWindow(hwnd,SW_SHOWNOACTIVATE);
+        rows=0;
+        const auto countRows=[&](int,const uint32_t*){++rows;};
+        unsigned overlayCalls=0;
+        const spellcross_present::BuildLayers build=[&](spellcross_present::Layers& layers) {
+            ++overlayCalls;
+            spellcross_present::Layer layer{1,1,2,2,
+                std::vector<uint32_t>(4,spellcross_present::PackRGBA(200,40,90,128))};
+            if(!layer.Fits(frame.width,frame.height)) return false;
+            layers.push_back(std::move(layer));
+            return true;
+        };
+        const bool ok=gpu.Run(frame,art.data(),art.data(),pal,tags.data(),hud.data(),countRows,true,hwnd,build);
+        const bool direct=ok&&gpu.presentedDirect&&rows==0&&gpu.readbackMs==0&&overlayCalls==1;
+        // The swap chain must not introduce a covering child window.
+        const bool noCoveringWindow=GetWindow(hwnd,GW_CHILD)==nullptr;
+        // Submit consecutive frames with different contents; a saturated
+        // queue may drop a frame but must not switch to a CPU readback.
+        bool repeated=true;
+        for(int i=0;i<8;++i)
+        {
+            art.fill(static_cast<uint8_t>(20+i));
+            repeated &= gpu.Run(frame,art.data(),art.data(),pal,tags.data(),hud.data(),countRows,true,hwnd,build)&&
+                gpu.presentedDirect&&rows==0;
+        }
+        // Resize the HWND and exercise ResizeBuffers without a CPU readback.
+        SetWindowPos(hwnd,nullptr,0,0,12,10,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+        frame.width=12;frame.height=10;
+        const bool resized=gpu.Run(frame,art.data(),art.data(),pal,tags.data(),hud.data(),countRows,true,hwnd,build)&&
+            gpu.presentedDirect&&rows==0&&gpu.readbackMs==0&&overlayCalls==10;
+        rows=0;
+        const bool fallback=gpu.Run(frame,art.data(),art.data(),pal,tags.data(),hud.data(),countRows,true);
+        const bool restored=fallback&&!gpu.presentedDirect&&rows==frame.height;
+        gpu.ReleasePresentation();
+        DestroyWindow(hwnd);
+        if(!direct||!noCoveringWindow||!repeated||!resized||!restored)
+        {std::cerr<<"Direct presentation or bitmap restoration failed\n";return 1;}
+        std::cout<<"Direct DXGI presentation and bitmap restoration verified\n";
+    }
     std::cout<<"D3D11 compute shader dispatch verified\n";
 }

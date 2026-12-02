@@ -5748,8 +5748,26 @@ double SpellMap::GetGamma()
 }
 
 // render frame
-int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::function<void(void)> hud_buttons_cb, int zoom_percent, int display_scale_percent)
+void SpellMap::ReleaseDirectPresentation()
 {
+#ifdef _WIN32
+    spellcross_gpu::TacticalBackend().ReleasePresentation();
+#endif
+}
+
+bool SpellMap::NeedsDirectPresentationRetry()
+{
+#ifdef _WIN32
+    return spellcross_gpu::TacticalBackend().NeedsPresentationRetry();
+#else
+    return false;
+#endif
+}
+
+int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::function<void(void)> hud_buttons_cb, int zoom_percent, int display_scale_percent, void* direct_window,
+    const spellcross_present::BuildLayers& build_layers)
+{
+    if(!direct_window) ReleaseDirectPresentation();
     auto& perf=spellcross_perf::Current();
     const bool profiling=perf.enabled && !scroll;
     const auto perfStart=profiling?spellcross_perf::Clock::now():spellcross_perf::Stamp{};
@@ -5948,8 +5966,11 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
         renderSettings.procedural_upscaling && zoom_percent * display_scale_percent > 10000;
     bool gpuCandidate=false;
 #ifdef _WIN32
-    gpuCandidate=renderSettings.gpu_acceleration && normalTactical &&
-        (enhancedGround||spriteUpscale||newFilters) && spellcross_gpu::Supports(renderSettings.tactical_filter);
+    // Direct presentation is also useful for unfiltered, deployment, range
+    // and dialog-dimmed indexed frames. Keep the original effects eligibility.
+    gpuCandidate=renderSettings.gpu_acceleration &&
+        (direct_window || (normalTactical&&(enhancedGround||spriteUpscale||newFilters))) &&
+        spellcross_gpu::Supports(normalTactical?renderSettings.tactical_filter:0);
 #endif
     if(profiling)
     {
@@ -6905,7 +6926,7 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
     static thread_local std::vector<uint8_t> nativeArtStorage;
     auto& nativeArt=nativeArtStorage;
     nativeArt.clear();
-    if (spriteUpscale || newFilters || gpuCandidate)
+    if (spriteUpscale || newFilters)
     {
         nativeArt.resize(static_cast<size_t>(surf_x)*surf_y);
         for (int y=0;y<surf_y;++y)
@@ -7000,20 +7021,21 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
     const auto* output_pal = spellcross_night::SelectPalette(pal, night_palette, is_night);
 
 #ifdef _WIN32
-    // Compute the existing visual effects on hardware, retaining the wx bitmap
-    // presentation path. If creation, shader compilation, or readback fails,
-    // execute the unmodified CPU renderer with the same options.
-    if(gpuCandidate && !nativeArt.empty())
+    // Prefer direct GPU presentation, including composited canvas overlays.
+    // On failure retain the existing GPU bitmap and CPU fallback paths.
+    if(gpuCandidate)
     {
-        static thread_local spellcross_gpu::Backend gpu;
+        auto& gpu=spellcross_gpu::TacticalBackend();
         static thread_local std::vector<int> gpuHud;
         static thread_local bool reported=false,reportedFailure=false;
         gpuHud.resize(screen_width);
         for(int x=0;x<screen_width;++x) gpuHud[x]=GetHUDtop(x);
         const spellcross_gpu::Frame frame{
-            physical_width,physical_height,screen_width,screen_height,nativeWidth,nativeHeight,
-            zoom_percent,display_scale_percent,int(settings.smooth_scaling),settings.tactical_filter,
-            int(settings.tactical_dedither),settings.tactical_sharpen,int(rgbLighting),int(materialDetail),
+            physical_width,physical_height,screen_width,screen_height,
+            nativeArt.empty()?screen_width:nativeWidth,nativeArt.empty()?screen_height:nativeHeight,
+            zoom_percent,display_scale_percent,int(settings.smooth_scaling),normalTactical?settings.tactical_filter:0,
+            int(normalTactical&&settings.tactical_dedither),normalTactical?settings.tactical_sharpen:0,
+            int(rgbLighting),int(materialDetail),
             int(spriteUpscale),int(is_night),textureWorldX,textureWorldY,
             materialStrength,lightingGrade,int(settings.material_v2),waterStrength,waterPhase,
             settings.water_v2?1:0,
@@ -7022,24 +7044,30 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
             postprocess?settings.post_vignette:0,postprocess?settings.post_grain:0};
         bool completed=false;
         {
-            wxNativePixelData pixels(bmp);
-            if(pixels)
-            {
-                wxNativePixelData::Iterator row(pixels);
-                completed=gpu.Run(frame,nativeArt.data(),screen_pixels.data(),output_pal,
-                    screenLight.empty()?nullptr:screenLight.data(),gpuHud.data(),
-                    [&](int,const uint32_t* source) {
-                        auto* dest=row.m_ptr;
-                        for(int x=0;x<physical_width;++x)
-                        {
-                            const auto c=source[x];
-                            *dest++=static_cast<uint8_t>(c>>16);
-                            *dest++=static_cast<uint8_t>(c>>8);
-                            *dest++=static_cast<uint8_t>(c);
-                        }
-                        row.OffsetY(pixels,1);
-                    });
-            }
+            // Do not even lock/convert the wx bitmap on successful direct
+            // frames. Only the fallback's row consumer acquires pixel access.
+            std::unique_ptr<wxNativePixelData> pixels;
+            std::unique_ptr<wxNativePixelData::Iterator> row;
+            completed=gpu.Run(frame,nativeArt.empty()?screen_pixels.data():nativeArt.data(),screen_pixels.data(),output_pal,
+                screenLight.empty()?nullptr:screenLight.data(),gpuHud.data(),
+                [&](int y,const uint32_t* source) {
+                    if(y==0)
+                    {
+                        pixels=std::make_unique<wxNativePixelData>(bmp);
+                        if(*pixels) row=std::make_unique<wxNativePixelData::Iterator>(*pixels);
+                    }
+                    if(!row) return;
+                    auto* dest=row->m_ptr;
+                    for(int x=0;x<physical_width;++x)
+                    {
+                        const auto c=source[x];
+                        *dest++=static_cast<uint8_t>(c>>16);
+                        *dest++=static_cast<uint8_t>(c>>8);
+                        *dest++=static_cast<uint8_t>(c);
+                    }
+                    row->OffsetY(*pixels,1);
+                },false,static_cast<HWND>(direct_window),build_layers);
+            completed=completed&&(gpu.presentedDirect||bool(row));
         }
         if(completed)
         {
@@ -7049,15 +7077,25 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
                 spellcross_diag::Log(spellcross_diag::Level::Info,"RENDER_GPU","D3D11 hardware compute active adapter=%s",adapter.data());
                 reported=true;
             }
+            const int presentation=gpu.presentedDirect?(gpu.IsFlipPresentation()?2:1):0;
+            static thread_local int reportedPresentation=-1;
+            if(presentation!=reportedPresentation)
+            {
+                spellcross_diag::Log(spellcross_diag::Level::Info,"RENDER_GPU",
+                    "D3D11 presentation=%s",presentation==2?"direct DXGI flip":
+                    presentation==1?"direct DXGI blt":"bitmap readback");
+                reportedPresentation=presentation;
+            }
             if(profiling)
             {
                 perf.pendingProfile.gpuActive=1;
+                perf.pendingProfile.gpuDirect=presentation;
                 perf.pendingReadback=gpu.readbackMs;
                 perf.pendingMap=spellcross_perf::Millis(perfStart,perfRGB);
                 perf.pendingRGB=spellcross_perf::Millis(perfRGB,spellcross_perf::Clock::now());
             }
             CommitRenderSurfModified();
-            return 0;
+            return gpu.presentedDirect?DirectPresented:0;
         }
         if(!reportedFailure)
         {
@@ -7066,6 +7104,7 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
         }
     }
 #endif
+    ReleaseDirectPresentation();
 
     // The normal renderer must not run through the experimental RGB path.
     // In particular, do not prepare HUD guards, row workers, filter objects,
