@@ -3212,6 +3212,7 @@ static wxString BuildSpellcrossWindowTitle(SpellMap* map)
 
 MainFrame::~MainFrame()
 {
+    SpellMap::ReleaseDirectPresentation();
     ReleaseTacticalCursorClip();
 }
 
@@ -7615,7 +7616,10 @@ void MainFrame::OnPaintCanvas(wxPaintEvent& event)
     // Native fullscreen restoration can briefly leave a zero-sized canvas.
     // Validate the paint event without allocating or rendering that surface.
     if (size.x <= 0 || size.y <= 0 || !spell_map)
+    {
+        SpellMap::ReleaseDirectPresentation();
         return;
+    }
     if (!m_buffer.IsOk() || m_buffer.GetSize() != size)
         m_buffer = wxBitmap(size, 24);
     if (!m_buffer.IsOk())
@@ -7629,17 +7633,36 @@ void MainFrame::OnPaintCanvas(wxPaintEvent& event)
 
     // render map    
     if(!spell_map->IsLoaded())
+    {
+        SpellMap::ReleaseDirectPresentation();
         canvas->ClearBackground();
+    }
     else
     {
         auto& perf=spellcross_perf::Current();
         const bool profiling=perf.enabled && spell_map->isGameMode();
         const auto start=profiling?spellcross_perf::Clock::now():spellcross_perf::Stamp{};
         if(profiling) perf.pendingMap=perf.pendingRGB=0;
+        void* directWindow=nullptr;
+#ifdef _WIN32
+        // Explicit opt-in during the native-overlay compatibility phase.
+        // Profiling still records/logs samples; its GDI text overlay is
+        // omitted only while directly presenting a frame.
+        wchar_t directFlag[2]{};
+        const bool directRequested=::GetEnvironmentVariableW(L"SPELLCROSS_D3D11_DIRECT",directFlag,2)==1&&directFlag[0]==L'1';
+        if(directRequested&&spell_map->isGameMode()&&!m_boxSelecting&&
+            !m_tacticalInfoVisible&&!m_quickUnitPanelVisible&&!m_mission_result_visible&&
+            !m_mission_end_flow&&!inSubForm())
+            directWindow=canvas->GetHandle();
+#endif
         const int renderResult=spell_map->Render(m_buffer, nullptr, nullptr,
             bind(&MainFrame::CreateHUDbuttons, this), TacticalZoomPercent(),
-            spellcross_display::Current().scale_percent);
-        if(profiling && renderResult==0) perf.Record(start,spellcross_perf::Clock::now());
+            spellcross_display::Current().scale_percent,directWindow);
+        if(profiling && (renderResult==0||renderResult==SpellMap::DirectPresented))
+            perf.Record(start,spellcross_perf::Clock::now());
+        if(renderResult==SpellMap::DirectPresented)
+            return; // wxPaintDC validates WM_PAINT; no GDI bitmap/overlays.
+        SpellMap::ReleaseDirectPresentation();
         if (renderResult == 0)
             pdc.DrawBitmap(m_buffer,wxPoint(0,0));
         else

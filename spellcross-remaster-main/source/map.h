@@ -1116,7 +1116,10 @@ public:
 		tuple<int,int> GetMapSurfaceSize();
 		int isRenderSurfModified();
 		int CommitRenderSurfModified();		
-		int Render(wxBitmap &bmp, TScroll* scroll=NULL,SpellTool* tool=NULL,std::function<void(void)> hud_buttons_cb=NULL,int zoom_percent=100,int display_scale_percent=100);
+		// Render result: 0 bitmap, 1 failure, 2 direct GPU presentation.
+        static constexpr int DirectPresented=2;
+        static void ReleaseDirectPresentation();
+        int Render(wxBitmap &bmp, TScroll* scroll=NULL,SpellTool* tool=NULL,std::function<void(void)> hud_buttons_cb=NULL,int zoom_percent=100,int display_scale_percent=100,void* direct_window=nullptr);
 		int GetRender(uint8_t* buf, int x_size, int y_size, int x_pos, int y_pos);
 		void SetDefaultRenderFilter(uint8_t* filter);
 		void SetRenderFilter(uint8_t* filter);

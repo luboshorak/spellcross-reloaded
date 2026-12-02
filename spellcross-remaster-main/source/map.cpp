@@ -5748,8 +5748,16 @@ double SpellMap::GetGamma()
 }
 
 // render frame
-int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::function<void(void)> hud_buttons_cb, int zoom_percent, int display_scale_percent)
+void SpellMap::ReleaseDirectPresentation()
 {
+#ifdef _WIN32
+    spellcross_gpu::TacticalBackend().ReleasePresentation();
+#endif
+}
+
+int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::function<void(void)> hud_buttons_cb, int zoom_percent, int display_scale_percent, void* direct_window)
+{
+    if(!direct_window) ReleaseDirectPresentation();
     auto& perf=spellcross_perf::Current();
     const bool profiling=perf.enabled && !scroll;
     const auto perfStart=profiling?spellcross_perf::Clock::now():spellcross_perf::Stamp{};
@@ -7000,12 +7008,11 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
     const auto* output_pal = spellcross_night::SelectPalette(pal, night_palette, is_night);
 
 #ifdef _WIN32
-    // Compute the existing visual effects on hardware, retaining the wx bitmap
-    // presentation path. If creation, shader compilation, or readback fails,
-    // execute the unmodified CPU renderer with the same options.
+    // Prefer direct presentation when the caller can avoid GDI overlays.
+    // On failure retain the existing GPU bitmap and CPU fallback paths.
     if(gpuCandidate && !nativeArt.empty())
     {
-        static thread_local spellcross_gpu::Backend gpu;
+        auto& gpu=spellcross_gpu::TacticalBackend();
         static thread_local std::vector<int> gpuHud;
         static thread_local bool reported=false,reportedFailure=false;
         gpuHud.resize(screen_width);
@@ -7038,7 +7045,7 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
                             *dest++=static_cast<uint8_t>(c);
                         }
                         row.OffsetY(pixels,1);
-                    });
+                    },false,static_cast<HWND>(direct_window));
             }
         }
         if(completed)
@@ -7049,6 +7056,13 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
                 spellcross_diag::Log(spellcross_diag::Level::Info,"RENDER_GPU","D3D11 hardware compute active adapter=%s",adapter.data());
                 reported=true;
             }
+            static thread_local bool directReported=false;
+            if(gpu.presentedDirect!=directReported)
+            {
+                spellcross_diag::Log(spellcross_diag::Level::Info,"RENDER_GPU",
+                    "D3D11 presentation=%s",gpu.presentedDirect?"direct DXGI":"bitmap readback");
+                directReported=gpu.presentedDirect;
+            }
             if(profiling)
             {
                 perf.pendingProfile.gpuActive=1;
@@ -7057,7 +7071,7 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
                 perf.pendingRGB=spellcross_perf::Millis(perfRGB,spellcross_perf::Clock::now());
             }
             CommitRenderSurfModified();
-            return 0;
+            return gpu.presentedDirect?DirectPresented:0;
         }
         if(!reportedFailure)
         {
@@ -7066,6 +7080,7 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
         }
     }
 #endif
+    ReleaseDirectPresentation();
 
     // The normal renderer must not run through the experimental RGB path.
     // In particular, do not prepare HUD guards, row workers, filter objects,

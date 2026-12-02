@@ -1,7 +1,7 @@
 #pragma once
 // Windows D3D11 compute backend. No changes to the game simulation or wx HWND.
-// The output is read back into the existing wx bitmap until direct presentation
-// can be integrated with all native HUD and dialog overlays.
+// Optional direct DXGI presentation for the tactical canvas. The existing
+// bitmap readback remains available for overlays, tests and fallback.
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -19,6 +19,7 @@
 #include "advanced_rendering.h"
 #pragma comment(lib,"d3d11.lib")
 #pragma comment(lib,"d3dcompiler.lib")
+#pragma comment(lib,"user32.lib")
 
 namespace spellcross_gpu
 {
@@ -461,7 +462,91 @@ void Render(uint3 id:SV_DispatchThreadID)
         ComPtr<ID3D11ComputeShader> prepare,sharpen,render;
         ComPtr<ID3D11Buffer> constants;
         Texture native,logical,palette,tag,hud,pre,post,atlas,out,readback;
+        ComPtr<IDXGISwapChain> swapChain;
+        ComPtr<ID3D11RenderTargetView> backBuffer;
+        ComPtr<ID3D11VertexShader> presentVS;
+        ComPtr<ID3D11PixelShader> presentPS;
+        HWND presentWindow=nullptr;
+        unsigned presentWidth=0,presentHeight=0;
         bool attempted=false,failed=false,atlasReady=false;
+        bool InitPresentShaders()
+        {
+            if(presentVS&&presentPS) return true;
+            static constexpr char source[]=R"HLSL(
+Texture2D<uint> image : register(t0);
+float4 VS(uint id:SV_VertexID):SV_Position {
+    return float4(id==1?3.0:-1.0,id==2?-3.0:1.0,0,1);
+}
+float4 PS(float4 pos:SV_Position):SV_Target {
+    uint c=image.Load(int3(int2(pos.xy),0));
+    return float4(float3(c&255u,(c>>8)&255u,(c>>16)&255u)/255.0,1.0);
+}
+)HLSL";
+            ComPtr<ID3DBlob> vs,ps;
+            if(FAILED(D3DCompile(source,sizeof(source)-1,nullptr,nullptr,nullptr,
+                "VS","vs_5_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,0,vs.GetAddressOf(),nullptr))||
+                FAILED(D3DCompile(source,sizeof(source)-1,nullptr,nullptr,nullptr,
+                "PS","ps_5_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,0,ps.GetAddressOf(),nullptr))) return false;
+            presentVS.Reset();presentPS.Reset();
+            return SUCCEEDED(device->CreateVertexShader(vs->GetBufferPointer(),vs->GetBufferSize(),nullptr,presentVS.GetAddressOf()))&&
+                SUCCEEDED(device->CreatePixelShader(ps->GetBufferPointer(),ps->GetBufferSize(),nullptr,presentPS.GetAddressOf()));
+        }
+        bool EnsurePresentation(HWND hwnd,unsigned w,unsigned h)
+        {
+            RECT rect{};
+            if(!hwnd||!GetClientRect(hwnd,&rect)||rect.right!=static_cast<LONG>(w)||
+                rect.bottom!=static_cast<LONG>(h)||!InitPresentShaders()) return false;
+            if(swapChain&&presentWindow==hwnd&&presentWidth==w&&presentHeight==h&&backBuffer) return true;
+            // Recreate only on size/target change. Blt-model presentation is
+            // intentional while wxWidgets still uses GDI and child HUD windows.
+            ReleasePresentation();
+            ComPtr<IDXGIDevice> dxgi;
+            ComPtr<IDXGIAdapter> adapter;
+            ComPtr<IDXGIFactory> factory;
+            if(FAILED(device.As(&dxgi))||FAILED(dxgi->GetAdapter(adapter.GetAddressOf()))||
+                FAILED(adapter->GetParent(IID_PPV_ARGS(factory.GetAddressOf())))) return false;
+            DXGI_SWAP_CHAIN_DESC desc{};
+            desc.BufferDesc.Width=w;desc.BufferDesc.Height=h;
+            desc.BufferDesc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
+            desc.SampleDesc.Count=1;desc.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;
+            desc.BufferCount=1;desc.OutputWindow=hwnd;desc.Windowed=TRUE;
+            desc.SwapEffect=DXGI_SWAP_EFFECT_DISCARD;
+            if(FAILED(factory->CreateSwapChain(device.Get(),&desc,swapChain.GetAddressOf()))) return false;
+            factory->MakeWindowAssociation(hwnd,DXGI_MWA_NO_ALT_ENTER|DXGI_MWA_NO_WINDOW_CHANGES);
+            ComPtr<ID3D11Texture2D> buffer;
+            if(FAILED(swapChain->GetBuffer(0,IID_PPV_ARGS(buffer.GetAddressOf())))||
+                FAILED(device->CreateRenderTargetView(buffer.Get(),nullptr,backBuffer.GetAddressOf())))
+            {
+                ReleasePresentation();return false;
+            }
+            presentWindow=hwnd;presentWidth=w;presentHeight=h;
+            return true;
+        }
+        bool Present(HWND hwnd,unsigned w,unsigned h)
+        {
+            if(!EnsurePresentation(hwnd,w,h)) return false;
+            D3D11_VIEWPORT viewport{};
+            viewport.Width=static_cast<float>(w);viewport.Height=static_cast<float>(h);
+            viewport.MaxDepth=1.0f;
+            context->RSSetViewports(1,&viewport);
+            context->RSSetState(nullptr);
+            context->OMSetBlendState(nullptr,nullptr,0xffffffffu);
+            context->OMSetDepthStencilState(nullptr,0);
+            ID3D11RenderTargetView* target=backBuffer.Get();
+            context->OMSetRenderTargets(1,&target,nullptr);
+            context->IASetInputLayout(nullptr);
+            context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            context->VSSetShader(presentVS.Get(),nullptr,0);
+            context->PSSetShader(presentPS.Get(),nullptr,0);
+            ID3D11ShaderResourceView* view=out.srv.Get();
+            context->PSSetShaderResources(0,1,&view);
+            context->Draw(3,0);
+            view=nullptr;
+            context->PSSetShaderResources(0,1,&view);
+            context->OMSetRenderTargets(0,nullptr,nullptr);
+            const HRESULT result=swapChain->Present(0,0);
+            return SUCCEEDED(result)&&SUCCEEDED(device->GetDeviceRemovedReason());
+        }
         std::string error;
         std::wstring adapter;
         bool Fail(const char* why) { error=why;failed=true;return false; }
@@ -505,19 +590,29 @@ void Render(uint3 id:SV_DispatchThreadID)
         }
     public:
         double readbackMs=0;
+        bool presentedDirect=false;
+        void ReleasePresentation()
+        {
+            if(!swapChain&&!backBuffer) return;
+            if(context) context->OMSetRenderTargets(0,nullptr,nullptr);
+            backBuffer.Reset();swapChain.Reset();
+            if(context) context->Flush();
+            presentWindow=nullptr;presentWidth=presentHeight=0;
+        }
         const std::string& Error() const { return error; }
         const std::wstring& Adapter() const { return adapter; }
         template<class Consumer> bool Run(const Frame& f,const uint8_t* src,const uint8_t* screen,const uint8_t (*pal)[3],
-                const uint32_t* tags,const int* hudTop,const Consumer& consume,bool warp=false)
+                const uint32_t* tags,const int* hudTop,const Consumer& consume,bool warp=false,HWND target=nullptr)
         {
+            presentedDirect=false;readbackMs=0;
+            if(!target) ReleasePresentation();
             if(!Supports(f.mode)||!src||!screen||!pal||!hudTop||f.width<=0||f.height<=0||f.sw<=0||f.sh<=0||f.nw<=0||f.nh<=0) return false;
             if(!Init(warp)) return false;
             constexpr unsigned srv=D3D11_BIND_SHADER_RESOURCE,both=srv|D3D11_BIND_UNORDERED_ACCESS;
             auto* d=device.Get();
             if(!native.Ensure(d,f.nw,f.nh,DXGI_FORMAT_R8_UINT,srv)||!logical.Ensure(d,f.sw,f.sh,DXGI_FORMAT_R8_UINT,srv)||
                 !palette.Ensure(d,256,1,DXGI_FORMAT_R32_UINT,srv)||!hud.Ensure(d,f.sw,1,DXGI_FORMAT_R32_SINT,srv)||
-                !out.Ensure(d,f.width,f.height,DXGI_FORMAT_R32_UINT,both)||
-                !readback.Ensure(d,f.width,f.height,DXGI_FORMAT_R32_UINT,0,true)) return Fail("GPU surface allocation failed");
+                !out.Ensure(d,f.width,f.height,DXGI_FORMAT_R32_UINT,both)) return Fail("GPU surface allocation failed");
             const bool filter=f.mode!=0||f.dedither||f.sharpen;
             if(filter&&(!pre.Ensure(d,f.nw,f.nh,DXGI_FORMAT_R32_UINT,both)||
                 (f.sharpen&&!post.Ensure(d,f.nw,f.nh,DXGI_FORMAT_R32_UINT,both)))) return Fail("GPU filter surface allocation failed");
@@ -548,6 +643,14 @@ void Render(uint3 id:SV_DispatchThreadID)
                 if(f.sharpen){Dispatch(sharpen.Get(),post,input,f.nw,f.nh);input=post.srv.Get();}
             }
             Dispatch(render.Get(),out,input,f.width,f.height);
+            if(target&&Present(target,f.width,f.height))
+            {
+                presentedDirect=true;
+                return true; // no staging allocation, CopyResource or Map
+            }
+            ReleasePresentation();
+            if(!readback.Ensure(d,f.width,f.height,DXGI_FORMAT_R32_UINT,0,true))
+                return Fail("GPU readback allocation failed");
             const auto start=std::chrono::steady_clock::now();
             context->CopyResource(readback.tex.Get(),out.tex.Get());
             D3D11_MAPPED_SUBRESOURCE mapped{};
@@ -560,5 +663,10 @@ void Render(uint3 id:SV_DispatchThreadID)
             return true;
         }
     };
+    inline Backend& TacticalBackend()
+    {
+        static thread_local Backend backend;
+        return backend;
+    }
 }
 #endif
