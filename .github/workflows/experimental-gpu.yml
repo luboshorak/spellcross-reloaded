@@ -1,7 +1,7 @@
 name: Experimental GPU compute
 on:
   push:
-    branches: [experiment/advanced-rendering]
+    branches: [experiment/advanced-rendering, feature/d3d11-direct-presentation]
   workflow_dispatch:
 jobs:
   shader-smoke:
