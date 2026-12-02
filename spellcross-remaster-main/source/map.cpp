@@ -7012,7 +7012,7 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
     const auto* output_pal = spellcross_night::SelectPalette(pal, night_palette, is_night);
 
 #ifdef _WIN32
-    // Prefer direct presentation when the caller can avoid GDI overlays.
+    // Prefer direct GPU presentation, including composited canvas overlays.
     // On failure retain the existing GPU bitmap and CPU fallback paths.
     if(gpuCandidate)
     {
@@ -7035,24 +7035,30 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
             postprocess?settings.post_vignette:0,postprocess?settings.post_grain:0};
         bool completed=false;
         {
-            wxNativePixelData pixels(bmp);
-            if(pixels)
-            {
-                wxNativePixelData::Iterator row(pixels);
-                completed=gpu.Run(frame,nativeArt.empty()?screen_pixels.data():nativeArt.data(),screen_pixels.data(),output_pal,
-                    screenLight.empty()?nullptr:screenLight.data(),gpuHud.data(),
-                    [&](int,const uint32_t* source) {
-                        auto* dest=row.m_ptr;
-                        for(int x=0;x<physical_width;++x)
-                        {
-                            const auto c=source[x];
-                            *dest++=static_cast<uint8_t>(c>>16);
-                            *dest++=static_cast<uint8_t>(c>>8);
-                            *dest++=static_cast<uint8_t>(c);
-                        }
-                        row.OffsetY(pixels,1);
-                    },false,static_cast<HWND>(direct_window),build_layers);
-            }
+            // Do not even lock/convert the wx bitmap on successful direct
+            // frames. Only the fallback's row consumer acquires pixel access.
+            std::unique_ptr<wxNativePixelData> pixels;
+            std::unique_ptr<wxNativePixelData::Iterator> row;
+            completed=gpu.Run(frame,nativeArt.empty()?screen_pixels.data():nativeArt.data(),screen_pixels.data(),output_pal,
+                screenLight.empty()?nullptr:screenLight.data(),gpuHud.data(),
+                [&](int y,const uint32_t* source) {
+                    if(y==0)
+                    {
+                        pixels=std::make_unique<wxNativePixelData>(bmp);
+                        if(*pixels) row=std::make_unique<wxNativePixelData::Iterator>(*pixels);
+                    }
+                    if(!row) return;
+                    auto* dest=row->m_ptr;
+                    for(int x=0;x<physical_width;++x)
+                    {
+                        const auto c=source[x];
+                        *dest++=static_cast<uint8_t>(c>>16);
+                        *dest++=static_cast<uint8_t>(c>>8);
+                        *dest++=static_cast<uint8_t>(c);
+                    }
+                    row->OffsetY(*pixels,1);
+                },false,static_cast<HWND>(direct_window),build_layers);
+            completed=completed&&(gpu.presentedDirect||bool(row));
         }
         if(completed)
         {

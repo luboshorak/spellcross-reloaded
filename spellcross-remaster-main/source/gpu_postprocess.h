@@ -470,7 +470,7 @@ void Render(uint3 id:SV_DispatchThreadID)
         ComPtr<ID3D11VertexShader> presentVS;
         ComPtr<ID3D11PixelShader> presentPS,overlayPS;
         ComPtr<ID3D11BlendState> overlayBlend;
-        Texture overlayTexture;
+        std::vector<Texture> overlayTextures;
         HWND presentWindow=nullptr,outputWindow=nullptr;
         unsigned presentWidth=0,presentHeight=0;
         bool flipModel=false;
@@ -646,8 +646,13 @@ float4 UI(Varying v):SV_Target {
             {
                 context->OMSetBlendState(overlayBlend.Get(),nullptr,0xffffffffu);
                 context->PSSetShader(overlayPS.Get(),nullptr,0);
-                for(const auto& layer:layers)
+                // Retain one surface per layer so stable overlay sizes do
+                // not trigger alternating texture allocations each frame.
+                if(overlayTextures.size()<layers.size()) overlayTextures.resize(layers.size());
+                for(size_t i=0;i<layers.size();++i)
                 {
+                    const auto& layer=layers[i];
+                    auto& overlayTexture=overlayTextures[i];
                     if(!overlayTexture.Ensure(device.Get(),layer.width,layer.height,
                         DXGI_FORMAT_R8G8B8A8_UNORM,D3D11_BIND_SHADER_RESOURCE))
                     {
