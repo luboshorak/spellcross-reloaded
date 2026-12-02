@@ -5,6 +5,7 @@
 int main(int argc,char** argv)
 {
     using namespace spellcross_gpu;
+    static_assert(spellcross_present::PackRGBA(1,2,3,4)==0x04030201u);
     Backend gpu;
     uint8_t pal[256][3]{};
     for(int i=0;i<256;++i) {pal[i][0]=uint8_t(i);pal[i][1]=uint8_t(i/2);pal[i][2]=uint8_t(i/3);}
@@ -208,14 +209,28 @@ int main(int argc,char** argv)
         ShowWindow(hwnd,SW_SHOWNOACTIVATE);
         rows=0;
         const auto countRows=[&](int,const uint32_t*){++rows;};
-        const bool ok=gpu.Run(frame,art.data(),art.data(),pal,tags.data(),hud.data(),countRows,true,hwnd);
-        const bool direct=ok&&gpu.presentedDirect&&rows==0&&gpu.readbackMs==0;
+        unsigned overlayCalls=0;
+        const spellcross_present::BuildLayers build=[&](spellcross_present::Layers& layers) {
+            ++overlayCalls;
+            spellcross_present::Layer layer{1,1,2,2,
+                std::vector<uint32_t>(4,spellcross_present::PackRGBA(200,40,90,128))};
+            if(!layer.Fits(frame.width,frame.height)) return false;
+            layers.push_back(std::move(layer));
+            return true;
+        };
+        const bool ok=gpu.Run(frame,art.data(),art.data(),pal,tags.data(),hud.data(),countRows,true,hwnd,build);
+        const bool direct=ok&&gpu.presentedDirect&&rows==0&&gpu.readbackMs==0&&overlayCalls==1;
+        // Resize the HWND and exercise ResizeBuffers without a CPU readback.
+        SetWindowPos(hwnd,nullptr,0,0,12,10,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+        frame.width=12;frame.height=10;
+        const bool resized=gpu.Run(frame,art.data(),art.data(),pal,tags.data(),hud.data(),countRows,true,hwnd,build)&&
+            gpu.presentedDirect&&rows==0&&gpu.readbackMs==0&&overlayCalls==2;
         rows=0;
         const bool fallback=gpu.Run(frame,art.data(),art.data(),pal,tags.data(),hud.data(),countRows,true);
         const bool restored=fallback&&!gpu.presentedDirect&&rows==frame.height;
         gpu.ReleasePresentation();
         DestroyWindow(hwnd);
-        if(!direct||!restored)
+        if(!direct||!resized||!restored)
         {std::cerr<<"Direct presentation or bitmap restoration failed\n";return 1;}
         std::cout<<"Direct DXGI presentation and bitmap restoration verified\n";
     }

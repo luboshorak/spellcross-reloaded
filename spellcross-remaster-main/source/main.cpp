@@ -7644,24 +7644,101 @@ void MainFrame::OnPaintCanvas(wxPaintEvent& event)
         const auto start=profiling?spellcross_perf::Clock::now():spellcross_perf::Stamp{};
         if(profiling) perf.pendingMap=perf.pendingRGB=0;
         void* directWindow=nullptr;
-#ifdef _WIN32
-        // Explicit opt-in during the native-overlay compatibility phase.
-        // Profiling still records/logs samples; its GDI text overlay is
-        // omitted only while directly presenting a frame.
-        wchar_t directFlag[2]{};
-        const bool directRequested=::GetEnvironmentVariableW(L"SPELLCROSS_D3D11_DIRECT",directFlag,2)==1&&directFlag[0]==L'1';
-        if(directRequested&&spell_map->isGameMode()&&!m_boxSelecting&&
-            !m_tacticalInfoVisible&&!m_quickUnitPanelVisible&&!m_mission_result_visible&&
-            !m_mission_end_flow&&!inSubForm())
+        spellcross_present::BuildLayers buildLayers;
+#if defined(_WIN32) && wxUSE_GRAPHICS_CONTEXT
+        // Direct is the default Windows tactical GPU presentation in this branch.
+        // Real wx child HUD buttons and subforms stay above the DXGI child.
+        // The canvas-drawn overlays are rendered into small transparent CPU
+        // layers and blended into the swap chain by the GPU before Present.
+        if(spell_map->isGameMode()&&spellcross_display::Current().gpu_acceleration)
+        {
             directWindow=canvas->GetHandle();
+            buildLayers=[&,this](spellcross_present::Layers& layers) {
+                const wxRect bounds(wxPoint(0,0),size);
+                auto add=[&](wxRect rect,const auto& draw) {
+                    rect.Intersect(bounds);
+                    if(rect.IsEmpty()) return true;
+                    wxImage image(rect.width,rect.height,true);
+                    if(!image.IsOk()) return false;
+                    image.InitAlpha();
+                    if(!image.HasAlpha()) return false;
+                    const size_t count=static_cast<size_t>(rect.width)*rect.height;
+                    std::memset(image.GetAlpha(),0,count);
+                    {
+                        auto* gc=wxGraphicsContext::Create(image);
+                        if(!gc) return false;
+                        // wxGCDC takes ownership; destruction flushes the image
+                        // and converts it back to straight (not premultiplied) alpha.
+                        wxGCDC dc(gc);
+                        if(!dc.IsOk()) return false;
+                        dc.SetDeviceOrigin(-rect.x,-rect.y);
+                        dc.SetFont(pdc.GetFont());
+                        dc.SetBackgroundMode(wxTRANSPARENT);
+                        draw(dc);
+                    }
+                    if(!image.IsOk()||!image.HasAlpha()) return false;
+                    spellcross_present::Layer layer;
+                    layer.x=rect.x;layer.y=rect.y;layer.width=rect.width;layer.height=rect.height;
+                    layer.pixels.resize(count);
+                    const auto* rgb=image.GetData();
+                    const auto* alpha=image.GetAlpha();
+                    for(size_t i=0;i<count;++i)
+                        layer.pixels[i]=spellcross_present::PackRGBA(rgb[i*3],rgb[i*3+1],rgb[i*3+2],alpha[i]);
+                    layers.push_back(std::move(layer));
+                    return true;
+                };
+                if(m_boxSelecting)
+                {
+                    wxRect rect=CurrentBoxSelectionRect();
+                    wxRect extent=rect;extent.Inflate(FromDIP(3));
+                    if(!add(extent,[&](wxDC& dc) {
+                        dc.SetPen(wxPen(wxColour(227,233,24),FromDIP(1),wxPENSTYLE_SHORT_DASH));
+                        dc.SetBrush(*wxTRANSPARENT_BRUSH);dc.DrawRectangle(rect);
+                    })) return false;
+                }
+                if(m_tacticalInfoVisible&&!m_mission_result_visible&&!m_mission_end_flow&&!inSubForm())
+                {
+                    // Same right-hand column as DrawTacticalInfoPanel.
+                    const int pad=FromDIP(9),width=(std::min)(FromDIP(285),size.x/2);
+                    if(!add(wxRect(size.x-width-pad-2,0,width+pad+2,size.y),
+                        [&](wxDC& dc){DrawTacticalInfoPanel(dc);})) return false;
+                }
+                if(m_quickUnitPanelVisible)
+                {
+                    const wxRect panel=QuickUnitPanelRect();
+                    if(!panel.IsEmpty())
+                    {
+                        wxRect extent=panel;
+                        for(const auto& action:QuickActionTiles()) extent.Union(action.rect);
+                        // A hovered Type tile can show a tooltip above the
+                        // action rows and wider than the panel.
+                        if(QuickSelectionCell(panel,9).Contains(canvas->ScreenToClient(wxGetMousePosition())))
+                            extent=wxRect(extent.x,(std::max)(0,extent.y-FromDIP(64)),
+                                size.x-extent.x,extent.GetBottom()-(std::max)(0,extent.y-FromDIP(64))+1);
+                        extent.Inflate(FromDIP(3));
+                        if(!add(extent,[&](wxDC& dc){DrawQuickUnitPanel(dc);})) return false;
+                    }
+                }
+                if(m_mission_result_visible)
+                {
+                    if(!add(bounds,[&](wxDC& dc){DrawMissionResultOverlay(dc);})) return false;
+                }
+                else if(profiling&&!inSubForm())
+                {
+                    if(!add(wxRect(0,0,size.x,(std::min)(size.y,FromDIP(180))),
+                        [&](wxDC& dc){spellcross_perf::Draw(dc,canvas);})) return false;
+                }
+                return true;
+            };
+        }
 #endif
         const int renderResult=spell_map->Render(m_buffer, nullptr, nullptr,
             bind(&MainFrame::CreateHUDbuttons, this), TacticalZoomPercent(),
-            spellcross_display::Current().scale_percent,directWindow);
+            spellcross_display::Current().scale_percent,directWindow,buildLayers);
         if(profiling && (renderResult==0||renderResult==SpellMap::DirectPresented))
             perf.Record(start,spellcross_perf::Clock::now());
         if(renderResult==SpellMap::DirectPresented)
-            return; // wxPaintDC validates WM_PAINT; no GDI bitmap/overlays.
+            return; // WM_PAINT validated; all canvas overlays are in the GPU frame.
         SpellMap::ReleaseDirectPresentation();
         if (renderResult == 0)
             pdc.DrawBitmap(m_buffer,wxPoint(0,0));

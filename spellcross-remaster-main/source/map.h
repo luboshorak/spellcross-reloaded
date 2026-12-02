@@ -26,6 +26,7 @@
 #include "spell_units.h"
 #include "spellcross.h"
 #include "map_types.h"
+#include "direct_presentation.h"
 #include "spell_hud_buttons.h"
 #include "spell_map_event.h"
 #include "tactical_box_selection.h"
@@ -1119,7 +1120,8 @@ public:
 		// Render result: 0 bitmap, 1 failure, 2 direct GPU presentation.
         static constexpr int DirectPresented=2;
         static void ReleaseDirectPresentation();
-        int Render(wxBitmap &bmp, TScroll* scroll=NULL,SpellTool* tool=NULL,std::function<void(void)> hud_buttons_cb=NULL,int zoom_percent=100,int display_scale_percent=100,void* direct_window=nullptr);
+        int Render(wxBitmap &bmp, TScroll* scroll=NULL,SpellTool* tool=NULL,std::function<void(void)> hud_buttons_cb=NULL,int zoom_percent=100,int display_scale_percent=100,void* direct_window=nullptr,
+            const spellcross_present::BuildLayers& build_layers={});
 		int GetRender(uint8_t* buf, int x_size, int y_size, int x_pos, int y_pos);
 		void SetDefaultRenderFilter(uint8_t* filter);
 		void SetRenderFilter(uint8_t* filter);

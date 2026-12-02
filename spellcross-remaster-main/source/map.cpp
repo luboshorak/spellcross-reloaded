@@ -5755,7 +5755,8 @@ void SpellMap::ReleaseDirectPresentation()
 #endif
 }
 
-int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::function<void(void)> hud_buttons_cb, int zoom_percent, int display_scale_percent, void* direct_window)
+int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::function<void(void)> hud_buttons_cb, int zoom_percent, int display_scale_percent, void* direct_window,
+    const spellcross_present::BuildLayers& build_layers)
 {
     if(!direct_window) ReleaseDirectPresentation();
     auto& perf=spellcross_perf::Current();
@@ -5956,8 +5957,11 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
         renderSettings.procedural_upscaling && zoom_percent * display_scale_percent > 10000;
     bool gpuCandidate=false;
 #ifdef _WIN32
-    gpuCandidate=renderSettings.gpu_acceleration && normalTactical &&
-        (enhancedGround||spriteUpscale||newFilters) && spellcross_gpu::Supports(renderSettings.tactical_filter);
+    // Direct presentation is also useful for unfiltered, deployment, range
+    // and dialog-dimmed indexed frames. Keep the original effects eligibility.
+    gpuCandidate=renderSettings.gpu_acceleration &&
+        (direct_window || (normalTactical&&(enhancedGround||spriteUpscale||newFilters))) &&
+        spellcross_gpu::Supports(normalTactical?renderSettings.tactical_filter:0);
 #endif
     if(profiling)
     {
@@ -6913,7 +6917,7 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
     static thread_local std::vector<uint8_t> nativeArtStorage;
     auto& nativeArt=nativeArtStorage;
     nativeArt.clear();
-    if (spriteUpscale || newFilters || gpuCandidate)
+    if (spriteUpscale || newFilters)
     {
         nativeArt.resize(static_cast<size_t>(surf_x)*surf_y);
         for (int y=0;y<surf_y;++y)
@@ -7010,7 +7014,7 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
 #ifdef _WIN32
     // Prefer direct presentation when the caller can avoid GDI overlays.
     // On failure retain the existing GPU bitmap and CPU fallback paths.
-    if(gpuCandidate && !nativeArt.empty())
+    if(gpuCandidate)
     {
         auto& gpu=spellcross_gpu::TacticalBackend();
         static thread_local std::vector<int> gpuHud;
@@ -7018,9 +7022,11 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
         gpuHud.resize(screen_width);
         for(int x=0;x<screen_width;++x) gpuHud[x]=GetHUDtop(x);
         const spellcross_gpu::Frame frame{
-            physical_width,physical_height,screen_width,screen_height,nativeWidth,nativeHeight,
-            zoom_percent,display_scale_percent,int(settings.smooth_scaling),settings.tactical_filter,
-            int(settings.tactical_dedither),settings.tactical_sharpen,int(rgbLighting),int(materialDetail),
+            physical_width,physical_height,screen_width,screen_height,
+            nativeArt.empty()?screen_width:nativeWidth,nativeArt.empty()?screen_height:nativeHeight,
+            zoom_percent,display_scale_percent,int(settings.smooth_scaling),normalTactical?settings.tactical_filter:0,
+            int(normalTactical&&settings.tactical_dedither),normalTactical?settings.tactical_sharpen:0,
+            int(rgbLighting),int(materialDetail),
             int(spriteUpscale),int(is_night),textureWorldX,textureWorldY,
             materialStrength,lightingGrade,int(settings.material_v2),waterStrength,waterPhase,
             settings.water_v2?1:0,
@@ -7033,7 +7039,7 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
             if(pixels)
             {
                 wxNativePixelData::Iterator row(pixels);
-                completed=gpu.Run(frame,nativeArt.data(),screen_pixels.data(),output_pal,
+                completed=gpu.Run(frame,nativeArt.empty()?screen_pixels.data():nativeArt.data(),screen_pixels.data(),output_pal,
                     screenLight.empty()?nullptr:screenLight.data(),gpuHud.data(),
                     [&](int,const uint32_t* source) {
                         auto* dest=row.m_ptr;
@@ -7045,7 +7051,7 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
                             *dest++=static_cast<uint8_t>(c);
                         }
                         row.OffsetY(pixels,1);
-                    },false,static_cast<HWND>(direct_window));
+                    },false,static_cast<HWND>(direct_window),build_layers);
             }
         }
         if(completed)
@@ -7056,16 +7062,19 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
                 spellcross_diag::Log(spellcross_diag::Level::Info,"RENDER_GPU","D3D11 hardware compute active adapter=%s",adapter.data());
                 reported=true;
             }
-            static thread_local bool directReported=false;
-            if(gpu.presentedDirect!=directReported)
+            const int presentation=gpu.presentedDirect?(gpu.IsFlipPresentation()?2:1):0;
+            static thread_local int reportedPresentation=-1;
+            if(presentation!=reportedPresentation)
             {
                 spellcross_diag::Log(spellcross_diag::Level::Info,"RENDER_GPU",
-                    "D3D11 presentation=%s",gpu.presentedDirect?"direct DXGI":"bitmap readback");
-                directReported=gpu.presentedDirect;
+                    "D3D11 presentation=%s",presentation==2?"direct DXGI flip":
+                    presentation==1?"direct DXGI blt":"bitmap readback");
+                reportedPresentation=presentation;
             }
             if(profiling)
             {
                 perf.pendingProfile.gpuActive=1;
+                perf.pendingProfile.gpuDirect=presentation;
                 perf.pendingReadback=gpu.readbackMs;
                 perf.pendingMap=spellcross_perf::Millis(perfStart,perfRGB);
                 perf.pendingRGB=spellcross_perf::Millis(perfRGB,spellcross_perf::Clock::now());

@@ -1,31 +1,38 @@
-# Experimental D3D11 direct presentation
+# D3D11 direct presentation (experimental branch)
 
-Enable GPU acceleration and a supported tactical graphics effect in the game.
-Opt into the new path before launching the executable (PowerShell):
+GPU acceleration in Graphics Settings now selects direct tactical presentation
+by default on Windows, including legacy/no-effect frames, deployment, range
+previews and dialog dimming. No environment variable is needed. Disable GPU
+acceleration for the original CPU renderer. Editor/strategic/menu/video windows
+are unchanged.
 
-```powershell
-$env:SPELLCROSS_D3D11_DIRECT = "1"
-# Launch the game normally from this shell.
-```
+The D3D11 compute shader writes packed R32_UINT RGB; a full-screen triangle
+unpacks it to RGBA8. A separate input-transparent native child HWND is owned
+only by DXGI and kept below wx HUD buttons and dialogs. Prefer two-buffer
+flip-discard, then flip-sequential, then blt if flip is unsupported. ResizeBuffers
+updates the swap chain; window/scene switches release it before GDI draws.
+No GPU staging texture, CopyResource or Map is used on successful direct frames.
 
-Unset the variable (Remove-Item Env:SPELLCROSS_D3D11_DIRECT) to restore the
-existing renderer. Default is unchanged. Normal tactical GPU frames can now
-present the packed R32_UINT compute output directly to an RGBA8 DXGI swap
-chain using a fullscreen triangle. No staging copy or Map/readback is needed
-on that path. The indexed HUD remains part of the computed frame. Native HUD
-button child windows still paint themselves; their compatibility needs real
-Windows testing. The blt-model swap chain is intentional while GDI remains
-in use.
+Canvas overlays (box selection, tactical report, quick unit controls and
+tooltips, mission results, profiler) are drawn using existing wx drawing
+functions into straight-alpha CPU images. Small clipped layers are uploaded
+and blended by the GPU in the same order as the original paint path. Native
+HUD button and dialog child windows retain their original event handlers.
+This still has CPU-authored UI and indexed map uploads; it is not a GPU-only
+game engine. wxGraphicsContext rasterization may differ from GDI at edges/text.
 
-Box selection, tactical information, quick unit and mission result overlays,
-subforms, CPU-only effects, and failures use the original bitmap path. The
-profiler logs samples but does not draw its GDI overlay during direct frames.
-RENDER_GPU logs presentation changes; RENDER_PERF gpu_readback_ms is zero
-for direct frames. This does not claim zero total CPU/GPU synchronization.
+If device creation, presentation, or overlay creation fails, use the existing
+bitmap/readback or CPU fallback. On builds without wxGraphicsContext, use the
+bitmap path. No feature or dialog deliberately requests readback.
 
-Manual validation: compare colors and HUD on/off; hover/press HUD buttons;
-open and close each overlay/dialog; switch fullscreen/windowed and resize;
-test 100/125% DPI and zoom, range overlays, mission transitions, unsupported
-hardware, and disable GPU acceleration. Compare logs with and without opt-in.
-Existing readback tests must continue passing. Direct presentation must be
-validated on real Windows graphics hardware before enabling by default.
+RENDER_GPU reports direct DXGI flip, direct DXGI blt or bitmap readback.
+RENDER_PERF includes gpu_direct=2 (flip), 1 (blt), 0 (bitmap/CPU) and
+gpu_readback_ms=0.00 on direct frames. The profiler is visible on direct frames.
+The timing includes UI rasterization and presentation, not pure GPU time.
+
+Windows smoke test: gpu_test.exe verifies compute and invalid-target fallback;
+gpu_test.exe --direct additionally verifies real HWND presentation, layer
+submission, resize, and return to bitmap mode using WARP. Run the latter on
+an interactive Windows desktop. Verify actual in-game appearance, native HUD
+hover/press, input and capture, subforms, debrief, FPS overlay, window/fullscreen
+transitions, 100/125% DPI and zoom on real GPUs before merging.

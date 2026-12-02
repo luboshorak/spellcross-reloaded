@@ -8,6 +8,8 @@
 #endif
 #include <windows.h>
 #include <d3d11.h>
+#include <dxgi1_2.h>
+#include "direct_presentation.h"
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 #include <array>
@@ -20,6 +22,7 @@
 #pragma comment(lib,"d3d11.lib")
 #pragma comment(lib,"d3dcompiler.lib")
 #pragma comment(lib,"user32.lib")
+#pragma comment(lib,"dxgi.lib")
 
 namespace spellcross_gpu
 {
@@ -465,70 +468,167 @@ void Render(uint3 id:SV_DispatchThreadID)
         ComPtr<IDXGISwapChain> swapChain;
         ComPtr<ID3D11RenderTargetView> backBuffer;
         ComPtr<ID3D11VertexShader> presentVS;
-        ComPtr<ID3D11PixelShader> presentPS;
-        HWND presentWindow=nullptr;
+        ComPtr<ID3D11PixelShader> presentPS,overlayPS;
+        ComPtr<ID3D11BlendState> overlayBlend;
+        Texture overlayTexture;
+        HWND presentWindow=nullptr,outputWindow=nullptr;
         unsigned presentWidth=0,presentHeight=0;
+        bool flipModel=false;
         bool attempted=false,failed=false,atlasReady=false;
+        // A dedicated HWND is exclusively owned by DXGI. GDI can continue
+        // using the parent wx canvas and its real HUD/dialog child windows.
+        // Never mix flip-model and GDI presentation on the same HWND.
+        static LRESULT CALLBACK OutputProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp)
+        {
+            if(message==WM_ERASEBKGND) return 1;
+            if(message==WM_NCHITTEST) return HTTRANSPARENT;
+            if(message==WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+            if(message==WM_PAINT)
+            {
+                PAINTSTRUCT ps{};BeginPaint(hwnd,&ps);EndPaint(hwnd,&ps);
+                return 0;
+            }
+            return DefWindowProcW(hwnd,message,wp,lp);
+        }
+        static HWND CreateOutputWindow(HWND parent,unsigned w,unsigned h)
+        {
+            static const wchar_t name[]=L"Spellcross.D3D11.Presentation";
+            static const bool registered=[] {
+                WNDCLASSW cls{};cls.lpfnWndProc=OutputProc;
+                cls.hInstance=GetModuleHandleW(nullptr);cls.lpszClassName=name;
+                return RegisterClassW(&cls)!=0||GetLastError()==ERROR_CLASS_ALREADY_EXISTS;
+            }();
+            if(!registered) return nullptr;
+            HWND hwnd=CreateWindowExW(WS_EX_NOPARENTNOTIFY|WS_EX_NOACTIVATE,name,L"",
+                WS_CHILD|WS_DISABLED|WS_CLIPSIBLINGS,0,0,static_cast<int>(w),static_cast<int>(h),
+                parent,nullptr,GetModuleHandleW(nullptr),nullptr);
+            if(hwnd&&!SetWindowPos(hwnd,HWND_BOTTOM,0,0,static_cast<int>(w),static_cast<int>(h),
+                SWP_NOACTIVATE|SWP_SHOWWINDOW))
+            {DestroyWindow(hwnd);return nullptr;}
+            return hwnd;
+        }
         bool InitPresentShaders()
         {
-            if(presentVS&&presentPS) return true;
+            if(presentVS&&presentPS&&overlayPS&&overlayBlend) return true;
             static constexpr char source[]=R"HLSL(
 Texture2D<uint> image : register(t0);
-float4 VS(uint id:SV_VertexID):SV_Position {
-    return float4(id==1?3.0:-1.0,id==2?-3.0:1.0,0,1);
+Texture2D<float4> ui : register(t1);
+struct Varying { float4 pos:SV_Position; float2 uv:TEXCOORD0; };
+Varying VS(uint id:SV_VertexID) {
+    Varying v;
+    v.uv=float2(id==1?2.0:0.0,id==2?2.0:0.0);
+    v.pos=float4(v.uv.x*2.0-1.0,1.0-v.uv.y*2.0,0,1);
+    return v;
 }
-float4 PS(float4 pos:SV_Position):SV_Target {
-    uint c=image.Load(int3(int2(pos.xy),0));
+float4 PS(Varying v):SV_Target {
+    uint c=image.Load(int3(int2(v.pos.xy),0));
     return float4(float3(c&255u,(c>>8)&255u,(c>>16)&255u)/255.0,1.0);
 }
+float4 UI(Varying v):SV_Target {
+    uint w,h;ui.GetDimensions(w,h);
+    uint2 p=min(uint2(saturate(v.uv)*float2(w,h)),uint2(w-1,h-1));
+    return ui.Load(int3(p,0));
+}
 )HLSL";
-            ComPtr<ID3DBlob> vs,ps;
+            ComPtr<ID3DBlob> vs,ps,ui;
             if(FAILED(D3DCompile(source,sizeof(source)-1,nullptr,nullptr,nullptr,
                 "VS","vs_5_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,0,vs.GetAddressOf(),nullptr))||
                 FAILED(D3DCompile(source,sizeof(source)-1,nullptr,nullptr,nullptr,
-                "PS","ps_5_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,0,ps.GetAddressOf(),nullptr))) return false;
-            presentVS.Reset();presentPS.Reset();
+                "PS","ps_5_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,0,ps.GetAddressOf(),nullptr))||
+                FAILED(D3DCompile(source,sizeof(source)-1,nullptr,nullptr,nullptr,
+                "UI","ps_5_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,0,ui.GetAddressOf(),nullptr))) return false;
+            presentVS.Reset();presentPS.Reset();overlayPS.Reset();overlayBlend.Reset();
+            D3D11_BLEND_DESC blend{};
+            auto& rt=blend.RenderTarget[0];rt.BlendEnable=TRUE;
+            rt.SrcBlend=D3D11_BLEND_SRC_ALPHA;rt.DestBlend=D3D11_BLEND_INV_SRC_ALPHA;rt.BlendOp=D3D11_BLEND_OP_ADD;
+            rt.SrcBlendAlpha=D3D11_BLEND_ONE;rt.DestBlendAlpha=D3D11_BLEND_INV_SRC_ALPHA;rt.BlendOpAlpha=D3D11_BLEND_OP_ADD;
+            rt.RenderTargetWriteMask=D3D11_COLOR_WRITE_ENABLE_ALL;
             return SUCCEEDED(device->CreateVertexShader(vs->GetBufferPointer(),vs->GetBufferSize(),nullptr,presentVS.GetAddressOf()))&&
-                SUCCEEDED(device->CreatePixelShader(ps->GetBufferPointer(),ps->GetBufferSize(),nullptr,presentPS.GetAddressOf()));
+                SUCCEEDED(device->CreatePixelShader(ps->GetBufferPointer(),ps->GetBufferSize(),nullptr,presentPS.GetAddressOf()))&&
+                SUCCEEDED(device->CreatePixelShader(ui->GetBufferPointer(),ui->GetBufferSize(),nullptr,overlayPS.GetAddressOf()))&&
+                SUCCEEDED(device->CreateBlendState(&blend,overlayBlend.GetAddressOf()));
+        }
+        bool CreateBackBuffer()
+        {
+            ComPtr<ID3D11Texture2D> buffer;
+            return SUCCEEDED(swapChain->GetBuffer(0,IID_PPV_ARGS(buffer.GetAddressOf())))&&
+                SUCCEEDED(device->CreateRenderTargetView(buffer.Get(),nullptr,backBuffer.GetAddressOf()));
         }
         bool EnsurePresentation(HWND hwnd,unsigned w,unsigned h)
         {
             RECT rect{};
             if(!hwnd||!GetClientRect(hwnd,&rect)||rect.right!=static_cast<LONG>(w)||
                 rect.bottom!=static_cast<LONG>(h)||!InitPresentShaders()) return false;
-            if(swapChain&&presentWindow==hwnd&&presentWidth==w&&presentHeight==h&&backBuffer) return true;
-            // Recreate only on size/target change. Blt-model presentation is
-            // intentional while wxWidgets still uses GDI and child HUD windows.
+            if(swapChain&&presentWindow==hwnd&&IsWindow(outputWindow)&&GetParent(outputWindow)==hwnd)
+            {
+                if(presentWidth==w&&presentHeight==h&&backBuffer) return true;
+                context->OMSetRenderTargets(0,nullptr,nullptr);
+                backBuffer.Reset();context->Flush();
+                if(SetWindowPos(outputWindow,HWND_BOTTOM,0,0,static_cast<int>(w),static_cast<int>(h),SWP_NOACTIVATE)&&
+                    SUCCEEDED(swapChain->ResizeBuffers(0,w,h,DXGI_FORMAT_UNKNOWN,0))&&CreateBackBuffer())
+                {presentWidth=w;presentHeight=h;return true;}
+            }
             ReleasePresentation();
             ComPtr<IDXGIDevice> dxgi;
             ComPtr<IDXGIAdapter> adapter;
             ComPtr<IDXGIFactory> factory;
             if(FAILED(device.As(&dxgi))||FAILED(dxgi->GetAdapter(adapter.GetAddressOf()))||
                 FAILED(adapter->GetParent(IID_PPV_ARGS(factory.GetAddressOf())))) return false;
-            DXGI_SWAP_CHAIN_DESC desc{};
-            desc.BufferDesc.Width=w;desc.BufferDesc.Height=h;
-            desc.BufferDesc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
-            desc.SampleDesc.Count=1;desc.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;
-            desc.BufferCount=1;desc.OutputWindow=hwnd;desc.Windowed=TRUE;
-            desc.SwapEffect=DXGI_SWAP_EFFECT_DISCARD;
-            if(FAILED(factory->CreateSwapChain(device.Get(),&desc,swapChain.GetAddressOf()))) return false;
-            factory->MakeWindowAssociation(hwnd,DXGI_MWA_NO_ALT_ENTER|DXGI_MWA_NO_WINDOW_CHANGES);
-            ComPtr<ID3D11Texture2D> buffer;
-            if(FAILED(swapChain->GetBuffer(0,IID_PPV_ARGS(buffer.GetAddressOf())))||
-                FAILED(device->CreateRenderTargetView(buffer.Get(),nullptr,backBuffer.GetAddressOf())))
+            presentWindow=hwnd;
+            outputWindow=CreateOutputWindow(hwnd,w,h);
+            if(!outputWindow) {ReleasePresentation();return false;}
+            ComPtr<IDXGIFactory2> factory2;
+            if(SUCCEEDED(factory.As(&factory2)))
             {
-                ReleasePresentation();return false;
+                DXGI_SWAP_CHAIN_DESC1 desc{};
+                desc.Width=w;desc.Height=h;desc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
+                desc.SampleDesc.Count=1;desc.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;
+                desc.BufferCount=2;desc.Scaling=DXGI_SCALING_STRETCH;
+                desc.SwapEffect=DXGI_SWAP_EFFECT_FLIP_DISCARD;
+                desc.AlphaMode=DXGI_ALPHA_MODE_IGNORE;
+                ComPtr<IDXGISwapChain1> chain;
+                HRESULT hr=factory2->CreateSwapChainForHwnd(device.Get(),outputWindow,&desc,nullptr,nullptr,chain.GetAddressOf());
+                if(FAILED(hr))
+                {
+                    desc.SwapEffect=DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
+                    hr=factory2->CreateSwapChainForHwnd(device.Get(),outputWindow,&desc,nullptr,nullptr,chain.GetAddressOf());
+                }
+                flipModel=SUCCEEDED(hr)&&SUCCEEDED(chain.As(&swapChain));
             }
-            presentWindow=hwnd;presentWidth=w;presentHeight=h;
+            if(!swapChain)
+            {
+                // Older drivers/Windows may not support flip on this HWND.
+                // Keep direct GPU presentation via the legacy DXGI blt model.
+                DXGI_SWAP_CHAIN_DESC desc{};
+                desc.BufferDesc.Width=w;desc.BufferDesc.Height=h;
+                desc.BufferDesc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
+                desc.SampleDesc.Count=1;desc.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;
+                desc.BufferCount=1;desc.OutputWindow=outputWindow;desc.Windowed=TRUE;
+                desc.SwapEffect=DXGI_SWAP_EFFECT_DISCARD;
+                if(FAILED(factory->CreateSwapChain(device.Get(),&desc,swapChain.GetAddressOf())))
+                {ReleasePresentation();return false;}
+            }
+            factory->MakeWindowAssociation(outputWindow,DXGI_MWA_NO_ALT_ENTER|DXGI_MWA_NO_WINDOW_CHANGES);
+            if(!CreateBackBuffer()) {ReleasePresentation();return false;}
+            presentWidth=w;presentHeight=h;
             return true;
         }
-        bool Present(HWND hwnd,unsigned w,unsigned h)
+        void Viewport(int x,int y,unsigned w,unsigned h)
         {
-            if(!EnsurePresentation(hwnd,w,h)) return false;
             D3D11_VIEWPORT viewport{};
+            viewport.TopLeftX=static_cast<float>(x);viewport.TopLeftY=static_cast<float>(y);
             viewport.Width=static_cast<float>(w);viewport.Height=static_cast<float>(h);
             viewport.MaxDepth=1.0f;
             context->RSSetViewports(1,&viewport);
+        }
+        bool Present(HWND hwnd,unsigned w,unsigned h,const spellcross_present::BuildLayers& build)
+        {
+            if(!EnsurePresentation(hwnd,w,h)) return false;
+            spellcross_present::Layers layers;
+            if(build&&!build(layers)) return false;
+            for(const auto& layer:layers)
+                if(!layer.Fits(static_cast<int>(w),static_cast<int>(h))) return false;
+            Viewport(0,0,w,h);
             context->RSSetState(nullptr);
             context->OMSetBlendState(nullptr,nullptr,0xffffffffu);
             context->OMSetDepthStencilState(nullptr,0);
@@ -541,8 +641,28 @@ float4 PS(float4 pos:SV_Position):SV_Target {
             ID3D11ShaderResourceView* view=out.srv.Get();
             context->PSSetShaderResources(0,1,&view);
             context->Draw(3,0);
-            view=nullptr;
-            context->PSSetShaderResources(0,1,&view);
+            view=nullptr;context->PSSetShaderResources(0,1,&view);
+            if(!layers.empty())
+            {
+                context->OMSetBlendState(overlayBlend.Get(),nullptr,0xffffffffu);
+                context->PSSetShader(overlayPS.Get(),nullptr,0);
+                for(const auto& layer:layers)
+                {
+                    if(!overlayTexture.Ensure(device.Get(),layer.width,layer.height,
+                        DXGI_FORMAT_R8G8B8A8_UNORM,D3D11_BIND_SHADER_RESOURCE))
+                    {
+                        context->OMSetRenderTargets(0,nullptr,nullptr);
+                        return false;
+                    }
+                    Upload(overlayTexture,layer.pixels.data(),layer.width*4);
+                    Viewport(layer.x,layer.y,layer.width,layer.height);
+                    view=overlayTexture.srv.Get();
+                    context->PSSetShaderResources(1,1,&view);
+                    context->Draw(3,0);
+                    view=nullptr;context->PSSetShaderResources(1,1,&view);
+                }
+            }
+            context->OMSetBlendState(nullptr,nullptr,0xffffffffu);
             context->OMSetRenderTargets(0,nullptr,nullptr);
             const HRESULT result=swapChain->Present(0,0);
             return SUCCEEDED(result)&&SUCCEEDED(device->GetDeviceRemovedReason());
@@ -591,18 +711,23 @@ float4 PS(float4 pos:SV_Position):SV_Target {
     public:
         double readbackMs=0;
         bool presentedDirect=false;
+        bool IsFlipPresentation() const { return flipModel; }
+        ~Backend() { ReleasePresentation(); }
         void ReleasePresentation()
         {
-            if(!swapChain&&!backBuffer) return;
+            if(!swapChain&&!backBuffer&&!outputWindow) return;
             if(context) context->OMSetRenderTargets(0,nullptr,nullptr);
             backBuffer.Reset();swapChain.Reset();
             if(context) context->Flush();
-            presentWindow=nullptr;presentWidth=presentHeight=0;
+            if(outputWindow&&IsWindow(outputWindow)&&GetParent(outputWindow)==presentWindow)
+                DestroyWindow(outputWindow);
+            outputWindow=presentWindow=nullptr;presentWidth=presentHeight=0;flipModel=false;
         }
         const std::string& Error() const { return error; }
         const std::wstring& Adapter() const { return adapter; }
         template<class Consumer> bool Run(const Frame& f,const uint8_t* src,const uint8_t* screen,const uint8_t (*pal)[3],
-                const uint32_t* tags,const int* hudTop,const Consumer& consume,bool warp=false,HWND target=nullptr)
+                const uint32_t* tags,const int* hudTop,const Consumer& consume,bool warp=false,HWND target=nullptr,
+                const spellcross_present::BuildLayers& build={})
         {
             presentedDirect=false;readbackMs=0;
             if(!target) ReleasePresentation();
@@ -643,7 +768,7 @@ float4 PS(float4 pos:SV_Position):SV_Target {
                 if(f.sharpen){Dispatch(sharpen.Get(),post,input,f.nw,f.nh);input=post.srv.Get();}
             }
             Dispatch(render.Get(),out,input,f.width,f.height);
-            if(target&&Present(target,f.width,f.height))
+            if(target&&Present(target,f.width,f.height,build))
             {
                 presentedDirect=true;
                 return true; // no staging allocation, CopyResource or Map
