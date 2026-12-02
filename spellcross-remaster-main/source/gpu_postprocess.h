@@ -473,7 +473,7 @@ void Render(uint3 id:SV_DispatchThreadID)
         std::vector<Texture> overlayTextures;
         HWND presentWindow=nullptr;
         unsigned presentWidth=0,presentHeight=0;
-        bool hasPresented=false;
+        bool retryPresent=false;
         bool attempted=false,failed=false,atlasReady=false;
         // Present into the wx canvas itself. An opaque native child covering
         // the canvas starves its WM_PAINT invalidations (WS_CLIPCHILDREN) and
@@ -538,7 +538,7 @@ float4 UI(Varying v):SV_Target {
                 context->OMSetRenderTargets(0,nullptr,nullptr);
                 backBuffer.Reset();context->Flush();
                 if(SUCCEEDED(swapChain->ResizeBuffers(0,w,h,DXGI_FORMAT_UNKNOWN,0))&&CreateBackBuffer())
-                {presentWidth=w;presentHeight=h;hasPresented=false;return true;}
+                {presentWidth=w;presentHeight=h;retryPresent=false;return true;}
             }
             ReleasePresentation();
             ComPtr<IDXGIDevice> dxgi;
@@ -622,9 +622,8 @@ float4 UI(Varying v):SV_Target {
             HRESULT result=swapChain->Present(0,DXGI_PRESENT_DO_NOT_WAIT);
             if(result==DXGI_ERROR_INVALID_CALL||result==E_INVALIDARG)
                 result=swapChain->Present(0,0); // older DXGI implementation
-            if(result==DXGI_ERROR_WAS_STILL_DRAWING)
-                return hasPresented&&SUCCEEDED(device->GetDeviceRemovedReason());
-            if(result==S_OK) hasPresented=true;
+            retryPresent=result==DXGI_ERROR_WAS_STILL_DRAWING;
+            if(retryPresent) return SUCCEEDED(device->GetDeviceRemovedReason());
             return SUCCEEDED(result)&&SUCCEEDED(device->GetDeviceRemovedReason());
         }
         std::string error;
@@ -672,6 +671,7 @@ float4 UI(Varying v):SV_Target {
         double readbackMs=0;
         bool presentedDirect=false;
         bool IsFlipPresentation() const { return false; }
+        bool NeedsPresentationRetry() const { return retryPresent; }
         ~Backend() { ReleasePresentation(); }
         void ReleasePresentation()
         {
@@ -679,7 +679,7 @@ float4 UI(Varying v):SV_Target {
             if(context) context->OMSetRenderTargets(0,nullptr,nullptr);
             backBuffer.Reset();swapChain.Reset();
             if(context) context->Flush();
-            presentWindow=nullptr;presentWidth=presentHeight=0;hasPresented=false;
+            presentWindow=nullptr;presentWidth=presentHeight=0;retryPresent=false;
         }
         const std::string& Error() const { return error; }
         const std::wstring& Adapter() const { return adapter; }
@@ -687,7 +687,7 @@ float4 UI(Varying v):SV_Target {
                 const uint32_t* tags,const int* hudTop,const Consumer& consume,bool warp=false,HWND target=nullptr,
                 const spellcross_present::BuildLayers& build={})
         {
-            presentedDirect=false;readbackMs=0;
+            presentedDirect=false;readbackMs=0;retryPresent=false;
             if(!target) ReleasePresentation();
             if(!Supports(f.mode)||!src||!screen||!pal||!hudTop||f.width<=0||f.height<=0||f.sw<=0||f.sh<=0||f.nw<=0||f.nh<=0) return false;
             if(!Init(warp)) return false;

@@ -14,7 +14,8 @@ Flip-model is deferred until the rendering/event loop is decoupled from wx
 paint invalidation. The Windows canvas does not use wx composited buffering.
 ResizeBuffers updates the swap chain; window/scene switches release it before
 GDI draws. Present uses DO_NOT_WAIT where supported to avoid blocking the
-GUI on a saturated presentation queue.
+GUI on a saturated presentation queue. The existing GUI timer requests a
+new paint after a deferred present, even when the map simulation is paused.
 No GPU staging texture, CopyResource or Map is used on successful direct frames.
 
 Canvas overlays (box selection, tactical report, quick unit controls and

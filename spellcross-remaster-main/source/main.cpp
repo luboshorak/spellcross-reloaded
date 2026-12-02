@@ -6144,6 +6144,12 @@ void MainFrame::OnTimer(wxTimerEvent& event)
     if (!IsShown() || !spell_map || !spell_map->IsLoaded())
         return;
 
+    // A nonblocking Present can defer the last frame even if the game state
+    // has stopped changing (deployment, modal report, mission result).
+    // Request another paint on the existing GUI timer, not a busy loop.
+    if(canvas && SpellMap::NeedsDirectPresentationRetry())
+        canvas->Refresh(false);
+
     // Mission-end presentation must never be painted underneath a tactical
     // FormMsgBox/video.  Once that window is gone, reveal the native result
     // page on the very next timer tick and force an immediate repaint.

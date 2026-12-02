@@ -1120,6 +1120,7 @@ public:
 		// Render result: 0 bitmap, 1 failure, 2 direct GPU presentation.
         static constexpr int DirectPresented=2;
         static void ReleaseDirectPresentation();
+        static bool NeedsDirectPresentationRetry();
         int Render(wxBitmap &bmp, TScroll* scroll=NULL,SpellTool* tool=NULL,std::function<void(void)> hud_buttons_cb=NULL,int zoom_percent=100,int display_scale_percent=100,void* direct_window=nullptr,
             const spellcross_present::BuildLayers& build_layers={});
 		int GetRender(uint8_t* buf, int x_size, int y_size, int x_pos, int y_pos);

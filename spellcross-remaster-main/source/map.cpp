@@ -5755,6 +5755,15 @@ void SpellMap::ReleaseDirectPresentation()
 #endif
 }
 
+bool SpellMap::NeedsDirectPresentationRetry()
+{
+#ifdef _WIN32
+    return spellcross_gpu::TacticalBackend().NeedsPresentationRetry();
+#else
+    return false;
+#endif
+}
+
 int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::function<void(void)> hud_buttons_cb, int zoom_percent, int display_scale_percent, void* direct_window,
     const spellcross_present::BuildLayers& build_layers)
 {
