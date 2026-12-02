@@ -220,17 +220,28 @@ int main(int argc,char** argv)
         };
         const bool ok=gpu.Run(frame,art.data(),art.data(),pal,tags.data(),hud.data(),countRows,true,hwnd,build);
         const bool direct=ok&&gpu.presentedDirect&&rows==0&&gpu.readbackMs==0&&overlayCalls==1;
+        // The swap chain must not introduce a covering child window.
+        const bool noCoveringWindow=GetWindow(hwnd,GW_CHILD)==nullptr;
+        // Submit consecutive frames with different contents; a saturated
+        // queue may drop a frame but must not switch to a CPU readback.
+        bool repeated=true;
+        for(int i=0;i<8;++i)
+        {
+            art.fill(static_cast<uint8_t>(20+i));
+            repeated &= gpu.Run(frame,art.data(),art.data(),pal,tags.data(),hud.data(),countRows,true,hwnd,build)&&
+                gpu.presentedDirect&&rows==0;
+        }
         // Resize the HWND and exercise ResizeBuffers without a CPU readback.
         SetWindowPos(hwnd,nullptr,0,0,12,10,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
         frame.width=12;frame.height=10;
         const bool resized=gpu.Run(frame,art.data(),art.data(),pal,tags.data(),hud.data(),countRows,true,hwnd,build)&&
-            gpu.presentedDirect&&rows==0&&gpu.readbackMs==0&&overlayCalls==2;
+            gpu.presentedDirect&&rows==0&&gpu.readbackMs==0&&overlayCalls==10;
         rows=0;
         const bool fallback=gpu.Run(frame,art.data(),art.data(),pal,tags.data(),hud.data(),countRows,true);
         const bool restored=fallback&&!gpu.presentedDirect&&rows==frame.height;
         gpu.ReleasePresentation();
         DestroyWindow(hwnd);
-        if(!direct||!resized||!restored)
+        if(!direct||!noCoveringWindow||!repeated||!resized||!restored)
         {std::cerr<<"Direct presentation or bitmap restoration failed\n";return 1;}
         std::cout<<"Direct DXGI presentation and bitmap restoration verified\n";
     }

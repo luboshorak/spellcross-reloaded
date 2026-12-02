@@ -471,42 +471,14 @@ void Render(uint3 id:SV_DispatchThreadID)
         ComPtr<ID3D11PixelShader> presentPS,overlayPS;
         ComPtr<ID3D11BlendState> overlayBlend;
         std::vector<Texture> overlayTextures;
-        HWND presentWindow=nullptr,outputWindow=nullptr;
+        HWND presentWindow=nullptr;
         unsigned presentWidth=0,presentHeight=0;
-        bool flipModel=false;
+        bool hasPresented=false;
         bool attempted=false,failed=false,atlasReady=false;
-        // A dedicated HWND is exclusively owned by DXGI. GDI can continue
-        // using the parent wx canvas and its real HUD/dialog child windows.
-        // Never mix flip-model and GDI presentation on the same HWND.
-        static LRESULT CALLBACK OutputProc(HWND hwnd,UINT message,WPARAM wp,LPARAM lp)
-        {
-            if(message==WM_ERASEBKGND) return 1;
-            if(message==WM_NCHITTEST) return HTTRANSPARENT;
-            if(message==WM_MOUSEACTIVATE) return MA_NOACTIVATE;
-            if(message==WM_PAINT)
-            {
-                PAINTSTRUCT ps{};BeginPaint(hwnd,&ps);EndPaint(hwnd,&ps);
-                return 0;
-            }
-            return DefWindowProcW(hwnd,message,wp,lp);
-        }
-        static HWND CreateOutputWindow(HWND parent,unsigned w,unsigned h)
-        {
-            static const wchar_t name[]=L"Spellcross.D3D11.Presentation";
-            static const bool registered=[] {
-                WNDCLASSW cls{};cls.lpfnWndProc=OutputProc;
-                cls.hInstance=GetModuleHandleW(nullptr);cls.lpszClassName=name;
-                return RegisterClassW(&cls)!=0||GetLastError()==ERROR_CLASS_ALREADY_EXISTS;
-            }();
-            if(!registered) return nullptr;
-            HWND hwnd=CreateWindowExW(WS_EX_NOPARENTNOTIFY|WS_EX_NOACTIVATE,name,L"",
-                WS_CHILD|WS_DISABLED|WS_CLIPSIBLINGS,0,0,static_cast<int>(w),static_cast<int>(h),
-                parent,nullptr,GetModuleHandleW(nullptr),nullptr);
-            if(hwnd&&!SetWindowPos(hwnd,HWND_BOTTOM,0,0,static_cast<int>(w),static_cast<int>(h),
-                SWP_NOACTIVATE|SWP_SHOWWINDOW))
-            {DestroyWindow(hwnd);return nullptr;}
-            return hwnd;
-        }
+        // Present into the wx canvas itself. An opaque native child covering
+        // the canvas starves its WM_PAINT invalidations (WS_CLIPCHILDREN) and
+        // can also intercept input. Use the DXGI blt model here: unlike flip,
+        // it supports sharing the HWND with the legacy GDI/wx paint path.
         bool InitPresentShaders()
         {
             if(presentVS&&presentPS&&overlayPS&&overlayBlend) return true;
@@ -557,16 +529,16 @@ float4 UI(Varying v):SV_Target {
         bool EnsurePresentation(HWND hwnd,unsigned w,unsigned h)
         {
             RECT rect{};
-            if(!hwnd||!GetClientRect(hwnd,&rect)||rect.right!=static_cast<LONG>(w)||
-                rect.bottom!=static_cast<LONG>(h)||!InitPresentShaders()) return false;
-            if(swapChain&&presentWindow==hwnd&&IsWindow(outputWindow)&&GetParent(outputWindow)==hwnd)
+            if(!hwnd||!IsWindow(hwnd)||!GetClientRect(hwnd,&rect)||
+                rect.right!=static_cast<LONG>(w)||rect.bottom!=static_cast<LONG>(h)||
+                !InitPresentShaders()) return false;
+            if(swapChain&&presentWindow==hwnd)
             {
                 if(presentWidth==w&&presentHeight==h&&backBuffer) return true;
                 context->OMSetRenderTargets(0,nullptr,nullptr);
                 backBuffer.Reset();context->Flush();
-                if(SetWindowPos(outputWindow,HWND_BOTTOM,0,0,static_cast<int>(w),static_cast<int>(h),SWP_NOACTIVATE)&&
-                    SUCCEEDED(swapChain->ResizeBuffers(0,w,h,DXGI_FORMAT_UNKNOWN,0))&&CreateBackBuffer())
-                {presentWidth=w;presentHeight=h;return true;}
+                if(SUCCEEDED(swapChain->ResizeBuffers(0,w,h,DXGI_FORMAT_UNKNOWN,0))&&CreateBackBuffer())
+                {presentWidth=w;presentHeight=h;hasPresented=false;return true;}
             }
             ReleasePresentation();
             ComPtr<IDXGIDevice> dxgi;
@@ -574,41 +546,16 @@ float4 UI(Varying v):SV_Target {
             ComPtr<IDXGIFactory> factory;
             if(FAILED(device.As(&dxgi))||FAILED(dxgi->GetAdapter(adapter.GetAddressOf()))||
                 FAILED(adapter->GetParent(IID_PPV_ARGS(factory.GetAddressOf())))) return false;
+            DXGI_SWAP_CHAIN_DESC desc{};
+            desc.BufferDesc.Width=w;desc.BufferDesc.Height=h;
+            desc.BufferDesc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
+            desc.SampleDesc.Count=1;desc.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;
+            desc.BufferCount=1;desc.OutputWindow=hwnd;desc.Windowed=TRUE;
+            desc.SwapEffect=DXGI_SWAP_EFFECT_DISCARD;
+            if(FAILED(factory->CreateSwapChain(device.Get(),&desc,swapChain.GetAddressOf())))
+                return false;
             presentWindow=hwnd;
-            outputWindow=CreateOutputWindow(hwnd,w,h);
-            if(!outputWindow) {ReleasePresentation();return false;}
-            ComPtr<IDXGIFactory2> factory2;
-            if(SUCCEEDED(factory.As(&factory2)))
-            {
-                DXGI_SWAP_CHAIN_DESC1 desc{};
-                desc.Width=w;desc.Height=h;desc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
-                desc.SampleDesc.Count=1;desc.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;
-                desc.BufferCount=2;desc.Scaling=DXGI_SCALING_STRETCH;
-                desc.SwapEffect=DXGI_SWAP_EFFECT_FLIP_DISCARD;
-                desc.AlphaMode=DXGI_ALPHA_MODE_IGNORE;
-                ComPtr<IDXGISwapChain1> chain;
-                HRESULT hr=factory2->CreateSwapChainForHwnd(device.Get(),outputWindow,&desc,nullptr,nullptr,chain.GetAddressOf());
-                if(FAILED(hr))
-                {
-                    desc.SwapEffect=DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
-                    hr=factory2->CreateSwapChainForHwnd(device.Get(),outputWindow,&desc,nullptr,nullptr,chain.GetAddressOf());
-                }
-                flipModel=SUCCEEDED(hr)&&SUCCEEDED(chain.As(&swapChain));
-            }
-            if(!swapChain)
-            {
-                // Older drivers/Windows may not support flip on this HWND.
-                // Keep direct GPU presentation via the legacy DXGI blt model.
-                DXGI_SWAP_CHAIN_DESC desc{};
-                desc.BufferDesc.Width=w;desc.BufferDesc.Height=h;
-                desc.BufferDesc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
-                desc.SampleDesc.Count=1;desc.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;
-                desc.BufferCount=1;desc.OutputWindow=outputWindow;desc.Windowed=TRUE;
-                desc.SwapEffect=DXGI_SWAP_EFFECT_DISCARD;
-                if(FAILED(factory->CreateSwapChain(device.Get(),&desc,swapChain.GetAddressOf())))
-                {ReleasePresentation();return false;}
-            }
-            factory->MakeWindowAssociation(outputWindow,DXGI_MWA_NO_ALT_ENTER|DXGI_MWA_NO_WINDOW_CHANGES);
+            factory->MakeWindowAssociation(hwnd,DXGI_MWA_NO_ALT_ENTER|DXGI_MWA_NO_WINDOW_CHANGES);
             if(!CreateBackBuffer()) {ReleasePresentation();return false;}
             presentWidth=w;presentHeight=h;
             return true;
@@ -669,7 +616,15 @@ float4 UI(Varying v):SV_Target {
             }
             context->OMSetBlendState(nullptr,nullptr,0xffffffffu);
             context->OMSetRenderTargets(0,nullptr,nullptr);
-            const HRESULT result=swapChain->Present(0,0);
+            // Never wait on a saturated presentation queue from the GUI
+            // thread. Retain the last presented frame for this paint tick;
+            // subsequent canvas invalidations will submit fresh frames.
+            HRESULT result=swapChain->Present(0,DXGI_PRESENT_DO_NOT_WAIT);
+            if(result==DXGI_ERROR_INVALID_CALL||result==E_INVALIDARG)
+                result=swapChain->Present(0,0); // older DXGI implementation
+            if(result==DXGI_ERROR_WAS_STILL_DRAWING)
+                return hasPresented&&SUCCEEDED(device->GetDeviceRemovedReason());
+            if(result==S_OK) hasPresented=true;
             return SUCCEEDED(result)&&SUCCEEDED(device->GetDeviceRemovedReason());
         }
         std::string error;
@@ -716,17 +671,15 @@ float4 UI(Varying v):SV_Target {
     public:
         double readbackMs=0;
         bool presentedDirect=false;
-        bool IsFlipPresentation() const { return flipModel; }
+        bool IsFlipPresentation() const { return false; }
         ~Backend() { ReleasePresentation(); }
         void ReleasePresentation()
         {
-            if(!swapChain&&!backBuffer&&!outputWindow) return;
+            if(!swapChain&&!backBuffer) return;
             if(context) context->OMSetRenderTargets(0,nullptr,nullptr);
             backBuffer.Reset();swapChain.Reset();
             if(context) context->Flush();
-            if(outputWindow&&IsWindow(outputWindow)&&GetParent(outputWindow)==presentWindow)
-                DestroyWindow(outputWindow);
-            outputWindow=presentWindow=nullptr;presentWidth=presentHeight=0;flipModel=false;
+            presentWindow=nullptr;presentWidth=presentHeight=0;hasPresented=false;
         }
         const std::string& Error() const { return error; }
         const std::wstring& Adapter() const { return adapter; }

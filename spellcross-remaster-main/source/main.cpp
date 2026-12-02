@@ -3378,7 +3378,13 @@ MainFrame::MainFrame(SpellMap* map, SpellData* spelldata):wxFrame(NULL, wxID_ANY
     canvas->SetBackgroundColour(spellcross_menu::Background());
     sizer->Add(canvas,1,wxEXPAND|wxALL,1);
     canvas->SetBackgroundStyle(wxBG_STYLE_PAINT);
+#ifdef _WIN32
+    // WS_EX_COMPOSITED may paint a cached GDI surface over the DXGI output.
+    // The fallback already draws a complete bitmap in a single operation.
+    canvas->SetDoubleBuffered(false);
+#else
     canvas->SetDoubleBuffered(true);
+#endif
     
 
     canvas->Bind(wxEVT_CLOSE_WINDOW,&MainFrame::OnClose,this);
@@ -7647,7 +7653,7 @@ void MainFrame::OnPaintCanvas(wxPaintEvent& event)
         spellcross_present::BuildLayers buildLayers;
 #if defined(_WIN32) && wxUSE_GRAPHICS_CONTEXT
         // Direct is the default Windows tactical GPU presentation in this branch.
-        // Real wx child HUD buttons and subforms stay above the DXGI child.
+        // Real wx child HUD buttons and subforms keep their original HWNDs.
         // The canvas-drawn overlays are rendered into small transparent CPU
         // layers and blended into the swap chain by the GPU before Present.
         if(spell_map->isGameMode()&&spellcross_display::Current().gpu_acceleration)
@@ -7738,7 +7744,7 @@ void MainFrame::OnPaintCanvas(wxPaintEvent& event)
         if(profiling && (renderResult==0||renderResult==SpellMap::DirectPresented))
             perf.Record(start,spellcross_perf::Clock::now());
         if(renderResult==SpellMap::DirectPresented)
-            return; // WM_PAINT validated; all canvas overlays are in the GPU frame.
+            return; // WM_PAINT validated; no GDI drawing over DXGI.
         SpellMap::ReleaseDirectPresentation();
         if (renderResult == 0)
             pdc.DrawBitmap(m_buffer,wxPoint(0,0));
