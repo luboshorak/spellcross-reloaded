@@ -23,11 +23,6 @@ int main()
     assert(HitModifier(false, true) == 30);
     assert(HitModifier(true, false) == -20);
     assert(HitModifier(true, true) == 10);
-    for (int score = 0; score <= 100; ++score)
-    {
-        assert(AITargetWeight(score, false) == score);
-        assert(AITargetWeight(score, true) == 2 * score);
-    }
     // Exhaustive valid strength combinations: no dead men revived.
     for (int maximum = 2; maximum <= 100; ++maximum)
         for (int active = 1; active <= maximum; ++active)

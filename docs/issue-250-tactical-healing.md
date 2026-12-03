@@ -21,12 +21,17 @@ The AI scoring routine 0xCA507 tests healing at 0xCA655, 0xCA69C,
 in LE object 3: file page base 0x116c00 plus 0x4584, 0x4588, 0x4590,
 0x459c and 0x45a8. The result is compared as a candidate score at
 0xBC5F1, 0xC0D24, 0xC4289 and stored in candidate records at 0xC4CC7.
-It is not a double-damage rule. Reloaded's candidate selector applies
-this factor to its positive weapon-effect score, preserves raw
-attack-defence ordering on ties and keeps existing legality,
-visibility and assigned-cohort priority. The complete retail AI
-score (health/wounds, special units and threat factors) is not
-reconstructed; target ranking is a bounded approximation.
+It is not a double-damage rule. The first #250 implementation applied
+this isolated factor to the positive AIGroupPairScore curve, causing
+observed excessive focus fire on healing companies. PR #254 removed
+that approximation. The combined follow-up reconstructs the complete
+target-value function and its weapon-effect input rather than restoring
+the isolated multiplier or inventing a new tuning factor.
+
+See [Retail AI target evaluation](original-tactical-ai-target-evaluation.md)
+for exact formulas, source addresses, runtime field mappings, tests and
+remaining integration boundaries. The verified +30/-20 hit modifier
+and temporary flag remain intact.
 
 ## Integration
 
@@ -59,7 +64,9 @@ reconstructed; target ranking is a bounded approximation.
 
 The standalone test covers the issue example, all single-member
 damage states, invalid/dead and no-wounds inputs, hit modifiers,
-target weight and all valid multi-member populations up to 100.
+and all valid multi-member populations up to 100. A wiring regression guards the whole-score AI selector against
+reintroducing a standalone healing target bonus while preserving the
+actual hit modifier.
 The retail integration regression checks AP, UI bar, repeat-heal
 guard, status round trip, phase refill and frozen/paralyzed/panic
 guards. Run the existing retail Windows integration harness with

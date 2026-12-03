@@ -37,6 +37,7 @@
 #include "game_controls.h"
 #include "game_autodeploy.h"
 #include "game_audio_settings.h"
+#include "tactical_movement_presentation.h"
 #include "game_dialogs.h"
 #include "mission_debrief_layout.h"
 #include <wx/slider.h>
@@ -3033,6 +3034,10 @@ bool MyApp::OnInit()
     // A fresh/portable config intentionally starts without one and should land
     // cleanly in the main menu instead of showing a bogus map-load error.
     spellcross_autodeploy::SetEnabled(ini.GetBoolValue("STATE", "autodeploy", false));
+    spellcross_tactical::movement::Set(false, spellcross_tactical::movement::FromConfig(
+        ini.GetLongValue("STATE", "movement_alliance", 2)));
+    spellcross_tactical::movement::Set(true, spellcross_tactical::movement::FromConfig(
+        ini.GetLongValue("STATE", "movement_other_side", 2)));
     wstring map_path = char2wstring(ini.GetValue("STATE","last_map",""));
     spell_map = new SpellMap();
     spell_map->SetReactionFireMode(
@@ -3125,6 +3130,8 @@ int MyApp::OnExit()
 
     // User preference, deliberately independent of campaign saves.
     ini.SetBoolValue("STATE", "autodeploy", spellcross_autodeploy::Enabled());
+    ini.SetLongValue("STATE", "movement_alliance", static_cast<long>(spellcross_tactical::movement::Current(false)));
+    ini.SetLongValue("STATE", "movement_other_side", static_cast<long>(spellcross_tactical::movement::Current(true)));
 
     // store sound/midi volumes
     if (spell_data && spell_data->sounds && spell_data->sounds->channels)

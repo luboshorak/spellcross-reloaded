@@ -580,6 +580,33 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("TryEnemyMoraleSpecialAction(enemy)", step)
         self.assertIn("SelectGroupAttackTarget(enemy, *group)", step)
 
+    def test_retail_target_evaluator_uses_whole_score_not_healing_priority(self):
+        selector = MAP.split("MapUnit* SpellMap::SelectGroupAttackTarget(", 1)[1].split(
+            "bool SpellMap::MoveEnemyToward", 1)[0]
+        self.assertNotIn("AITargetWeight", MAP)
+        self.assertNotIn("AIGroupPairScore(", selector)
+        for marker in ("effect.attack = enemy->GetAttack(target)", "effect.defence = target->GetDefence()",
+                       "effect.target_next_ap = target->GetMaxAP()", "effect.target_ap_per_shot = target->GetAPperFire()",
+                       "effect.ap_draining = enemy->unit->stealsActionPoints()", "retail::WeaponEffect(effect)",
+                       "value.counterattack = target->GetAttack(enemy)", "value.nominal = target->unit->cnt",
+                       "value.active = target->man", "value.wounded = target->wounded",
+                       "value.damage = target->damage_remainder", "value.healing = target->healing",
+                       "value.special_slot = target->spec_type == MapUnitType::SpecUnit",
+                       "value.commander = target->is_commander || target->formation_commander_mask != 0",
+                       "retail::TargetScore(base_effect, value)", "retail_target::BetterCandidate("):
+            self.assertIn(marker, selector)
+        self.assertLess(selector.index("if (!attackable(target))"), selector.index("const int score = target_score(target)"))
+        self.assertLess(selector.index("for (int id : group.alliance_target_members)"),
+                        selector.index("for (auto* target : units)"))
+        self.assertIn("if (best)\n        return best;", selector)
+        # Keep hit chance, movement allocation and group planning independent.
+        combat = (SOURCE / "spell_units.cpp").read_text(encoding="utf-8")
+        self.assertIn("HitModifier(healing, target->healing)", combat)
+        movement = MAP.split("MapUnit* SpellMap::SelectAllianceMovementTarget(", 1)[1].split(
+            "bool SpellMap::CanFormInitialEnemyAIGroup", 1)[0]
+        self.assertNotIn("TargetScore", movement)
+        self.assertNotIn("healing", movement)
+
     def test_retail_healing_fallback_preserves_order_and_retry_priority(self):
         step = MAP.split("bool SpellMap::EnemyTurnStep()", 1)[1].split(
             "// Does the defending SIDE currently see this tile?", 1)[0]

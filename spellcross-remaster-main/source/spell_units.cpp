@@ -1168,6 +1168,7 @@ MapUnit::MapUnit(MapUnit& obj,bool relink_event_trigger)
 
 	action_state = ACTION_STATE::IDLE;
 	move_state = MOVE_STATE::IDLE;
+	move_presentation_phase = 0;
 	attack_state = ATTACK_STATE::IDLE;
 	action_step = 0;
 	attack_target = NULL;

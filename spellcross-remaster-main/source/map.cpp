@@ -16,9 +16,10 @@
 #include "tactical_zoom.h"
 #include "tactical_range_input.h"
 #include "tactical_navigation_rules.h"
+#include "tactical_movement_presentation.h"
 #include "tactical_background_action_rules.h"
 #include "tactical_ai_group_rules.h"
-#include "tactical_healing_rules.h"
+#include "tactical_ai_target_rules.h"
 #include "tactical_reaction_fire_rules.h"
 #include "predator_blast_rules.h"
 #include "strategic_formation_bonus_rules.h"
@@ -6414,12 +6415,29 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
 						uint8_t* filter_unit = render_filter;
 						if (cursor_unit == unit && !use_view_mask)
 							filter_unit = terrain->filter.goldpal;
+                        int unit_x = mxx, unit_y = myy;
+                        // The sprite alone moves between tiles. Coordinates, hit tests,
+                        // AP, terrain occupancy and LOS remain at the committed tile.
+                        if (unit->move_state == MapUnit::MOVE_STATE::MOVE &&
+                            unit->move_presentation_phase > 0 &&
+                            unit->move_step < unit->move_nodes.size())
+                        {
+                            const auto next = unit->move_nodes[unit->move_step].pos;
+                            const int dst = ConvXY(next.x, next.y);
+                            if (dst >= 0 && dst < static_cast<int>(tiles.size()) && tiles[dst].L1)
+                            {
+                                const auto [sx, sy] = GetPosOrigin(unit->coor);
+                                const auto [dx, dy] = GetPosOrigin(next);
+                                unit_x += spellcross_tactical::movement::Offset(dx-sx, unit->move_presentation_phase);
+                                unit_y += spellcross_tactical::movement::Offset(dy-sy, unit->move_presentation_phase);
+                            }
+                        }
                         int top_y_ofs;
                         {
                             const spellcross_enhanced::ShadowCasterScope caster(
-                                myy+sid->y_ofs+sid->y_size/2,
+                                unit_y+sid->y_ofs+sid->y_size/2,
                                 visibleCasters&&litTile(mxy)&&!filter&&!filter_unit,!unit->unit->isAir());
-                            top_y_ofs = unit->Render(terrain, pic, pic_end, mxx, myy, pic_x_size, filter_unit, filter, sid, w_unit_hud);
+                            top_y_ofs = unit->Render(terrain, pic, pic_end, unit_x, unit_y, pic_x_size, filter_unit, filter, sid, w_unit_hud);
                         }
 
 						// store attack-target positions in buffer (for projectile trajectory calculation)
@@ -6458,7 +6476,7 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
 							if (frame)
                             {
                                 const spellcross_enhanced::ForegroundLayerScope overlay(spellcross_enhanced::PixelLayer::Overlay);
-								frame->Render(pic, pic_end, mxx, myy + top_y_ofs - pnm_sipka.anim->y_max - 8, pic_x_size, filter);
+								frame->Render(pic, pic_end, unit_x, unit_y + top_y_ofs - pnm_sipka.anim->y_max - 8, pic_x_size, filter);
                             }
 						}
 					}
@@ -8527,6 +8545,7 @@ int SpellMap::MoveUnit(MapXY target, bool reserve_one_shot)
 
     unit->move_state = MapUnit::MOVE_STATE::TURRET;
     unit->move_step = 0;
+    unit->move_presentation_phase = 0;
     unit->ClearDigLevel();
     unit->ResetTurnsCounter();
     ReleaseMap();
@@ -8983,6 +9002,7 @@ void SpellMap::StopGroupMoveCommand(bool stop_current_unit)
 			LockMap();
 			u->move_nodes.clear();
 			u->move_step = 0;
+			u->move_presentation_phase = 0;
 			u->move_state = MapUnit::MOVE_STATE::IDLE;
 			u->in_animation = nullptr;
 			u->frame = 0;
@@ -9131,6 +9151,7 @@ bool SpellMap::StartNextGroupMove()
 		LockMap();
 		u->move_nodes.clear();
 		u->move_step = 0;
+		u->move_presentation_phase = 0;
 		for (int i = 1; i <= last; ++i)
 			u->move_nodes.push_back(path[i]);
 		u->move_state = MapUnit::MOVE_STATE::TURRET;
@@ -9236,6 +9257,7 @@ bool SpellMap::StartMove_NoRangeCheck(MapUnit* unit, MapXY target)
     // clear last move
     unit->move_state = MapUnit::MOVE_STATE::IDLE;
     unit->move_nodes.clear();
+    unit->move_presentation_phase = 0;
 
     if (!target.IsSelected())
         return(false);
@@ -9260,6 +9282,7 @@ bool SpellMap::StartMoveOnPreparedPath(MapUnit* unit, const std::vector<AStarNod
     unit->move_nodes.assign(path.begin() + 1, path.end());
     unit->move_state = MapUnit::MOVE_STATE::TURRET;
     unit->move_step = 0;
+    unit->move_presentation_phase = 0;
     unit->ClearDigLevel();
     unit->ResetTurnsCounter();
     return true;
@@ -11386,35 +11409,66 @@ MapUnit* SpellMap::SelectGroupAttackTarget(MapUnit* enemy, const AITacticalGroup
         return false;
     };
 
-    // Resolve the best legal matchup inside the assigned cohort first.
-    if (group.alliance_target_members.empty() && attackable(preferred))
+    // Retail direct-fire selection 0xC425E..0xC4292 uses the COMPLETE
+    // 0xCA2C1 -> 0xCA507 evaluator. Keep the existing group assignment
+    // and legal/known target gates; this is shot selection, not global
+    // movement allocation or a rewrite of 0xCB843 group strength.
+    auto target_score = [&](MapUnit* target) -> int
+    {
+        namespace retail = spellcross_tactical::retail_target;
+        retail::EffectInput effect;
+        effect.attack = enemy->GetAttack(target);
+        effect.defence = target->GetDefence(); // base effective defence, no dig bonus
+        effect.disabled = enemy->paralyze_turns > 0 || enemy->freeze_turns > 0;
+        effect.ap_draining = enemy->unit->stealsActionPoints();
+        // Retail subtracts pending stolen AP from max AP here (0x43E534).
+        // SR does not track that separate next-phase debt yet. Do not
+        // mistake current spent AP (especially healing) for stolen AP.
+        effect.target_next_ap = target->GetMaxAP();
+        effect.target_ap_per_shot = target->GetAPperFire();
+        effect.fire_bonus = enemy->unit->hasFireAttack() && target->unit->isFireSensitive();
+        if (effect.attack > 0 && !effect.disabled && !effect.ap_draining)
+        {
+            // 0xAB7C1..0xAB857: one 0..5 roll with the difficulty/side sign.
+            if (GetGameDifficulty() == GameDifficulty::HARD)
+                effect.difficulty_adjustment = std::rand() % 6;
+            else if (GetGameDifficulty() == GameDifficulty::EASY)
+                effect.difficulty_adjustment = -(std::rand() % 6);
+        }
+        const int base_effect = retail::WeaponEffect(effect);
+        if (base_effect <= 0)
+            return 0;
+        retail::TargetInput value;
+        value.type = target->unit->type_id;
+        value.nominal = target->unit->cnt;
+        value.active = target->man;
+        value.wounded = target->wounded;
+        value.damage = target->damage_remainder;
+        value.counterattack = target->GetAttack(enemy);
+        value.defence = target->GetDefence();
+        value.healing = target->healing;
+        // Retail slots 48/49 are reserved for the two SpecUnits; SR IDs
+        // can be remapped, so use their semantic type, not arbitrary IDs.
+        value.special_slot = target->spec_type == MapUnitType::SpecUnit;
+        value.commander = target->is_commander || target->formation_commander_mask != 0;
+        return retail::TargetScore(base_effect, value);
+    };
+
+    // Preserve a scripted/pinned target when there is no assigned cohort.
+    if (group.alliance_target_members.empty() && attackable(preferred) &&
+        target_score(preferred) > 0)
         return preferred;
 
     MapUnit* best = nullptr;
-    int best_priority = INT_MIN;
-    int best_effect = INT_MIN;
-    double best_dist = 1e30;
+    int best_score = 0;
     auto consider = [&](MapUnit* target) {
         if (!attackable(target))
             return;
-        const int attack = enemy->GetAttack(target);
-        const int defence = target->GetDefence();
-        const int effect = attack - defence;
-        // EN DOS 0xca507 weights a healing target by 2.0 in all five
-        // scoring branches. Use the existing monotonic positive weapon
-        // score, retaining raw delta as tie-breaker to preserve the
-        // non-healing matchup order. The entire retail AI estimator is
-        // not reconstructed here; this is target priority, not damage.
-        const int priority = spellcross_tactical::healing::AITargetWeight(
-            spellcross_tactical::AIGroupPairScore(attack, defence), target->healing);
-        const double dist = enemy->coor.Distance(target->coor);
-        if (!best || priority > best_priority || (priority == best_priority &&
-            (effect > best_effect || (effect == best_effect &&
-            (dist < best_dist || (dist == best_dist && target->id < best->id))))))
+        const int score = target_score(target);
+        if (spellcross_tactical::retail_target::BetterCandidate(
+            score, target->id, best_score, best ? best->id : INT_MAX))
         {
-            best_priority = priority;
-            best_effect = effect;
-            best_dist = dist;
+            best_score = score;
             best = target;
         }
     };
@@ -16627,6 +16681,7 @@ int SpellMap::Tick()
 		mover->PlayStop();
 		mover->move_nodes.clear();
 		mover->move_step = 0;
+		mover->move_presentation_phase = 0;
 		mover->move_state = MapUnit::MOVE_STATE::IDLE;
 		mover->in_animation = nullptr;
 		mover->frame = 0;
@@ -16806,12 +16861,14 @@ int SpellMap::Tick()
 
 					unit->move_state = MapUnit::MOVE_STATE::MOVE;
 					unit->move_step = 0;
+					unit->move_presentation_phase = 0;
 				}
 				else
 				{
 					// no turret: skip step
 					unit->move_state = MapUnit::MOVE_STATE::MOVE;
 					unit->move_step = 0;
+					unit->move_presentation_phase = 0;
 				}
 
 			}
@@ -16827,8 +16884,34 @@ int SpellMap::Tick()
 				{
 					const bool presented_before_step = movement_visible_to_player(unit);
 					const size_t event_count_before_step = event_list.size();
+                    if (unit->move_step >= unit->move_nodes.size())
+                    {
+                        abort_blocked_movement(unit);
+                        break;
+                    }
+                    const auto next_pos = unit->move_nodes[unit->move_step];
+                    // Only interpolate between two currently visible enemy tiles.
+                    // Hidden crossings keep the existing fast logical path and
+                    // must not leak direction, destination or sound to the player.
+                    bool destination_visible = true;
+                    if (unit->is_enemy && isGameMode())
+                    {
+                        const int destination_index = ConvXY(next_pos.pos.x, next_pos.pos.y);
+                        unit_view->ResultLock(true);
+                        destination_visible = destination_index >= 0 &&
+                            static_cast<size_t>(destination_index) < unit_view->view.size() &&
+                            unit_view->view[destination_index] == 2;
+                        unit_view->ResultLock(false);
+                    }
+                    const auto mode = spellcross_tactical::movement::Current(unit->is_enemy);
+                    const bool interpolate = spellcross_tactical::movement::ShouldInterpolate(
+                        mode, isGameMode(), presented_before_step &&
+                        (!unit->is_enemy || (!unit->hide && unit->is_visible == 2)),
+                        destination_visible);
+                    if (interpolate && !tick_30ms)
+                        break;
 
-				if (unit->move_step == 0)
+				if (unit->move_step == 0 && unit->move_presentation_phase == 0)
 				{
 					// first step:
 
@@ -16857,13 +16940,39 @@ int SpellMap::Tick()
 				if (unit->move_step)
 					ap_prev = unit->move_nodes[unit->move_step - 1].g_cost;
 
-				const auto next_pos = unit->move_nodes[unit->move_step];
 				if (!movement_tile_is_free(unit, next_pos.pos))
 				{
 					// Stop before spending AP or overwriting an occupied tile.
 					abort_blocked_movement(unit);
 					break;
 				}
+                // Presentation progresses independently of the real tile step.
+                // Recheck occupancy every substep; commit exactly once at arrival.
+                if (interpolate)
+                {
+                    unit->move_presentation_phase = spellcross_tactical::movement::Advance(
+                        unit->move_presentation_phase, mode);
+                    if (unit->move_presentation_phase < spellcross_tactical::movement::TilePhase)
+                    {
+                        const double direction = this_pos.Angle(next_pos.pos);
+                        auto* base = unit->unit->gr_base;
+                        if (base->anim.frames)
+                        {
+                            if (unit->in_animation != base)
+                            {
+                                unit->in_animation = base;
+                                unit->frame = -1;
+                            }
+                            unit->azimuth = base->GetAnimAzim(direction);
+                            unit->frame = (unit->frame + 1) % base->anim.frames;
+                        }
+                        else
+                            unit->azimuth = base->GetStaticAzim(direction);
+                        unit->azimuth_turret = unit->azimuth;
+                        break;
+                    }
+                }
+                unit->move_presentation_phase = 0;
 				++unit->move_step;
 
 				HaltUnitRanging(true);
@@ -16950,6 +17059,7 @@ int SpellMap::Tick()
 					unit->move_state = MapUnit::MOVE_STATE::IDLE;
 					unit->move_nodes.clear();
 					unit->move_step = 0;
+					unit->move_presentation_phase = 0;
 					unit->was_moved = true; // this will force range recalculation
 
 					// stop move sound (async - this is just flag to shut donw in next sound frame)
