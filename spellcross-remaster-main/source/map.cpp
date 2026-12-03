@@ -148,7 +148,7 @@ namespace
 namespace scsave
 {
 	static constexpr uint32_t MAGIC = 0x56435353; // 'SSCV'
-	static constexpr uint32_t VERSION = 8;
+	static constexpr uint32_t VERSION = 9;
 
 	template<typename T>
 	inline void write(std::ostream& os, const T& v)
@@ -257,6 +257,8 @@ static void scsave_write_unit(std::ostream& os, SpellData* data, MapUnit* u, Spe
 	scsave::write(os, (int32_t)u->panic_turns);
 	scsave::write(os, (int32_t)u->paralyze_turns);
 	scsave::write(os, (int32_t)u->freeze_turns);
+	// v9: healing vulnerability survives save/Continue until own AP refill.
+	scsave::write(os, (uint8_t)(u->healing ? 1 : 0));
 
 	scsave::write(os, (uint8_t)u->is_active);
 	scsave::write(os, (uint8_t)u->is_enemy);
@@ -313,6 +315,7 @@ static bool scsave_read_unit(std::istream& is, uint32_t version, SpellMap* map, 
 	int32_t dig_lvl = 0, dig_turns = 0, idle_turns = 0;
 	double morale = 100.0;
 	int32_t panic_turns = 0, paralyze_turns = 0, freeze_turns = 0;
+	uint8_t healing = 0;
 	uint8_t is_active = 0, is_enemy = 0, hide = 0, was_moved = 0, is_event = 0, was_seen = 0;
 	int32_t is_visible = 0;
 	uint8_t radar_up = 0;
@@ -348,6 +351,8 @@ static bool scsave_read_unit(std::istream& is, uint32_t version, SpellMap* map, 
 		if (!scsave::read(is, morale) || !scsave::read(is, panic_turns) ||
 			!scsave::read(is, paralyze_turns) || !scsave::read(is, freeze_turns)) return false;
 	}
+
+	if (version >= 9 && !scsave::read(is, healing)) return false;
 
 	if (!scsave::read(is, is_active) || !scsave::read(is, is_enemy) || !scsave::read(is, hide) || !scsave::read(is, was_moved) ||
 		!scsave::read(is, is_event) || !scsave::read(is, was_seen) || !scsave::read(is, is_visible)) return false;
@@ -411,6 +416,7 @@ static bool scsave_read_unit(std::istream& is, uint32_t version, SpellMap* map, 
 	u->panic_turns = (std::clamp)((int)panic_turns, 0, 2);
 	u->paralyze_turns = (std::max)(0, (int)paralyze_turns);
 	u->freeze_turns = (std::max)(0, (int)freeze_turns);
+	u->healing = healing != 0 && u->man > 0;
 
 	u->is_active = is_active;
 	u->is_enemy = is_enemy;
@@ -8852,9 +8858,7 @@ bool SpellMap::CanQuickHealUnit(MapUnit* u)
     if (!CanQuickSelectUnit(u) ||
         (IsGroupMode() ? !IsUnitInActiveGroup(u) : u != GetSelectedUnit()))
         return false;
-    return u->unit->bonuses && !IsUnitBusy(u) &&
-        !u->panic_turns && !u->paralyze_turns && !u->freeze_turns &&
-        u->GetMaxAP() > 0 && u->HasMaxAP() && u->HasWounded();
+    return u->CanHeal();
 }
 
 int SpellMap::CountQuickHealUnits()
@@ -13866,7 +13870,8 @@ int SpellMap::RenderHUD(uint8_t* buf, uint8_t* buf_end, int buf_x_size, MapXY* c
 	// can unit heal?
 	int can_heal = 0;
 	if (hud_selected_unit)
-		can_heal = hud_selected_unit->HasMaxAP() && hud_selected_unit->HasWounded();
+		can_heal = !hud_selected_unit->is_enemy && hud_selected_unit->isActive() &&
+			hud_selected_unit->CanHeal();
 
 	// modify HUD buttons?
 	int state_changed = isRenderSurfModified() || cursor_unit != last_cursor_unit || hud_selected_unit != last_selected_unit || hud_enabled != last_hud_state ||
@@ -14052,13 +14057,15 @@ void SpellMap::OnHUDswitchEndTurn()
 // heal unit HUD button pressed
 void SpellMap::OnHUDhealUnit()
 {
-	if (group_move_active || enemy_turn_running || panic_turn_running || reaction_fire_active || !reaction_fire_queue.empty())
+	if (!isGameMode() || deployment_mode || group_move_active || enemy_turn_running ||
+		panic_turn_running || reaction_fire_active || !reaction_fire_queue.empty() ||
+		IsQuickGroupActionRunning())
 		return;
 	auto unit = GetSelectedUnit();
-	if (!unit)
+	if (!unit || unit->is_enemy || !unit->isActive() || !unit->CanHeal())
 		return;
-	unit->Heal();
-	InvalidateHUDbuttons();
+	if (unit->Heal() > 0)
+		RefreshIndividualUnitControls();
 }
 // turret toggle HUD button pressed
 void SpellMap::OnHUDturretToggle()

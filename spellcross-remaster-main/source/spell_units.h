@@ -528,6 +528,8 @@ public:
 	// single-man vehicle/monster this is its 0..999 accumulated damage; for
 	// multi-man units it carries fractional casualty effect between shots.
 	int damage_remainder;
+	// Retail status 0x40: persists through the opposing phase until our AP refill.
+	bool healing = false;
 	// Difficulty experience normalization is applied once when an OS unit
 	// actually enters the battle.
 	bool difficulty_adjusted;
@@ -717,6 +719,7 @@ public:
 	int GetAPperFire();
 	int CanSpecAction();
 	int HasWounded();
+	bool CanHeal();
 	int Heal();
 	int ResetHealth();
 	int UpdateDigLevel();
