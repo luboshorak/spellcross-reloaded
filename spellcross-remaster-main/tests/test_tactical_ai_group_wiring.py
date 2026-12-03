@@ -22,7 +22,9 @@ class TacticalAIGroupWiring(unittest.TestCase):
                          [(name, str(i)) for i, name in enumerate(names)])
 
     def test_legacy_group_payload_layout_and_refresh(self):
-        self.assertIn("static constexpr uint32_t VERSION = 8;", MAP)
+        self.assertIn("static constexpr uint32_t VERSION = 9;", MAP)
+        self.assertIn("if (version >= 9 && !scsave::read(is, healing)) return false;", MAP)
+        self.assertIn("if (ver >= 8)", MAP)  # v8 group layout remains readable
         _, writer, reader = MAP.split(GROUP_STATE, 2)
         writer = writer.split("return", 1)[0]
         self.assertEqual(re.findall(r"scsave::write(?:_string)?\(f, ([^;]+)\);", writer), [

@@ -18,6 +18,7 @@
 #include "tactical_navigation_rules.h"
 #include "tactical_background_action_rules.h"
 #include "tactical_ai_group_rules.h"
+#include "tactical_healing_rules.h"
 #include "tactical_reaction_fire_rules.h"
 #include "predator_blast_rules.h"
 #include "strategic_formation_bonus_rules.h"
@@ -11429,16 +11430,28 @@ MapUnit* SpellMap::SelectGroupAttackTarget(MapUnit* enemy, const AITacticalGroup
         return preferred;
 
     MapUnit* best = nullptr;
+    int best_priority = INT_MIN;
     int best_effect = INT_MIN;
     double best_dist = 1e30;
     auto consider = [&](MapUnit* target) {
         if (!attackable(target))
             return;
-        const int effect = enemy->GetAttack(target) - target->GetDefence();
+        const int attack = enemy->GetAttack(target);
+        const int defence = target->GetDefence();
+        const int effect = attack - defence;
+        // EN DOS 0xca507 weights a healing target by 2.0 in all five
+        // scoring branches. Use the existing monotonic positive weapon
+        // score, retaining raw delta as tie-breaker to preserve the
+        // non-healing matchup order. The entire retail AI estimator is
+        // not reconstructed here; this is target priority, not damage.
+        const int priority = spellcross_tactical::healing::AITargetWeight(
+            spellcross_tactical::AIGroupPairScore(attack, defence), target->healing);
         const double dist = enemy->coor.Distance(target->coor);
-        if (!best || effect > best_effect || (effect == best_effect &&
-            (dist < best_dist || (dist == best_dist && target->id < best->id))))
+        if (!best || priority > best_priority || (priority == best_priority &&
+            (effect > best_effect || (effect == best_effect &&
+            (dist < best_dist || (dist == best_dist && target->id < best->id))))))
         {
+            best_priority = priority;
             best_effect = effect;
             best_dist = dist;
             best = target;
