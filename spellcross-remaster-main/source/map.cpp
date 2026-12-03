@@ -6423,7 +6423,7 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
                             unit->move_step < unit->move_nodes.size())
                         {
                             const auto next = unit->move_nodes[unit->move_step].pos;
-                            const int dst = ConvXY(next);
+                            const int dst = ConvXY(next.x, next.y);
                             if (dst >= 0 && dst < static_cast<int>(tiles.size()) && tiles[dst].L1)
                             {
                                 const auto [sx, sy] = GetPosOrigin(unit->coor);
@@ -16865,7 +16865,7 @@ int SpellMap::Tick()
                     bool destination_visible = true;
                     if (unit->is_enemy && isGameMode())
                     {
-                        const int destination_index = ConvXY(next_pos.pos);
+                        const int destination_index = ConvXY(next_pos.pos.x, next_pos.pos.y);
                         unit_view->ResultLock(true);
                         destination_visible = destination_index >= 0 &&
                             static_cast<size_t>(destination_index) < unit_view->view.size() &&

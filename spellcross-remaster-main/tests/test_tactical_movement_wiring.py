@@ -12,6 +12,8 @@ class MovementPresentation(unittest.TestCase):
         code = code.split("// === UNIT ATTACK ===", 1)[0]
         self.assertIn("Current(unit->is_enemy)", code)
         self.assertIn("destination_visible", code)
+        self.assertIn("ConvXY(next_pos.pos.x, next_pos.pos.y)", code)
+        self.assertIn("ConvXY(next.x, next.y)", read("source/map.cpp"))
         self.assertLess(code.index("movement_tile_is_free(unit, next_pos.pos)"),
                         code.index("movement::Advance"))
         self.assertLess(code.index("movement::Advance"), code.index("++unit->move_step"))
