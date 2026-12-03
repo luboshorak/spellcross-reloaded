@@ -623,6 +623,8 @@ public:
 	vector<AStarNode> move_nodes;
 	MOVE_STATE move_state;
 	int move_step;
+	// Transient sprite-only interpolation. Never serialized as a tactical coordinate.
+	int move_presentation_phase = 0;
 	int isMoving() { return(move_state != MOVE_STATE::IDLE); };
 	FSU_resource* in_animation;
 	int azimuth;

@@ -3,6 +3,7 @@
 #include "../game_controls.h"
 #include "../game_autodeploy.h"
 #include "../game_audio_settings.h"
+#include "../tactical_movement_options.h"
 #include "../game_dialogs.h"
 #include "form_about.h"
 #include "app_identity.h"
@@ -283,6 +284,7 @@ FormMainMenu::FormMainMenu(wxPanel* parent,
     auto* optMenu = new wxMenu();
     optMenu->Append(ID_MMENU_OPTIONS_AUDIO, spellcross_ui_locale::Tr("menu.home.audio", "&Audio...\tCtrl+A"));
     optMenu->Append(ID_MMENU_OPTIONS_SCREEN, spellcross_ui_locale::Tr("menu.home.screen", "&Screen...\tCtrl+S"));
+    spellcross_movement_ui::AddMenu(optMenu, form);
     optMenu->AppendCheckItem(ID_MMENU_OPTIONS_AUTODEPLOY,
         spellcross_ui_locale::Tr("menu.autodeploy", "&Autodeploy"),
         spellcross_ui_locale::Tr("menu.autodeploy_help",

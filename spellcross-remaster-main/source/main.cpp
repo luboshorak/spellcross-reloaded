@@ -37,6 +37,7 @@
 #include "game_controls.h"
 #include "game_autodeploy.h"
 #include "game_audio_settings.h"
+#include "tactical_movement_options.h"
 #include "game_dialogs.h"
 #include "mission_debrief_layout.h"
 #include <wx/slider.h>
@@ -3033,6 +3034,10 @@ bool MyApp::OnInit()
     // A fresh/portable config intentionally starts without one and should land
     // cleanly in the main menu instead of showing a bogus map-load error.
     spellcross_autodeploy::SetEnabled(ini.GetBoolValue("STATE", "autodeploy", false));
+    spellcross_tactical::movement::Set(false, spellcross_tactical::movement::FromConfig(
+        ini.GetLongValue("STATE", "movement_alliance", 2)));
+    spellcross_tactical::movement::Set(true, spellcross_tactical::movement::FromConfig(
+        ini.GetLongValue("STATE", "movement_other_side", 2)));
     wstring map_path = char2wstring(ini.GetValue("STATE","last_map",""));
     spell_map = new SpellMap();
     spell_map->SetReactionFireMode(
@@ -3125,6 +3130,8 @@ int MyApp::OnExit()
 
     // User preference, deliberately independent of campaign saves.
     ini.SetBoolValue("STATE", "autodeploy", spellcross_autodeploy::Enabled());
+    ini.SetLongValue("STATE", "movement_alliance", static_cast<long>(spellcross_tactical::movement::Current(false)));
+    ini.SetLongValue("STATE", "movement_other_side", static_cast<long>(spellcross_tactical::movement::Current(true)));
 
     // store sound/midi volumes
     if (spell_data && spell_data->sounds && spell_data->sounds->channels)
@@ -3312,6 +3319,7 @@ MainFrame::MainFrame(SpellMap* map, SpellData* spelldata):wxFrame(NULL, wxID_ANY
     wxMenu* menuOptions = new wxMenu;
     menuOptions->Append(ID_OptionsAudio, spellcross_ui_locale::Tr("menu.audio", "&Audio..."), spellcross_ui_locale::Tr("menu.audio_help", "Audio volume settings"));
     menuOptions->Append(ID_OptionsScreen, spellcross_ui_locale::Tr("menu.screen", "&Screen..."), spellcross_ui_locale::Tr("menu.screen_help", "Brightness settings"));
+    spellcross_movement_ui::AddMenu(menuOptions, this);
     auto* menuDifficulty = new wxMenu;
     const bool englishDifficultyMenu = spell_data && spell_data->units && spell_data->units->IsEnglish();
     // Original Czech UI: Easy / Normal / Hard.  Original English UI contains
