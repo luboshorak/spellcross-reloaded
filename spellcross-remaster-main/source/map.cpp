@@ -19,7 +19,7 @@
 #include "tactical_movement_presentation.h"
 #include "tactical_background_action_rules.h"
 #include "tactical_ai_group_rules.h"
-#include "tactical_healing_rules.h"
+#include "tactical_ai_target_rules.h"
 #include "tactical_reaction_fire_rules.h"
 #include "predator_blast_rules.h"
 #include "strategic_formation_bonus_rules.h"
@@ -11409,35 +11409,66 @@ MapUnit* SpellMap::SelectGroupAttackTarget(MapUnit* enemy, const AITacticalGroup
         return false;
     };
 
-    // Resolve the best legal matchup inside the assigned cohort first.
-    if (group.alliance_target_members.empty() && attackable(preferred))
+    // Retail direct-fire selection 0xC425E..0xC4292 uses the COMPLETE
+    // 0xCA2C1 -> 0xCA507 evaluator. Keep the existing group assignment
+    // and legal/known target gates; this is shot selection, not global
+    // movement allocation or a rewrite of 0xCB843 group strength.
+    auto target_score = [&](MapUnit* target) -> int
+    {
+        namespace retail = spellcross_tactical::retail_target;
+        retail::EffectInput effect;
+        effect.attack = enemy->GetAttack(target);
+        effect.defence = target->GetDefence(); // base effective defence, no dig bonus
+        effect.disabled = enemy->paralyze_turns > 0 || enemy->freeze_turns > 0;
+        effect.ap_draining = enemy->unit->stealsActionPoints();
+        // Retail subtracts pending stolen AP from max AP here (0x43E534).
+        // SR does not track that separate next-phase debt yet. Do not
+        // mistake current spent AP (especially healing) for stolen AP.
+        effect.target_next_ap = target->GetMaxAP();
+        effect.target_ap_per_shot = target->GetAPperFire();
+        effect.fire_bonus = enemy->unit->hasFireAttack() && target->unit->isFireSensitive();
+        if (effect.attack > 0 && !effect.disabled && !effect.ap_draining)
+        {
+            // 0xAB7C1..0xAB857: one 0..5 roll with the difficulty/side sign.
+            if (GetGameDifficulty() == GameDifficulty::HARD)
+                effect.difficulty_adjustment = std::rand() % 6;
+            else if (GetGameDifficulty() == GameDifficulty::EASY)
+                effect.difficulty_adjustment = -(std::rand() % 6);
+        }
+        const int base_effect = retail::WeaponEffect(effect);
+        if (base_effect <= 0)
+            return 0;
+        retail::TargetInput value;
+        value.type = target->unit->type_id;
+        value.nominal = target->unit->cnt;
+        value.active = target->man;
+        value.wounded = target->wounded;
+        value.damage = target->damage_remainder;
+        value.counterattack = target->GetAttack(enemy);
+        value.defence = target->GetDefence();
+        value.healing = target->healing;
+        // Retail slots 48/49 are reserved for the two SpecUnits; SR IDs
+        // can be remapped, so use their semantic type, not arbitrary IDs.
+        value.special_slot = target->spec_type == MapUnitType::SpecUnit;
+        value.commander = target->is_commander || target->formation_commander_mask != 0;
+        return retail::TargetScore(base_effect, value);
+    };
+
+    // Preserve a scripted/pinned target when there is no assigned cohort.
+    if (group.alliance_target_members.empty() && attackable(preferred) &&
+        target_score(preferred) > 0)
         return preferred;
 
     MapUnit* best = nullptr;
-    int best_priority = INT_MIN;
-    int best_effect = INT_MIN;
-    double best_dist = 1e30;
+    int best_score = 0;
     auto consider = [&](MapUnit* target) {
         if (!attackable(target))
             return;
-        const int attack = enemy->GetAttack(target);
-        const int defence = target->GetDefence();
-        const int effect = attack - defence;
-        // EN DOS 0xca507 weights a healing target by 2.0 in all five
-        // scoring branches. Use the existing monotonic positive weapon
-        // score, retaining raw delta as tie-breaker to preserve the
-        // non-healing matchup order. The entire retail AI estimator is
-        // not reconstructed here; this is target priority, not damage.
-        const int priority = spellcross_tactical::healing::AITargetWeight(
-            spellcross_tactical::AIGroupPairScore(attack, defence), target->healing);
-        const double dist = enemy->coor.Distance(target->coor);
-        if (!best || priority > best_priority || (priority == best_priority &&
-            (effect > best_effect || (effect == best_effect &&
-            (dist < best_dist || (dist == best_dist && target->id < best->id))))))
+        const int score = target_score(target);
+        if (spellcross_tactical::retail_target::BetterCandidate(
+            score, target->id, best_score, best ? best->id : INT_MAX))
         {
-            best_priority = priority;
-            best_effect = effect;
-            best_dist = dist;
+            best_score = score;
             best = target;
         }
     };

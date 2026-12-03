@@ -24,6 +24,7 @@ on:
       - 'spellcross-remaster-main/source/strategic_unit_timer_rules.h'
       - 'spellcross-remaster-main/source/unit_health_display.h'
       - 'spellcross-remaster-main/source/tactical_healing_rules.h'
+      - 'spellcross-remaster-main/source/tactical_ai_target_rules.h'
       - 'spellcross-remaster-main/source/tactical_movement_presentation.h'
       - 'spellcross-remaster-main/source/forms/form_map_options.cpp'
       - 'spellcross-remaster-main/source/forms/form_map_options.h'
@@ -74,6 +75,12 @@ jobs:
             spellcross-remaster-main/tests/test_tactical_movement_presentation.cpp \
             -o /tmp/spellcross-tactical-movement-test
           /tmp/spellcross-tactical-movement-test
+      - name: Compile and test original AI target evaluator (#250 follow-up)
+        run: |
+          c++ -std=c++23 -O0 -g -Wall -Wextra -pedantic \
+            spellcross-remaster-main/tests/test_tactical_ai_target_rules.cpp \
+            -o /tmp/spellcross-ai-target-test
+          /tmp/spellcross-ai-target-test
       - name: Compile and test original tactical healing (#250)
         run: |
           c++ -std=c++23 -O0 -g -Wall -Wextra -pedantic \

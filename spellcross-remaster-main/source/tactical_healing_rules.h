@@ -27,10 +27,4 @@ constexpr int HitModifier(bool attacker_healing, bool target_healing)
     return (target_healing ? 30 : 0) - (attacker_healing ? 20 : 0);
 }
 
-// EN 0xCA655/0xCA69C/0xCA796/0xCA81A/0xCA89B: positive AI
-// target-selection weight, not a multiplier of actual combat damage.
-constexpr int AITargetWeight(int positive_score, bool target_healing)
-{
-    return target_healing ? 2 * positive_score : positive_score;
-}
 }
