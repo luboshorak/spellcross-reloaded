@@ -580,6 +580,20 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("TryEnemyMoraleSpecialAction(enemy)", step)
         self.assertIn("SelectGroupAttackTarget(enemy, *group)", step)
 
+    def test_retail_healing_fallback_preserves_order_and_retry_priority(self):
+        step = MAP.split("bool SpellMap::EnemyTurnStep()", 1)[1].split(
+            "// Does the defending SIDE currently see this tile?", 1)[0]
+        self.assertLess(step.index("AIGroupOrder::WAIT_CONTACT"),
+                        step.index("const auto try_idle_heal"))
+        self.assertLess(step.index("StartAttack_NoHUD(enemy, attack_target)"),
+                        step.index("const auto try_idle_heal"))
+        self.assertIn("kamikaze || group->order == AIGroupOrder::SUICIDE_DEFENCE", step)
+        self.assertIn("!enemy->CanHeal()", step)
+        self.assertIn("const int recovered = enemy->Heal()", step)
+        self.assertLess(step.index("if (moved)"), step.rindex("try_idle_heal();"))
+        self.assertRegex(step, r"ai_deferred_advances.push_back\(\{[\s\S]*?"
+                               r"\}\);\s*\}\s*else\s*try_idle_heal\(\);")
+
     def test_initial_short_route_is_scoped_to_new_normal_ground_groups(self):
         route = MAP.split("bool SpellMap::CanFormInitialEnemyAIGroup(", 1)[1].split(
             "void SpellMap::BuildEnemyAIGroups()", 1)[0]

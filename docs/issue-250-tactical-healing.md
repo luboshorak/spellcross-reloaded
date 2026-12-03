@@ -43,8 +43,17 @@ reconstructed; target ranking is a bounded approximation.
   live/event unit serializer. v1–v8 load with healing false, preserving
   the v8 numbered-group layout. An older executable cannot read v9.
 - Strategic victory recovery (#155) is intentionally unchanged.
-- AI's autonomous decision to heal is not yet decoded; do not invent
-  a new AI healing policy from the dispatcher call alone.
+- AI action 4 is dispatched to Heal at 0x54DDE (decision call at
+  0x54B95). The remaining-company fallback at 0xC3DEE..0xC3E08
+  checks wounds or fractional damage and returns action 4.
+  Reloaded uses a conservative idle fallback after legal attack,
+  special action and movement attempts; static defenders can heal
+  without moving, while dormant and kamikaze/suicide orders stay
+  intact. Pending movement retries take precedence. Shared CanHeal
+  requires full AP and valid wounds/repairable damage.
+  Earlier probabilistic AI branches around 0xBD5FB and 0xBE61D
+  have not been fully mapped to the retail order system, so this is
+  not a complete reconstruction of autonomous heal selection.
 
 ## Verification
 

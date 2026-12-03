@@ -1074,7 +1074,7 @@ int SpellMap::SaveGameStateToFile(const std::wstring& path)
 	// Header
 	f << "{\n";
 	f << "  \"format\": \"spellcross_map_editor_save\",\n";
-	f << "  \"version\": 8,\n";
+	f << "  \"version\": " << scsave::VERSION << ",\n";
 	f << "  \"map_path\": \"" << wstring2string(GetTopPath()) << "\",\n";
 	f << "  \"note\": \"Binary payload follows after marker\",\n";
 	f << "  \"payload\": \"__BINARY__\"\n";
@@ -12847,10 +12847,26 @@ bool SpellMap::EnemyTurnStep()
             return true;
         }
 
+        // Retail AI's action dispatcher (0x54B95/0x54DDE) accepts heal
+        // action 4; the remaining-company fallback at 0xC3DEE..0xC3E08
+        // selects it when wounds/damage remain. Preserve current orders and
+        // movement retries: heal only when ordinary actions are exhausted.
+        const auto try_idle_heal = [&]()
+        {
+            if (kamikaze || group->order == AIGroupOrder::SUICIDE_DEFENCE ||
+                !enemy->CanHeal())
+                return;
+            const int recovered = enemy->Heal();
+            if (recovered > 0)
+                spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
+                    "AI heal company=%d recovered=%d", enemy->id, recovered);
+        };
+
         // Original fixed defence orders hold ground.  They still attack above.
         if (group->order == AIGroupOrder::SUICIDE_DEFENCE ||
             group->order == AIGroupOrder::STATIC_DEFENCE)
         {
+            try_idle_heal();
             ++enemy_turn_idx;
             continue;
         }
@@ -13004,6 +13020,8 @@ bool SpellMap::EnemyTurnStep()
                 group->target_unit_id, group->target_group_id, group->target_point_index,
                 group->phase_motion_revision});
         }
+        else
+            try_idle_heal();
         ++enemy_turn_idx;
     }
 
