@@ -21,12 +21,25 @@ The AI scoring routine 0xCA507 tests healing at 0xCA655, 0xCA69C,
 in LE object 3: file page base 0x116c00 plus 0x4584, 0x4588, 0x4590,
 0x459c and 0x45a8. The result is compared as a candidate score at
 0xBC5F1, 0xC0D24, 0xC4289 and stored in candidate records at 0xC4CC7.
-It is not a double-damage rule. Reloaded's candidate selector applies
-this factor to its positive weapon-effect score, preserves raw
-attack-defence ordering on ties and keeps existing legality,
-visibility and assigned-cohort priority. The complete retail AI
-score (health/wounds, special units and threat factors) is not
-reconstructed; target ranking is a bounded approximation.
+It is not a double-damage rule. The first #250 implementation applied
+this isolated factor to the positive AIGroupPairScore curve, causing
+observed excessive focus fire on healing companies. This was not a
+faithful translation. The follow-up restores the exact pre-#250
+SelectGroupAttackTarget ranking (attack minus defence, distance, ID,
+assigned cohort before local fallback); the healing flag does not
+change that ranking until the full retail estimator can be reconstructed.
+
+Rechecked original code: 0xCA540..0xCA60B computes a health/wounds
+fraction, with damaged/wounded strength weighted at 60% (integer
+truncation); 0xCA60E..0xCA633 maps it to a minimum 0.2 or full 1.0.
+0xCA633..0xCA6D0 has special unit type branches (30, 31, 71).
+0xCA6D0..0xCA78C evaluates the target's weapon against the attacker's
+class, defence and the derived health term before the healing
+multiplier. At 0xBC57A..0xBC5EB the caller additionally multiplies by
+available AP divided by AP per shot. 0xC0D10..0xC0D24 compares the
+result, not a standalone healing priority. These factors are evidence
+for future reconstruction, not new runtime approximations. The
+verified +30/-20 hit modifier and temporary flag remain intact.
 
 ## Integration
 
@@ -59,7 +72,9 @@ reconstructed; target ranking is a bounded approximation.
 
 The standalone test covers the issue example, all single-member
 damage states, invalid/dead and no-wounds inputs, hit modifiers,
-target weight and all valid multi-member populations up to 100.
+and all valid multi-member populations up to 100. A wiring regression
+guards the restored AI selector against reintroducing a standalone
+healing target bonus while preserving the actual hit modifier.
 The retail integration regression checks AP, UI bar, repeat-heal
 guard, status round trip, phase refill and frozen/paralyzed/panic
 guards. Run the existing retail Windows integration harness with

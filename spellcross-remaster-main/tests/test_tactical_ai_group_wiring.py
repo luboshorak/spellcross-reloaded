@@ -580,6 +580,22 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("TryEnemyMoraleSpecialAction(enemy)", step)
         self.assertIn("SelectGroupAttackTarget(enemy, *group)", step)
 
+    def test_healing_does_not_override_ai_target_selection(self):
+        # #250 follow-up: the retail multiplier belongs to an entire
+        # unreconstructed threat/health/shot estimator, not this raw ranking.
+        selector = MAP.split("MapUnit* SpellMap::SelectGroupAttackTarget(", 1)[1].split(
+            "bool SpellMap::MoveEnemyToward", 1)[0]
+        self.assertNotIn("healing", selector)
+        self.assertNotIn("AITargetWeight", MAP)
+        self.assertIn("const int effect = enemy->GetAttack(target) - target->GetDefence();", selector)
+        self.assertIn("effect > best_effect", selector)
+        self.assertIn("dist < best_dist", selector)
+        self.assertLess(selector.index("for (int id : group.alliance_target_members)"),
+                        selector.index("for (auto* target : units)"))
+        # Preserve the independently verified real hit vulnerability.
+        combat = (Path(__file__).resolve().parents[1] / "source/spell_units.cpp").read_text(encoding="utf-8")
+        self.assertIn("HitModifier(healing, target->healing)", combat)
+
     def test_retail_healing_fallback_preserves_order_and_retry_priority(self):
         step = MAP.split("bool SpellMap::EnemyTurnStep()", 1)[1].split(
             "// Does the defending SIDE currently see this tile?", 1)[0]
