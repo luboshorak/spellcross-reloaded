@@ -43,7 +43,7 @@ Campaign saving uses `StrategicLevelFrame::SaveStrategicGameToPath`, `SaveStrate
 
 ## Tactical .scsave is not JSON
 
-`SpellMap::SaveGameStateToFile` in `map.cpp` writes a JSON-like header and then `--PAYLOAD--` followed by versioned binary state. Currently the header declares `"format": "spellcross_map_editor_save"` and `"version": 8`; the binary magic is `0x56435353` (`SSCV`) and payload version is 8. `SpellMap::LoadGameStateFromFile` reads both parts and can resolve legacy absolute map paths by basename.
+`SpellMap::SaveGameStateToFile` in `map.cpp` writes a JSON-like header and then `--PAYLOAD--` followed by versioned binary state. Currently the header declares `"format": "spellcross_map_editor_save"` and `"version": 9`; the binary magic is `0x56435353` (`SSCV`) and payload version is 9. Version 9 adds one healing-state byte after freeze turns in each live/event unit; older versions default to not healing. Numbered-group fields retain their v8 layout. `SpellMap::LoadGameStateFromFile` reads both parts and can resolve legacy absolute map paths by basename.
 
 `MainFrame::SaveTacticalGameWithCampaignContext` appends a campaign snapshot (level definition, current territory/mission, strategic JSON, loss accounting and company UIDs). `LoadTacticalGameWithCampaignContext` restores it, preventing a resumed battle from binding to the wrong campaign. `MainFrame::SaveContinueGame` writes a temporary file then atomically replaces the Continue snapshot using `MoveFileExW`; `LoadContinueGame` chooses strategic versus tactical load from the header.
 

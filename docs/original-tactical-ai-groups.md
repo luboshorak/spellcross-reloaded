@@ -530,7 +530,7 @@ default reporter. The labels and their Reloaded handling are:
 
 ## Saves and verification
 
-No order IDs or encoded widths change. `.scsave` remains payload version 8:
+No AI order IDs or group-field widths change. Current `.scsave` payload v9 adds only the unit healing-state byte; the version-8 group layout remains compatible:
 v5+ reads/writes the same group fields, invalid order IDs still become NONE,
 and v1–4 rebuild groups as before. The serialized speed stays a signed 32-bit
 field and is recomputed after restoring initialized groups, so an old value

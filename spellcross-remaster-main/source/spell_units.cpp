@@ -13,6 +13,7 @@
 #include "spell_units.h"
 #include "advanced_rendering.h"
 #include "unit_health_display.h"
+#include "tactical_healing_rules.h"
 #include "destructible_health.h"
 #include "spellcross.h"
 #include "spell_map_event.h"
@@ -1332,6 +1333,7 @@ int MapUnit::isActive()
 // set full health
 int MapUnit::ResetHealth()
 {
+	healing = false;
 	wounded = 0;
 	damage_remainder = 0;
 	man = unit->cnt;
@@ -1360,6 +1362,7 @@ int MapUnit::HasMaxAP()
 // reset unit action points
 int MapUnit::ResetAP()
 {
+	healing = false;
 	action_points = GetMaxAP();
 	return(action_points);
 }
@@ -1446,35 +1449,34 @@ int MapUnit::HasWounded()
 	return(wounded > 0);
 }
 
-// heal/repair unit.  Infantry converts wounded men back to active men; the
-// original single-man damage accumulator is restored to zero for vehicles and
-// other one-piece units.  The action consumes the whole turn as before.
+// Shared eligibility for individual and group tactical healing. No resurrection.
+bool MapUnit::CanHeal()
+{
+	return unit && unit->bonuses && man > 0 && !healing &&
+		!panic_turns && !paralyze_turns && !freeze_turns &&
+		move_state == MOVE_STATE::IDLE && attack_state == ATTACK_STATE::IDLE &&
+		action_state == ACTION_STATE::IDLE &&
+		GetMaxAP() > 0 && HasMaxAP() && HasWounded();
+}
+
+// EN retail SPELCROS.EXE 0x5AE28: wounded are treated by active men,
+// one-member companies repair at most 300/1000; consume AP and set status.
 int MapUnit::Heal()
 {
-	if(!unit)
+	if(!CanHeal())
 		return 0;
 
-	int healed = 0;
-	if(unit->isSingleMan())
-	{
-		if(damage_remainder <= 0)
-			return 0;
-		healed = damage_remainder;
-		damage_remainder = 0;
-	}
-	else
-	{
-		if(wounded <= 0)
-			return 0;
-		const int max_men = unit->cnt;
-		healed = wounded;
-		man = (std::min)(man + healed, max_men);
-		wounded = (std::max)(wounded - healed, 0);
-	}
-
+	const auto result = spellcross_tactical::healing::Apply(
+		man, wounded, damage_remainder, unit->cnt);
+	if (result.healed <= 0)
+		return 0;
+	man = result.active;
+	wounded = result.wounded;
+	damage_remainder = result.damage;
 	action_points = 0;
+	healing = true;
 	ResetTurnsCounter();
-	return healed;
+	return result.healed;
 }
 
 // can do special action (if enough AP)
@@ -2202,6 +2204,9 @@ MapUnit::AttackResult MapUnit::DamageTarget(MapUnit* target)
 			hit_chance = (hit_chance * factor) / 100;
 		}
 	}
+
+	// EN 0xAB4F1/0xAB519, before difficulty and the final chance clamp.
+	hit_chance += spellcross_tactical::healing::HitModifier(healing, target->healing);
 
 	// Original frozen-state accuracy modifiers (SPELCROS.EXE 0x7F73D/0x7F765):
 	// a frozen target is easier to hit (+30), while a frozen attacker suffers -40.

@@ -204,21 +204,47 @@ int main(int argc, char** argv)
             checkHud(single, 112*(1000-damage)/1000);
         }
         single->damage_remainder = 500;
-        Check(single->HasWounded() && single->Heal() == 500, "Single-member healing");
-        checkHud(single,112);
+        Check(single->CanHeal() && single->Heal() == 300, "Single-member healing");
+        Check(single->damage_remainder == 200 && single->healing &&
+            single->action_points == 0 && single->Heal() == 0, "Single healing cap and AP guard");
+        checkHud(single, 112*800/1000);
+        single->ResetAP();
+        Check(!single->healing && single->Heal() == 200 && single->damage_remainder == 0,
+            "Next phase clears status and permits remaining repair");
         single->damage_remainder = 375;
         map.SortUnits();
         const fs::path tacticalSave = output / "health.scsave";
         Check(!map.SaveGameStateToFile(tacticalSave.wstring()) && !map.LoadGameStateFromFile(tacticalSave.wstring()), "Tactical health save/load");
         map.HaltUnitRanging(true);
         single = map.GetUnit(7000);
-        Check(single && single->damage_remainder == 375, "Fractional damage lost");
+        Check(single && single->damage_remainder == 375 && single->healing &&
+            single->action_points == 0, "Fractional damage or healing status lost");
         checkHud(single,70);
         single->man = 0; checkHud(single,0); single->man = 1;
         MapUnit multi(&map); multi.unit = data.units->GetUnit(1); multi.is_enemy = false;
         multi.man = multi.unit->cnt / 2; multi.wounded = 2; multi.ResetAP();
         checkHud(&multi, multi.man*112/multi.unit->cnt);
-        multi.man = 0; multi.wounded = 0; checkHud(&multi,0);
+        multi.man = 2; multi.wounded = 5; multi.damage_remainder = 777;
+        Check(multi.unit->cnt >= 7 && multi.CanHeal() && multi.Heal() == 2 &&
+            multi.man == 4 && multi.wounded == 3 && multi.damage_remainder == 0 &&
+            multi.healing && multi.action_points == 0, "Multi-member partial healing");
+        Check(multi.Heal() == 0, "No repeated healing in same turn");
+        multi.ResetAP();
+        multi.freeze_turns = 1;
+        Check(!multi.CanHeal() && multi.Heal() == 0, "Frozen cannot heal");
+        multi.freeze_turns = 0;
+        multi.paralyze_turns = 1;
+        Check(!multi.CanHeal(), "Paralyzed cannot heal");
+        multi.paralyze_turns = 0;
+        multi.panic_turns = 1;
+        Check(!multi.CanHeal(), "Panicked cannot heal");
+        multi.panic_turns = 0;
+        Check(multi.Heal() == 3 && multi.man == 7 && multi.wounded == 0,
+            "Remaining wounds heal without resurrecting casualties");
+        multi.ResetAP();
+        multi.man = 0; multi.wounded = 2;
+        Check(!multi.CanHeal() && multi.Heal() == 0, "Dead cannot heal");
+        multi.wounded = 0; checkHud(&multi,0);
         map.SelectUnit(single);
 
         Sprite* flat = nullptr; Sprite* slope = nullptr;
