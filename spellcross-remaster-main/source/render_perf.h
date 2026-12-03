@@ -77,14 +77,13 @@ namespace spellcross_perf
         int atmosphere=0,atmosphereIntensity=45;
         int ambientOcclusion=0,ambientIntensity=55,ambientRadius=8,weatherV2=0;
         int bloom=0,contrast=0,vignette=0,grain=0;
-        int gpuDirect=0; // 0 bitmap/CPU, 1 direct blt, 2 direct flip
-        std::array<int,43> Key() const
+        std::array<int,42> Key() const
         {
             return {width,height,zoom,dpi,smooth,filter,dedither,sharpen,lighting,materials,sprites,
                 activeLighting,activeMaterials,activeSprites,activeFilter,normal,night,gpuRequested,gpuActive,
                 lightIntensity,directionalShadows,shadowStrength,activeShadows,originalShadows,
                 materialV2,materialIntensity,animatedWater,waterIntensity,shadowDirection,shadowLength,shadowSoftness,contactShadows,atmosphere,atmosphereIntensity,
-                ambientOcclusion,ambientIntensity,ambientRadius,weatherV2,bloom,contrast,vignette,grain,gpuDirect};
+                ambientOcclusion,ambientIntensity,ambientRadius,weatherV2,bloom,contrast,vignette,grain};
         }
     };
     struct State
@@ -137,7 +136,7 @@ namespace spellcross_perf
                 "map_ms=%.2f rgb_ms=%.2f outside_ms=%.2f cpu_pct=%.2f ram_mib=%.1f cores=%u "
                 "size=%dx%d zoom=%d dpi=%d smooth=%d filter=%d dedither=%d sharpen=%d "
                 "lighting=%d materials=%d sprites=%d active_light=%d active_material=%d active_sprite=%d "
-                "active_filter=%d normal=%d night=%d gpu_requested=%d gpu_active=%d gpu_readback_ms=%.2f gpu_direct=%d "
+                "active_filter=%d normal=%d night=%d gpu_requested=%d gpu_active=%d gpu_readback_ms=%.2f "
                 "light_intensity=%d directional_shadows=%d shadow_strength=%d active_shadows=%d original_shadows=%d "
                 "material_v2=%d material_intensity=%d animated_water=%d water_intensity=%d "
                 "shadow_direction=%d shadow_length=%d shadow_softness=%d contact_shadows=%d atmosphere=%d atmosphere_intensity=%d "
@@ -146,7 +145,7 @@ namespace spellcross_perf
                 (std::max)(0.0,elapsed/frames-avg),cpu,ram,cores,
                 c.width,c.height,c.zoom,c.dpi,c.smooth,c.filter,c.dedither,c.sharpen,
                 c.lighting,c.materials,c.sprites,c.activeLighting,c.activeMaterials,c.activeSprites,
-                c.activeFilter,c.normal,c.night,c.gpuRequested,c.gpuActive,readbackMs,c.gpuDirect,
+                c.activeFilter,c.normal,c.night,c.gpuRequested,c.gpuActive,readbackMs,
                 c.lightIntensity,c.directionalShadows,c.shadowStrength,c.activeShadows,c.originalShadows,
                 c.materialV2,c.materialIntensity,c.animatedWater,c.waterIntensity,
                 c.shadowDirection,c.shadowLength,c.shadowSoftness,c.contactShadows,c.atmosphere,c.atmosphereIntensity,c.ambientOcclusion,c.ambientIntensity,c.ambientRadius,c.weatherV2,c.bloom,c.contrast,c.vignette,c.grain);
@@ -164,7 +163,7 @@ namespace spellcross_perf
             wxString::Format("Render %.1f ms",s.lastMs);
         const wxString phase=s.haveSample?
             wxString::Format("Map %.1f ms | RGB %.1f ms | %s",s.mapMs,s.rgbMs,
-                s.profile.gpuDirect==2?"D3D11 flip":s.profile.gpuDirect==1?"D3D11 blt":s.profile.gpuActive?"D3D11 bitmap":"CPU"):wxString("Map / RGB: sampling...");
+                s.profile.gpuActive?"D3D11":"CPU"):wxString("Map / RGB: sampling...");
         const wxString pacing=s.haveSample && s.fps>0?
             wxString::Format("Frame interval %.1f ms | outside render %.1f ms",
                 1000.0/s.fps,(std::max)(0.0,1000.0/s.fps-s.avg)):

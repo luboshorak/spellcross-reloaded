@@ -1,15 +1,13 @@
 #pragma once
 // Windows D3D11 compute backend. No changes to the game simulation or wx HWND.
-// Optional direct DXGI presentation for the tactical canvas. The existing
-// bitmap readback remains available for overlays, tests and fallback.
+// The output is read back into the existing wx bitmap until direct presentation
+// can be integrated with all native HUD and dialog overlays.
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
 #include <windows.h>
 #include <d3d11.h>
-#include <dxgi1_2.h>
-#include "direct_presentation.h"
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 #include <array>
@@ -21,8 +19,6 @@
 #include "advanced_rendering.h"
 #pragma comment(lib,"d3d11.lib")
 #pragma comment(lib,"d3dcompiler.lib")
-#pragma comment(lib,"user32.lib")
-#pragma comment(lib,"dxgi.lib")
 
 namespace spellcross_gpu
 {
@@ -465,167 +461,7 @@ void Render(uint3 id:SV_DispatchThreadID)
         ComPtr<ID3D11ComputeShader> prepare,sharpen,render;
         ComPtr<ID3D11Buffer> constants;
         Texture native,logical,palette,tag,hud,pre,post,atlas,out,readback;
-        ComPtr<IDXGISwapChain> swapChain;
-        ComPtr<ID3D11RenderTargetView> backBuffer;
-        ComPtr<ID3D11VertexShader> presentVS;
-        ComPtr<ID3D11PixelShader> presentPS,overlayPS;
-        ComPtr<ID3D11BlendState> overlayBlend;
-        std::vector<Texture> overlayTextures;
-        HWND presentWindow=nullptr;
-        unsigned presentWidth=0,presentHeight=0;
-        bool retryPresent=false;
         bool attempted=false,failed=false,atlasReady=false;
-        // Present into the wx canvas itself. An opaque native child covering
-        // the canvas starves its WM_PAINT invalidations (WS_CLIPCHILDREN) and
-        // can also intercept input. Use the DXGI blt model here: unlike flip,
-        // it supports sharing the HWND with the legacy GDI/wx paint path.
-        bool InitPresentShaders()
-        {
-            if(presentVS&&presentPS&&overlayPS&&overlayBlend) return true;
-            static constexpr char source[]=R"HLSL(
-Texture2D<uint> image : register(t0);
-Texture2D<float4> ui : register(t1);
-struct Varying { float4 pos:SV_Position; float2 uv:TEXCOORD0; };
-Varying VS(uint id:SV_VertexID) {
-    Varying v;
-    v.uv=float2(id==1?2.0:0.0,id==2?2.0:0.0);
-    v.pos=float4(v.uv.x*2.0-1.0,1.0-v.uv.y*2.0,0,1);
-    return v;
-}
-float4 PS(Varying v):SV_Target {
-    uint c=image.Load(int3(int2(v.pos.xy),0));
-    return float4(float3(c&255u,(c>>8)&255u,(c>>16)&255u)/255.0,1.0);
-}
-float4 UI(Varying v):SV_Target {
-    uint w,h;ui.GetDimensions(w,h);
-    uint2 p=min(uint2(saturate(v.uv)*float2(w,h)),uint2(w-1,h-1));
-    return ui.Load(int3(p,0));
-}
-)HLSL";
-            ComPtr<ID3DBlob> vs,ps,ui;
-            if(FAILED(D3DCompile(source,sizeof(source)-1,nullptr,nullptr,nullptr,
-                "VS","vs_5_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,0,vs.GetAddressOf(),nullptr))||
-                FAILED(D3DCompile(source,sizeof(source)-1,nullptr,nullptr,nullptr,
-                "PS","ps_5_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,0,ps.GetAddressOf(),nullptr))||
-                FAILED(D3DCompile(source,sizeof(source)-1,nullptr,nullptr,nullptr,
-                "UI","ps_5_0",D3DCOMPILE_OPTIMIZATION_LEVEL3,0,ui.GetAddressOf(),nullptr))) return false;
-            presentVS.Reset();presentPS.Reset();overlayPS.Reset();overlayBlend.Reset();
-            D3D11_BLEND_DESC blend{};
-            auto& rt=blend.RenderTarget[0];rt.BlendEnable=TRUE;
-            rt.SrcBlend=D3D11_BLEND_SRC_ALPHA;rt.DestBlend=D3D11_BLEND_INV_SRC_ALPHA;rt.BlendOp=D3D11_BLEND_OP_ADD;
-            rt.SrcBlendAlpha=D3D11_BLEND_ONE;rt.DestBlendAlpha=D3D11_BLEND_INV_SRC_ALPHA;rt.BlendOpAlpha=D3D11_BLEND_OP_ADD;
-            rt.RenderTargetWriteMask=D3D11_COLOR_WRITE_ENABLE_ALL;
-            return SUCCEEDED(device->CreateVertexShader(vs->GetBufferPointer(),vs->GetBufferSize(),nullptr,presentVS.GetAddressOf()))&&
-                SUCCEEDED(device->CreatePixelShader(ps->GetBufferPointer(),ps->GetBufferSize(),nullptr,presentPS.GetAddressOf()))&&
-                SUCCEEDED(device->CreatePixelShader(ui->GetBufferPointer(),ui->GetBufferSize(),nullptr,overlayPS.GetAddressOf()))&&
-                SUCCEEDED(device->CreateBlendState(&blend,overlayBlend.GetAddressOf()));
-        }
-        bool CreateBackBuffer()
-        {
-            ComPtr<ID3D11Texture2D> buffer;
-            return SUCCEEDED(swapChain->GetBuffer(0,IID_PPV_ARGS(buffer.GetAddressOf())))&&
-                SUCCEEDED(device->CreateRenderTargetView(buffer.Get(),nullptr,backBuffer.GetAddressOf()));
-        }
-        bool EnsurePresentation(HWND hwnd,unsigned w,unsigned h)
-        {
-            RECT rect{};
-            if(!hwnd||!IsWindow(hwnd)||!GetClientRect(hwnd,&rect)||
-                rect.right!=static_cast<LONG>(w)||rect.bottom!=static_cast<LONG>(h)||
-                !InitPresentShaders()) return false;
-            if(swapChain&&presentWindow==hwnd)
-            {
-                if(presentWidth==w&&presentHeight==h&&backBuffer) return true;
-                context->OMSetRenderTargets(0,nullptr,nullptr);
-                backBuffer.Reset();context->Flush();
-                if(SUCCEEDED(swapChain->ResizeBuffers(0,w,h,DXGI_FORMAT_UNKNOWN,0))&&CreateBackBuffer())
-                {presentWidth=w;presentHeight=h;retryPresent=false;return true;}
-            }
-            ReleasePresentation();
-            ComPtr<IDXGIDevice> dxgi;
-            ComPtr<IDXGIAdapter> adapter;
-            ComPtr<IDXGIFactory> factory;
-            if(FAILED(device.As(&dxgi))||FAILED(dxgi->GetAdapter(adapter.GetAddressOf()))||
-                FAILED(adapter->GetParent(IID_PPV_ARGS(factory.GetAddressOf())))) return false;
-            DXGI_SWAP_CHAIN_DESC desc{};
-            desc.BufferDesc.Width=w;desc.BufferDesc.Height=h;
-            desc.BufferDesc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
-            desc.SampleDesc.Count=1;desc.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;
-            desc.BufferCount=1;desc.OutputWindow=hwnd;desc.Windowed=TRUE;
-            desc.SwapEffect=DXGI_SWAP_EFFECT_DISCARD;
-            if(FAILED(factory->CreateSwapChain(device.Get(),&desc,swapChain.GetAddressOf())))
-                return false;
-            presentWindow=hwnd;
-            factory->MakeWindowAssociation(hwnd,DXGI_MWA_NO_ALT_ENTER|DXGI_MWA_NO_WINDOW_CHANGES);
-            if(!CreateBackBuffer()) {ReleasePresentation();return false;}
-            presentWidth=w;presentHeight=h;
-            return true;
-        }
-        void Viewport(int x,int y,unsigned w,unsigned h)
-        {
-            D3D11_VIEWPORT viewport{};
-            viewport.TopLeftX=static_cast<float>(x);viewport.TopLeftY=static_cast<float>(y);
-            viewport.Width=static_cast<float>(w);viewport.Height=static_cast<float>(h);
-            viewport.MaxDepth=1.0f;
-            context->RSSetViewports(1,&viewport);
-        }
-        bool Present(HWND hwnd,unsigned w,unsigned h,const spellcross_present::BuildLayers& build)
-        {
-            if(!EnsurePresentation(hwnd,w,h)) return false;
-            spellcross_present::Layers layers;
-            if(build&&!build(layers)) return false;
-            for(const auto& layer:layers)
-                if(!layer.Fits(static_cast<int>(w),static_cast<int>(h))) return false;
-            Viewport(0,0,w,h);
-            context->RSSetState(nullptr);
-            context->OMSetBlendState(nullptr,nullptr,0xffffffffu);
-            context->OMSetDepthStencilState(nullptr,0);
-            ID3D11RenderTargetView* target=backBuffer.Get();
-            context->OMSetRenderTargets(1,&target,nullptr);
-            context->IASetInputLayout(nullptr);
-            context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-            context->VSSetShader(presentVS.Get(),nullptr,0);
-            context->PSSetShader(presentPS.Get(),nullptr,0);
-            ID3D11ShaderResourceView* view=out.srv.Get();
-            context->PSSetShaderResources(0,1,&view);
-            context->Draw(3,0);
-            view=nullptr;context->PSSetShaderResources(0,1,&view);
-            if(!layers.empty())
-            {
-                context->OMSetBlendState(overlayBlend.Get(),nullptr,0xffffffffu);
-                context->PSSetShader(overlayPS.Get(),nullptr,0);
-                // Retain one surface per layer so stable overlay sizes do
-                // not trigger alternating texture allocations each frame.
-                if(overlayTextures.size()<layers.size()) overlayTextures.resize(layers.size());
-                for(size_t i=0;i<layers.size();++i)
-                {
-                    const auto& layer=layers[i];
-                    auto& overlayTexture=overlayTextures[i];
-                    if(!overlayTexture.Ensure(device.Get(),layer.width,layer.height,
-                        DXGI_FORMAT_R8G8B8A8_UNORM,D3D11_BIND_SHADER_RESOURCE))
-                    {
-                        context->OMSetRenderTargets(0,nullptr,nullptr);
-                        return false;
-                    }
-                    Upload(overlayTexture,layer.pixels.data(),layer.width*4);
-                    Viewport(layer.x,layer.y,layer.width,layer.height);
-                    view=overlayTexture.srv.Get();
-                    context->PSSetShaderResources(1,1,&view);
-                    context->Draw(3,0);
-                    view=nullptr;context->PSSetShaderResources(1,1,&view);
-                }
-            }
-            context->OMSetBlendState(nullptr,nullptr,0xffffffffu);
-            context->OMSetRenderTargets(0,nullptr,nullptr);
-            // Never wait on a saturated presentation queue from the GUI
-            // thread. Retain the last presented frame for this paint tick;
-            // subsequent canvas invalidations will submit fresh frames.
-            HRESULT result=swapChain->Present(0,DXGI_PRESENT_DO_NOT_WAIT);
-            if(result==DXGI_ERROR_INVALID_CALL||result==E_INVALIDARG)
-                result=swapChain->Present(0,0); // older DXGI implementation
-            retryPresent=result==DXGI_ERROR_WAS_STILL_DRAWING;
-            if(retryPresent) return SUCCEEDED(device->GetDeviceRemovedReason());
-            return SUCCEEDED(result)&&SUCCEEDED(device->GetDeviceRemovedReason());
-        }
         std::string error;
         std::wstring adapter;
         bool Fail(const char* why) { error=why;failed=true;return false; }
@@ -669,33 +505,19 @@ float4 UI(Varying v):SV_Target {
         }
     public:
         double readbackMs=0;
-        bool presentedDirect=false;
-        bool IsFlipPresentation() const { return false; }
-        bool NeedsPresentationRetry() const { return retryPresent; }
-        ~Backend() { ReleasePresentation(); }
-        void ReleasePresentation()
-        {
-            if(!swapChain&&!backBuffer) return;
-            if(context) context->OMSetRenderTargets(0,nullptr,nullptr);
-            backBuffer.Reset();swapChain.Reset();
-            if(context) context->Flush();
-            presentWindow=nullptr;presentWidth=presentHeight=0;retryPresent=false;
-        }
         const std::string& Error() const { return error; }
         const std::wstring& Adapter() const { return adapter; }
         template<class Consumer> bool Run(const Frame& f,const uint8_t* src,const uint8_t* screen,const uint8_t (*pal)[3],
-                const uint32_t* tags,const int* hudTop,const Consumer& consume,bool warp=false,HWND target=nullptr,
-                const spellcross_present::BuildLayers& build={})
+                const uint32_t* tags,const int* hudTop,const Consumer& consume,bool warp=false)
         {
-            presentedDirect=false;readbackMs=0;retryPresent=false;
-            if(!target) ReleasePresentation();
             if(!Supports(f.mode)||!src||!screen||!pal||!hudTop||f.width<=0||f.height<=0||f.sw<=0||f.sh<=0||f.nw<=0||f.nh<=0) return false;
             if(!Init(warp)) return false;
             constexpr unsigned srv=D3D11_BIND_SHADER_RESOURCE,both=srv|D3D11_BIND_UNORDERED_ACCESS;
             auto* d=device.Get();
             if(!native.Ensure(d,f.nw,f.nh,DXGI_FORMAT_R8_UINT,srv)||!logical.Ensure(d,f.sw,f.sh,DXGI_FORMAT_R8_UINT,srv)||
                 !palette.Ensure(d,256,1,DXGI_FORMAT_R32_UINT,srv)||!hud.Ensure(d,f.sw,1,DXGI_FORMAT_R32_SINT,srv)||
-                !out.Ensure(d,f.width,f.height,DXGI_FORMAT_R32_UINT,both)) return Fail("GPU surface allocation failed");
+                !out.Ensure(d,f.width,f.height,DXGI_FORMAT_R32_UINT,both)||
+                !readback.Ensure(d,f.width,f.height,DXGI_FORMAT_R32_UINT,0,true)) return Fail("GPU surface allocation failed");
             const bool filter=f.mode!=0||f.dedither||f.sharpen;
             if(filter&&(!pre.Ensure(d,f.nw,f.nh,DXGI_FORMAT_R32_UINT,both)||
                 (f.sharpen&&!post.Ensure(d,f.nw,f.nh,DXGI_FORMAT_R32_UINT,both)))) return Fail("GPU filter surface allocation failed");
@@ -726,14 +548,6 @@ float4 UI(Varying v):SV_Target {
                 if(f.sharpen){Dispatch(sharpen.Get(),post,input,f.nw,f.nh);input=post.srv.Get();}
             }
             Dispatch(render.Get(),out,input,f.width,f.height);
-            if(target&&Present(target,f.width,f.height,build))
-            {
-                presentedDirect=true;
-                return true; // no staging allocation, CopyResource or Map
-            }
-            ReleasePresentation();
-            if(!readback.Ensure(d,f.width,f.height,DXGI_FORMAT_R32_UINT,0,true))
-                return Fail("GPU readback allocation failed");
             const auto start=std::chrono::steady_clock::now();
             context->CopyResource(readback.tex.Get(),out.tex.Get());
             D3D11_MAPPED_SUBRESOURCE mapped{};
@@ -746,10 +560,5 @@ float4 UI(Varying v):SV_Target {
             return true;
         }
     };
-    inline Backend& TacticalBackend()
-    {
-        static thread_local Backend backend;
-        return backend;
-    }
 }
 #endif
