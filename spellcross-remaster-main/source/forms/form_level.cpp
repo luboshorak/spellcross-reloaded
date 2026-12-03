@@ -6,7 +6,6 @@
 #include "../strategic_ui_theme.h"
 #include "../game_dialogs.h"
 #include "../game_audio_settings.h"
-#include "../tactical_movement_options.h"
 #include "form_about.h"
 #include "app_identity.h"
 
@@ -2963,7 +2962,6 @@ void StrategicLevelFrame::BuildMenu()
     auto* options = new wxMenu();
     options->Append(ID_MENU_OPTIONS_AUDIO, spellcross_ui_locale::Tr("menu.strategic.audio", "&Audio...\tCtrl+O"));
     options->Append(ID_MENU_OPTIONS_SCREEN, spellcross_ui_locale::Tr("menu.strategic.screen", "&Screen...\tCtrl+B"));
-    spellcross_movement_ui::AddMenu(options, this);
     spellcross_window::AddFullscreen(options);
     auto* difficulty = new wxMenu();
     const bool englishDifficultyMenu = m_spellData && m_spellData->units && m_spellData->units->IsEnglish();

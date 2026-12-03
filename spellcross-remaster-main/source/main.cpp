@@ -37,7 +37,7 @@
 #include "game_controls.h"
 #include "game_autodeploy.h"
 #include "game_audio_settings.h"
-#include "tactical_movement_options.h"
+#include "tactical_movement_presentation.h"
 #include "game_dialogs.h"
 #include "mission_debrief_layout.h"
 #include <wx/slider.h>
@@ -3319,7 +3319,6 @@ MainFrame::MainFrame(SpellMap* map, SpellData* spelldata):wxFrame(NULL, wxID_ANY
     wxMenu* menuOptions = new wxMenu;
     menuOptions->Append(ID_OptionsAudio, spellcross_ui_locale::Tr("menu.audio", "&Audio..."), spellcross_ui_locale::Tr("menu.audio_help", "Audio volume settings"));
     menuOptions->Append(ID_OptionsScreen, spellcross_ui_locale::Tr("menu.screen", "&Screen..."), spellcross_ui_locale::Tr("menu.screen_help", "Brightness settings"));
-    spellcross_movement_ui::AddMenu(menuOptions, this);
     auto* menuDifficulty = new wxMenu;
     const bool englishDifficultyMenu = spell_data && spell_data->units && spell_data->units->IsEnglish();
     // Original Czech UI: Easy / Normal / Hard.  Original English UI contains

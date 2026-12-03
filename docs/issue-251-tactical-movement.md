@@ -21,8 +21,15 @@ All addresses below are physical file offsets unless indicated otherwise.
 
 ## Reloaded candidate
 
-Options > Movement is available on main, strategic and tactical menus,
-with independent EN/CZ selectors and INI persistence, outside game saves.
+The original tactical HUD options panel (FormMapOptions, BATTOPS.QH
+movement region 118,24,169,91) already contains the movement heading and
+mission objectives. Restore the six in-panel selections using its existing
+retail font/palette and shared native paint/hit-test geometry. No separate
+dialog, menu-bar entry or strategic/home menu is added. Both preferences
+persist to INI outside game saves. Selected row uses the existing yellow
+palette index; clicking a mode keeps the panel open. The row positions are
+based on the existing panel layout; exact retail pixel comparison remains
+to be checked.
 Default remains Jump for backward compatibility (explicitly a Reloaded
 decision, not the binary's default). Normal/Fast interpolate visible
 non-teleport unit sprites at 30 ms using normalized phase 2/4 of 16.

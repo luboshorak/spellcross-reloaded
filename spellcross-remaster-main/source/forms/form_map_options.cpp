@@ -1,5 +1,7 @@
 #include "form_map_options.h"
 #include "map.h"
+#include "../tactical_movement_presentation.h"
+#include "../spell_ui_locale.h"
 
 #include <wx/rawbmp.h>
 #include <wx/window.h>
@@ -193,12 +195,25 @@ void FormMapOptions::OnPaintTab(wxPaintEvent& event)
     // render back frame
     grp_frame->Render(buf,&buf[x_size*y_size],x_size,0,0);
 
-    // move label pos=61,16 sz=87,16
-    m_spelldata->font->Render(buf,&buf[x_size*y_size],x_size,61,16, 87,16, "MOVEMENT",229,254,SpellFont::DIAG3);
-    // alinace label pos=16,36 sz=82,16
-    m_spelldata->font->Render(buf,&buf[x_size*y_size],x_size,16,36,82,16,"Aliance",229,254,SpellFont::DIAG3);
-    // os label pos=102,36 sz=82,16
-    m_spelldata->font->Render(buf,&buf[x_size*y_size],x_size,102,36,82,16,"Other Side",229,254,SpellFont::DIAG3);
+    // BATTOPS.QH: native battlefield options, movement section, left of objectives.
+    // Use the existing indexed frame/font instead of a separate wx menu.
+    using namespace spellcross_tactical::movement;
+    auto movementLabel = [&](const char* key, const char* fallback, int x, int y,
+                             int width, uint8_t colour)
+    {
+        const auto text = wstring2stringCP895(spellcross_ui_locale::Tr(key, fallback).ToStdWstring());
+        m_spelldata->font->Render(buf, &buf[x_size*y_size], x_size,
+            x, y, width, 16, text, colour, 254, SpellFont::DIAG3);
+    };
+    movementLabel("movement.title", "MOVEMENT", 61, 16, 87, 229);
+    movementLabel("movement.alliance", "Alliance", OptionColumnX(false), 36, OptionWidth, 229);
+    movementLabel("movement.other_side", "Other Side", OptionColumnX(true), 36, OptionWidth, 229);
+    const char* keys[] = {"movement.normal", "movement.fast", "movement.jump"};
+    const char* names[] = {"Normal", "Fast", "Jump"};
+    for (bool enemy : {false, true})
+        for (int row = 0; row < 3; ++row)
+            movementLabel(keys[row], names[row], OptionColumnX(enemy), OptionRowY(row),
+                OptionWidth, Current(enemy) == FromConfig(row) ? 253 : 232);
 
     // render saves count 88,287  24,18
     string str_saves = string_format("%d",m_spell_map->saves->canSave());
@@ -266,8 +281,20 @@ void FormMapOptions::OnPaintTab(wxPaintEvent& event)
 
 void FormMapOptions::OnWinClick(wxMouseEvent& event)
 {        
+    using namespace spellcross_tactical::movement;
+    const auto hit = OptionAt(event.GetX(), event.GetY());
     if(event.LeftDown())
     {
+        if (hit.valid)
+        {
+            m_movement_pressed = true;
+            m_movement_enemy = hit.enemy;
+            m_movement_mode = static_cast<int>(hit.mode);
+            m_in_move = false;
+            m_was_moved = false;
+            return;
+        }
+        m_movement_pressed = false;
         //form->CaptureMouse();
         m_click_pos = event.GetPosition() + form->GetPosition();
         m_in_move = true;
@@ -275,6 +302,19 @@ void FormMapOptions::OnWinClick(wxMouseEvent& event)
     }
     else if(event.LeftUp())
     {
+        if (m_movement_pressed)
+        {
+            m_movement_pressed = false;
+            if (hit.valid && hit.enemy == m_movement_enemy &&
+                static_cast<int>(hit.mode) == m_movement_mode)
+            {
+                Set(hit.enemy, hit.mode);
+                form->Refresh();
+            }
+            return; // Selecting a speed must not close the objectives panel.
+        }
+        if (!m_in_move)
+            return;
         //form->ReleaseMouse();
 
         if(!m_was_moved)

@@ -23,15 +23,23 @@ class MovementPresentation(unittest.TestCase):
         self.assertIn("unit->move_presentation_phase = 0;", code)
         self.assertIn("contact_interrupt ||", code)
 
-    def test_persistent_preferences_and_all_menus(self):
+    def test_persistent_preferences_in_native_options(self):
         main = read("source/main.cpp")
         for key in ("movement_alliance", "movement_other_side"):
             self.assertIn(f'ini.GetLongValue("STATE", "{key}", 2)', main)
             self.assertIn(f'ini.SetLongValue("STATE", "{key}",', main)
         for file in ("source/main.cpp", "source/forms/form_mmenu.cpp", "source/forms/form_level.cpp"):
-            self.assertIn("spellcross_movement_ui::AddMenu(", read(file))
+            self.assertNotIn("spellcross_movement_ui::AddMenu(", read(file))
+        panel = read("source/forms/form_map_options.cpp")
+        self.assertIn("OptionAt(event.GetX(), event.GetY())", panel)
+        self.assertIn("Set(hit.enemy, hit.mode)", panel)
+        self.assertIn("Current(enemy) == FromConfig(row)", panel)
+        self.assertIn("MISSION OBJECTIVES", panel)
+        self.assertIn("new FormMapOptions(canvas,ID_MAP_OPT_WIN,spell_map)", main)
+        click = panel.split("void FormMapOptions::OnWinClick", 1)[1].split("void FormMapOptions::OnWinMouseMove", 1)[0]
+        self.assertLess(click.index("Set(hit.enemy, hit.mode)"), click.index("form->Close()"))
         for file in ("locales/en.lang", "locales/cs.lang"):
-            for key in ("menu.movement", "movement.title", "movement.alliance", "movement.other_side", "movement.normal", "movement.fast", "movement.jump"):
+            for key in ("movement.title", "movement.alliance", "movement.other_side", "movement.normal", "movement.fast", "movement.jump"):
                 self.assertEqual(read(file).count(key + "="), 1)
 
 if __name__ == "__main__":
