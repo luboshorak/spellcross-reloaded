@@ -5,6 +5,8 @@
 #include "game_menu_bar.h"
 #include <wx/dcbuffer.h>
 #include <wx/display.h>
+#include <wx/clipbrd.h>
+#include <wx/dataobj.h>
 #include <exception>
 #include <typeinfo>
 #include <wx/stdpaths.h>
@@ -107,8 +109,11 @@ FormLoader::FormLoader(wxWindow* parent, SpellData*& spell_data, std::wstring co
 
     const auto logPath = spellcross_startup_log::Begin(config_path, std::filesystem::current_path());
     UpdateList("Loading runtime configuration...");
-    if (!logPath.empty())
-        UpdateList("Startup log: " + wstring2string(logPath.wstring()));
+    if (!logPath.empty()) {
+        startupLogPath = wxString(logPath.wstring());
+        const auto utf8 = startupLogPath.utf8_str();
+        UpdateList(std::string("Startup log: ") + utf8.data());
+    }
     else
         UpdateList("WARNING: Cannot create the startup log.");
     UpdateList(std::string("Build: ") + SPELLCROSS_VERSION_STRING);
@@ -146,11 +151,19 @@ void FormLoader::OnClose(wxCloseEvent& ev)
 
 void FormLoader::OnTick(wxTimerEvent&)
 {
+    const bool wasFailed = view.failed;
     {
         std::lock_guard<std::mutex> lock(mutex);
         view = shared;
     }
     ++pulse;
+    if (view.finished && view.failed && !wasFailed) {
+        clipboardStatus.clear();
+        historyMode = true;
+        historyFollow = true;
+    }
+    if (historyFollow)
+        historyFirst = std::max(0, historyCount - historyVisible);
     if (follow)
         firstRow = std::max(0, static_cast<int>(view.stages.size()) - visibleRows);
     Refresh(false);
@@ -162,12 +175,61 @@ void FormLoader::OnTick(wxTimerEvent&)
     }
 }
 
+void FormLoader::ScrollRows(int delta, bool home, bool end)
+{
+    int& first = historyMode ? historyFirst : firstRow;
+    bool& following = historyMode ? historyFollow : follow;
+    const int count = historyMode ? historyCount : static_cast<int>(view.stages.size());
+    const int visible = historyMode ? historyVisible : visibleRows;
+    const int maxRow = std::max(0, count - visible);
+    first = home ? 0 : end ? maxRow : std::clamp(first + delta, 0, maxRow);
+    following = first == maxRow;
+    Refresh(false);
+}
+
+void FormLoader::ToggleHistory()
+{
+    historyMode = !historyMode;
+    Refresh(false);
+    Update(); // calculate wrapped history rows before the next navigation event
+}
+
+void FormLoader::CopyDiagnostics(bool pathOnly)
+{
+    if (pathOnly && startupLogPath.empty()) {
+        clipboardStatus = "NO STARTUP LOG WAS CREATED";
+        Refresh(false);
+        return;
+    }
+    wxString text = startupLogPath;
+    if (!pathOnly) {
+        // Copy from a fresh snapshot so messages arriving between timer ticks
+        // are not omitted. Never hold the worker mutex during clipboard calls.
+        std::vector<std::string> messages;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            messages = shared.messages;
+        }
+        text = startupLogPath.empty() ? wxString("Startup log: not created\n") :
+            wxString("Startup log: ") + startupLogPath + "\n";
+        for (const auto& message : messages)
+            text += DisplayText(message) + "\n";
+    }
+    if (wxTheClipboard->Open()) {
+        const bool copied = wxTheClipboard->SetData(new wxTextDataObject(text));
+        wxTheClipboard->Close();
+        clipboardStatus = copied ? (pathOnly ? "LOG PATH COPIED" : "DIAGNOSTICS COPIED") :
+            "CLIPBOARD COPY FAILED";
+    } else {
+        clipboardStatus = "CLIPBOARD UNAVAILABLE";
+    }
+    Refresh(false);
+}
+
 void FormLoader::OnWheel(wxMouseEvent& ev)
 {
-    const int maxRow = std::max(0, static_cast<int>(view.stages.size()) - visibleRows);
-    firstRow = std::clamp(firstRow + (ev.GetWheelRotation() > 0 ? -3 : 3), 0, maxRow);
-    follow = firstRow == maxRow;
-    Refresh(false);
+    if (ev.GetWheelRotation() != 0)
+        ScrollRows(ev.GetWheelRotation() > 0 ? -3 : 3);
 }
 
 void FormLoader::OnKey(wxKeyEvent& ev)
@@ -178,15 +240,23 @@ void FormLoader::OnKey(wxKeyEvent& ev)
         Close();
         return;
     }
+    if (key == WXK_F2 || key == WXK_TAB) {
+        ToggleHistory();
+        return;
+    }
+    if (key == WXK_F3) {
+        CopyDiagnostics(true);
+        return;
+    }
+    if (ev.ControlDown() && (key == 'C' || key == 'c')) {
+        CopyDiagnostics(false);
+        return;
+    }
     if (key == WXK_UP || key == WXK_DOWN || key == WXK_PAGEUP || key == WXK_PAGEDOWN ||
         key == WXK_HOME || key == WXK_END) {
-        const int maxRow = std::max(0, static_cast<int>(view.stages.size()) - visibleRows);
-        if (key == WXK_HOME) firstRow = 0;
-        else if (key == WXK_END) firstRow = maxRow;
-        else firstRow = std::clamp(firstRow + (key == WXK_UP ? -1 : key == WXK_DOWN ? 1 :
-            key == WXK_PAGEUP ? -visibleRows : visibleRows), 0, maxRow);
-        follow = firstRow == maxRow;
-        Refresh(false);
+        const int visible = historyMode ? historyVisible : visibleRows;
+        ScrollRows(key == WXK_UP ? -1 : key == WXK_DOWN ? 1 :
+            key == WXK_PAGEUP ? -visible : visible, key == WXK_HOME, key == WXK_END);
         return;
     }
     if (key != WXK_ESCAPE) ev.Skip();
@@ -195,6 +265,8 @@ void FormLoader::OnKey(wxKeyEvent& ev)
 void FormLoader::OnClick(wxMouseEvent& ev)
 {
     if (view.finished && view.failed && exitRect.Contains(ev.GetPosition())) Close();
+    else if (historyRect.Contains(ev.GetPosition())) ToggleHistory();
+    else if (logPathRect.Contains(ev.GetPosition())) CopyDiagnostics(true);
 }
 
 void FormLoader::OnPaint(wxPaintEvent&)
@@ -269,6 +341,43 @@ void FormLoader::OnPaint(wxPaintEvent&)
     const int count = static_cast<int>(view.stages.size());
     const int maxRow = std::max(0, count - visibleRows);
     firstRow = follow ? maxRow : std::clamp(firstRow, 0, maxRow);
+    if (historyMode) {
+        // Wrap diagnostics instead of clipping the only copy of a warning.
+        // Store all STEP messages, not the high-volume ITEM notifications.
+        struct HistoryLine { wxString text; wxColour colour; };
+        std::vector<HistoryLine> lines;
+        const int width = std::max(1, right-pad);
+        for (const auto& message : view.messages) {
+            wxString remaining = DisplayText(message);
+            wxString lower = remaining.Lower();
+            const auto colour = lower.Contains("error:") || lower.Contains("failed!") ? Failed :
+                lower.Contains("warning") || lower.Contains("not found") ||
+                lower.Contains("missing") || lower.Contains("continuing") ? Warning : green;
+            if (remaining.empty()) lines.push_back({remaining, colour});
+            while (!remaining.empty()) {
+                size_t length = remaining.length();
+                if (dc.GetTextExtent(remaining).x > width) {
+                    size_t lo = 1, hi = length;
+                    while (lo < hi) {
+                        const size_t mid = lo + (hi-lo+1)/2;
+                        if (dc.GetTextExtent(remaining.Left(mid)).x <= width) lo = mid;
+                        else hi = mid-1;
+                    }
+                    length = lo;
+                }
+                lines.push_back({remaining.Left(length), colour});
+                remaining = remaining.Mid(length);
+            }
+        }
+        historyCount = static_cast<int>(lines.size());
+        historyVisible = std::max(1, (footer-y-FromDIP(8))/line);
+        const int historyMax = std::max(0, historyCount-historyVisible);
+        historyFirst = historyFollow ? historyMax : std::clamp(historyFirst, 0, historyMax);
+        for (int i = historyFirst; i < historyCount && i < historyFirst+historyVisible; ++i) {
+            text(lines[i].text, pad, y, width, lines[i].colour);
+            y += line;
+        }
+    } else {
     const int barWidth = std::max(FromDIP(60), (right-pad) / 4);
     const int barX = right - barWidth - FromDIP(78);
     for (int i = firstRow; i < count && i < firstRow + visibleRows; ++i) {
@@ -289,27 +398,46 @@ void FormLoader::OnPaint(wxPaintEvent&)
         text(status, barX+barWidth+FromDIP(10), y, FromDIP(68), failed ? Failed : green);
         y += row;
     }
+    }
     rule(footer);
     y = footer + FromDIP(7);
-    text(wxString::Format("DATA CHANNEL  //  %d-%d / %d  [SCROLL]", count ? firstRow+1 : 0,
-        std::min(count, firstRow+visibleRows), count), pad, y, right-pad, Muted); y += line;
+    historyRect = wxRect(pad, y, right-pad, line);
+    const int displayedCount = historyMode ? historyCount : count;
+    const int displayedFirst = historyMode ? historyFirst : firstRow;
+    const int displayedVisible = historyMode ? historyVisible : visibleRows;
+    text(wxString(historyMode ? "DIAGNOSTICS" : "DATA CHANNEL") +
+        wxString::Format("  %d-%d/%d  [F2: ", displayedCount ? displayedFirst+1 : 0,
+            std::min(displayedCount, displayedFirst+displayedVisible), displayedCount) +
+        (historyMode ? "STAGES]" : "HISTORY]"), pad, y, right-pad, accent); y += line;
     text("ITEM > " + DisplayText(view.item.empty() ? "--" : view.item), pad, y, right-pad, green); y += line;
-    for (size_t i = view.messages.size() > 2 ? view.messages.size()-2 : 0; i < view.messages.size(); ++i) {
+    // Keep the familiar two-line live tail, but never discard the history.
+    // On failure reserve its last line for the real log path.
+    const size_t tail = view.failed ? 1 : 2;
+    for (size_t i = view.messages.size() > tail ? view.messages.size()-tail : 0; i < view.messages.size(); ++i) {
         const auto& message = view.messages[i];
         text(DisplayText(message), pad, y, right-pad, view.failed ? Failed :
             message.find("WARNING") != std::string::npos ? Warning : Muted);
         y += line;
     }
+    logPathRect = wxRect();
+    if (view.failed) {
+        logPathRect = wxRect(pad, y, right-pad, line);
+        text(startupLogPath.empty() ? wxString("LOG > NOT CREATED") :
+            wxString("LOG > ") + startupLogPath, pad, y, right-pad, Warning);
+    }
     const int bottom = h - pad - line;
     exitRect = wxRect(right-FromDIP(150), bottom-FromDIP(2), FromDIP(150), line+FromDIP(4));
     if (view.failed) {
-        text("BOOT FAILED  /  SEE debug/Spellcross-startup.log", pad, bottom,
-            exitRect.x-pad-FromDIP(5), Failed);
+        const wxString status = !clipboardStatus.empty() ? clipboardStatus :
+            startupLogPath.empty() ? wxString("BOOT FAILED / CTRL+C: COPY DIAGNOSTICS") :
+            wxString("BOOT FAILED / F3: COPY PATH / CTRL+C: DIAGNOSTICS");
+        text(status, pad, bottom, exitRect.x-pad-FromDIP(5), Failed);
         dc.SetPen(wxPen(Failed)); dc.SetBrush(*wxTRANSPARENT_BRUSH); dc.DrawRectangle(exitRect);
         text("[ EXIT / ESC ]", exitRect.x+FromDIP(6), bottom, exitRect.width-FromDIP(10), Failed);
     } else {
-        text(view.finished ? "SYSTEM ONLINE  //  READY" : "SYSTEM INITIALIZING  //  STAND BY",
-            pad, bottom, right-pad, green);
+        text(!clipboardStatus.empty() ? clipboardStatus :
+            view.finished ? wxString("SYSTEM ONLINE  //  READY") :
+            wxString("SYSTEM INITIALIZING  //  STAND BY"), pad, bottom, right-pad, green);
     }
 }
 
@@ -521,5 +649,5 @@ void FormLoader::UpdateList(std::string text)
         shared.item.clear();
     }
     shared.messages.push_back(std::move(text));
-    if (shared.messages.size() > 2) shared.messages.erase(shared.messages.begin());
+    // Keep the full diagnostic history for the lifetime of the loader.
 }

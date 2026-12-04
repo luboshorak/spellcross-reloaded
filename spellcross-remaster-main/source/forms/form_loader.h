@@ -31,7 +31,10 @@ private:
     std::thread loader;
     wxTimer timer;
     wxFont terminalFont;
-    wxRect exitRect;
+    wxRect exitRect, historyRect, logPathRect;
+    wxString startupLogPath, clipboardStatus;
+    bool historyMode = false, historyFollow = true;
+    int historyFirst = 0, historyVisible = 1, historyCount = 0;
     int firstRow = 0, visibleRows = 1, pulse = 0;
     bool follow = true;
 
@@ -46,6 +49,9 @@ private:
     void OnWheel(wxMouseEvent& ev);
     void OnKey(wxKeyEvent& ev);
     void OnClick(wxMouseEvent& ev);
+    void ToggleHistory();
+    void CopyDiagnostics(bool pathOnly);
+    void ScrollRows(int delta, bool home = false, bool end = false);
 
 public:
     FormLoader(wxWindow* parent, SpellData*& spell_data, std::wstring config_path,
