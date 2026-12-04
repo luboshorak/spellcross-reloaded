@@ -491,7 +491,7 @@ SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::functio
 	if(status_list)
 		status_list("Loading MIDI files...");
 	try {
-		midi = new SpellMIDI(files.music_fs,status_list,status_item);
+		midi = new SpellMIDI(files.music_fs,status_list,status_item,status_progress);
 		auto musicDir = std::filesystem::current_path() / "data" / "music";
 		std::error_code musicEc;
 		if (!std::filesystem::is_directory(musicDir, musicEc)) {
@@ -619,6 +619,8 @@ SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::functio
 		{"PUST.FS", files.terrain_pust_fs},
 		{"DEVAST.FS", files.terrain_devast_fs}
 	};
+	size_t terrainDone = 0;
+	if (status_progress) status_progress(0, terrain_list.size());
 	for(auto & terrain_src : terrain_list)
 	{
 		auto & name = terrain_src.first;
@@ -672,6 +674,7 @@ SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::functio
 
 		// store to list
 		terrain.push_back(new_terrain);
+		if (status_progress) status_progress(++terrainDone, terrain_list.size());
 	}
 
 		
