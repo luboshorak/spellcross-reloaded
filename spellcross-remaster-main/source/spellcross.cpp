@@ -417,7 +417,7 @@ SpellData::SpellData(wstring &data_path,wstring& cd_data_path,wstring& spec_path
 {
 }
 
-SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::function<void(std::string)> status_list,std::function<void(std::string)> status_item)
+SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::function<void(std::string)> status_list,std::function<void(std::string)> status_item,std::function<void(size_t,size_t)> status_progress)
 {
 	const std::wstring data_path = !files.data_root.empty() ? files.data_root : std::filesystem::path(files.common_fs).parent_path().wstring();
 	const std::wstring cd_data_path = !files.cd_root.empty() ? files.cd_root : std::filesystem::path(files.info_fs).parent_path().wstring();
@@ -479,7 +479,7 @@ SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::functio
 	if(status_list)
 		status_list("Loading sound samples...");
 	try{
-		sounds = new SpellSounds(common_fs,files.samples_fs,16,status_list,status_item);
+		sounds = new SpellSounds(common_fs,files.samples_fs,16,status_list,status_item,status_progress);
 	}catch(const runtime_error& error) {
 		this->~SpellData();
 		if(status_list)
@@ -491,7 +491,7 @@ SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::functio
 	if(status_list)
 		status_list("Loading MIDI files...");
 	try {
-		midi = new SpellMIDI(files.music_fs,status_list,status_item);
+		midi = new SpellMIDI(files.music_fs,status_list,status_item,status_progress);
 		auto musicDir = std::filesystem::current_path() / "data" / "music";
 		std::error_code musicEc;
 		if (!std::filesystem::is_directory(musicDir, musicEc)) {
@@ -619,6 +619,8 @@ SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::functio
 		{"PUST.FS", files.terrain_pust_fs},
 		{"DEVAST.FS", files.terrain_devast_fs}
 	};
+	size_t terrainDone = 0;
+	if (status_progress) status_progress(0, terrain_list.size());
 	for(auto & terrain_src : terrain_list)
 	{
 		auto & name = terrain_src.first;
@@ -672,6 +674,7 @@ SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::functio
 
 		// store to list
 		terrain.push_back(new_terrain);
+		if (status_progress) status_progress(++terrainDone, terrain_list.size());
 	}
 
 		
@@ -680,7 +683,7 @@ SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::functio
 		status_list("Loading units graphics data (UNITS.FSU)...");
 	wstring fsu_path = files.units_fsu;
 	try{
-		units_fsu = new FSUarchive(fsu_path, status_item);
+		units_fsu = new FSUarchive(fsu_path, status_item, status_progress);
 	}catch(const runtime_error& error) {
 		this->~SpellData();
 		if(status_list)

@@ -172,7 +172,7 @@ int SpellMIDIfile::SaveAs(std::wstring path)
 
 
 // init MIDI engine
-SpellMIDI::SpellMIDI(const std::wstring& music_fs_path, std::function<void(std::string)> status_list, std::function<void(std::string)> status_item)
+SpellMIDI::SpellMIDI(const std::wstring& music_fs_path, std::function<void(std::string)> status_list, std::function<void(std::string)> status_item, std::function<void(size_t,size_t)> status_progress)
 {
     m_file = NULL;
     m_port = NULL;
@@ -204,6 +204,9 @@ SpellMIDI::SpellMIDI(const std::wstring& music_fs_path, std::function<void(std::
             status_list("   - failed!");
         throw runtime_error(string_format("Loading MUSIC.FS archive failed (%s)!",error.what()));
     }
+    size_t midiDone = 0;
+    const size_t midiTotal = music_fs->Count();
+    if (status_progress) status_progress(0, midiTotal);
     for(auto& file : music_fs->GetFiles())
     {
         if(status_item)
@@ -211,6 +214,7 @@ SpellMIDI::SpellMIDI(const std::wstring& music_fs_path, std::function<void(std::
         try {
             SpellMIDIfile* midi_file = new SpellMIDIfile(file->data,file->name);
             m_midi.push_back(midi_file);
+            if (status_progress) status_progress(++midiDone, midiTotal);
         }catch(const runtime_error&) {
             delete music_fs;
             if(status_list)

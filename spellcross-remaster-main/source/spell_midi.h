@@ -60,7 +60,7 @@ private:
 
 public:
 
-    SpellMIDI(const std::wstring &music_fs_path, std::function<void(std::string)> status_list=NULL, std::function<void(std::string)> status_item=NULL);
+    SpellMIDI(const std::wstring &music_fs_path, std::function<void(std::string)> status_list=NULL, std::function<void(std::string)> status_item=NULL, std::function<void(size_t,size_t)> status_progress=nullptr);
     ~SpellMIDI();
     
     int Play(SpellMIDIfile *midi);
