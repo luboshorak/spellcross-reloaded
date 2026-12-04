@@ -417,7 +417,7 @@ SpellData::SpellData(wstring &data_path,wstring& cd_data_path,wstring& spec_path
 {
 }
 
-SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::function<void(std::string)> status_list,std::function<void(std::string)> status_item)
+SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::function<void(std::string)> status_list,std::function<void(std::string)> status_item,std::function<void(size_t,size_t)> status_progress)
 {
 	const std::wstring data_path = !files.data_root.empty() ? files.data_root : std::filesystem::path(files.common_fs).parent_path().wstring();
 	const std::wstring cd_data_path = !files.cd_root.empty() ? files.cd_root : std::filesystem::path(files.info_fs).parent_path().wstring();
@@ -680,7 +680,7 @@ SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::functio
 		status_list("Loading units graphics data (UNITS.FSU)...");
 	wstring fsu_path = files.units_fsu;
 	try{
-		units_fsu = new FSUarchive(fsu_path, status_item);
+		units_fsu = new FSUarchive(fsu_path, status_item, status_progress);
 	}catch(const runtime_error& error) {
 		this->~SpellData();
 		if(status_list)
