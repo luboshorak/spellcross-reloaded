@@ -479,7 +479,7 @@ SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::functio
 	if(status_list)
 		status_list("Loading sound samples...");
 	try{
-		sounds = new SpellSounds(common_fs,files.samples_fs,16,status_list,status_item);
+		sounds = new SpellSounds(common_fs,files.samples_fs,16,status_list,status_item,status_progress);
 	}catch(const runtime_error& error) {
 		this->~SpellData();
 		if(status_list)

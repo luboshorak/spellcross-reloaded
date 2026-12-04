@@ -516,6 +516,10 @@ void FormLoader::UpdateList(std::string text)
         shared.stages.push_back({text});
         shared.item.clear();
     }
+    else if (!text.empty() && text.front() == ' ' && text.size() >= 3 &&
+        text.compare(text.size()-3, 3, "...") == 0) {
+        shared.item.clear();
+    }
     shared.messages.push_back(std::move(text));
     if (shared.messages.size() > 2) shared.messages.erase(shared.messages.begin());
 }
