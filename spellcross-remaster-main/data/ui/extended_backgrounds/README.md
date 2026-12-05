@@ -23,3 +23,6 @@ The previous procedural cable prototype is no longer used.
 One shared asset and cache are used across page transitions; the original
 page contents are still rendered independently. Existing build and release
 copy rules include the PNG automatically. Restart the game after replacing it.
+
+## Window resizing
+Artwork is scaled uniformly with the live 4:3 native screen (apart from unavoidable single-pixel rounding), rather than resized to the available margins. The window clips the artwork at its edges, keeping cables, metal fittings and textures in their original proportions. If the client area extends beyond the artwork master, the remaining space stays black. A change in window dimensions alone does not rebuild the cached artwork when native scale is unchanged. This behavior applies to the main menu and all nine strategic pages.

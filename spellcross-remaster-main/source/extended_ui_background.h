@@ -1,6 +1,7 @@
 #pragma once
 // Decorative margins only. Never change the native window rectangle or hit tests.
 #include "display_settings.h"
+#include "extended_ui_geometry.h"
 #include <wx/dcmemory.h>
 #include <wx/stdpaths.h>
 #include <filesystem>
@@ -24,8 +25,7 @@ namespace spellcross_extended_ui
     {
         wxBitmap m_cache;
         wxImage m_art;
-        wxSize m_size;
-        wxRect m_rect;
+        wxSize m_anchorSize;
         std::uint64_t m_revision = 0;
         bool m_loaded = false;
         Screen m_screen = Screen::MainMenu;
@@ -217,7 +217,7 @@ namespace spellcross_extended_ui
             }
         }
 
-        void Rebuild(const wxSize& size, const wxRect& rect, const wxBitmap& native)
+        void Rebuild(const wxSize& anchor, const wxBitmap& native)
         {
             m_cache = wxBitmap();
             if (m_matchNativeEdges && native.IsOk())
@@ -228,7 +228,9 @@ namespace spellcross_extended_ui
             if (!m_art.IsOk() && m_screen == Screen::MainMenu)
                 m_art=BuildOriginalExtension(native);
             if (!m_art.IsOk()) return;
-            wxBitmap canvas(size.x,size.y);
+            const auto horizontal=HorizontalArtworkAxis(anchor.x);
+            const auto vertical=VerticalArtworkAxis(anchor.y);
+            wxBitmap canvas(horizontal.Extent(),vertical.Extent());
             if(!canvas.IsOk()) return;
             wxMemoryDC layer;
             layer.SelectObject(canvas);
@@ -239,8 +241,10 @@ namespace spellcross_extended_ui
             // its width and two thirds of its height. At 4K: 1920x1440.
             const int sx[]={0,w/4,3*w/4,w};
             const int sy[]={0,h/6,5*h/6,h};
-            const int tx[]={0,rect.x,rect.x+rect.width,size.x};
-            const int ty[]={0,rect.y,rect.y+rect.height,size.y};
+            // All eight tiles have fixed proportions relative to the native
+            // screen. Never stretch a tile to fill the available margin.
+            const int tx[]={0,horizontal.before,horizontal.before+horizontal.center,horizontal.Extent()};
+            const int ty[]={0,vertical.before,vertical.before+vertical.center,vertical.Extent()};
             for(int row=0;row<3;++row)
             for(int col=0;col<3;++col)
             {
@@ -271,12 +275,24 @@ namespace spellcross_extended_ui
             // Strategic artwork is optional: missing PNG leaves a black margin.
             if (screen != Screen::MainMenu && !m_art.IsOk()) return;
             const auto revision=spellcross_display::Revision();
-            if(!m_cache.IsOk()||m_size!=size||m_rect!=rect||m_revision!=revision)
+            const auto anchor=rect.GetSize();
+            if(!m_cache.IsOk()||m_anchorSize!=anchor||m_revision!=revision)
             {
-                Rebuild(size,rect,native);
-                m_size=size; m_rect=rect; m_revision=revision;
+                Rebuild(anchor,native);
+                m_anchorSize=anchor;
+                m_revision=revision;
             }
-            if(m_cache.IsOk()) dc.DrawBitmap(m_cache,0,0,false);
+            if(m_cache.IsOk())
+            {
+                // A smaller client area reveals less of the same artwork.
+                // Negative origins are intentional: the paint DC clips to
+                // the client area. Beyond the master the caller's black
+                // background remains visible instead of stretching it.
+                const auto horizontal=HorizontalArtworkAxis(anchor.x);
+                const auto vertical=VerticalArtworkAxis(anchor.y);
+                dc.DrawBitmap(m_cache,horizontal.Origin(rect.x),
+                    vertical.Origin(rect.y),false);
+            }
         }
     };
 }
