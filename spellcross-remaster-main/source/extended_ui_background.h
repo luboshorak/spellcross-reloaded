@@ -53,46 +53,110 @@ namespace spellcross_extended_ui
             }
         }
 
-        // Provisional original-derived preview: sample a narrow band of the
-        // actual retail artwork and fade outwards. No UI elements are copied.
-        // Replaced automatically by an authored high-resolution PNG.
-        static wxImage Preview(const wxBitmap& native, const wxSize& size, const wxRect& rect)
+        // Build a registered 16:9 master using only the actual retail menu
+        // pixels. Overlapping texture patches avoid stretched edge stripes.
+        // The two metal rails which leave the retail artwork continue into
+        // the extension. The original 640x480 rectangle is copied exactly.
+        static double Smooth(double t)
         {
-            if (!native.IsOk()) return {};
-            const wxImage source = native.ConvertToImage();
-            if (!source.IsOk()) return {};
-            wxImage image(size.x, size.y, true);
-            if (!image.IsOk()) return {};
-            const int sw=source.GetWidth(), sh=source.GetHeight();
+            t=std::clamp(t,0.0,1.0);
+            return t*t*(3.0-2.0*t);
+        }
+
+        static int Fold(int distance,int span)
+        {
+            const int period=2*(span-1);
+            const int phase=std::max(0,distance-1)%period;
+            return span-1-std::abs(phase-(span-1));
+        }
+
+        static std::uint32_t PatchHash(int x,int y)
+        {
+            std::uint32_t a=static_cast<std::uint32_t>(x)*0x9e3779b1u ^
+                static_cast<std::uint32_t>(y)*0x85ebca77u ^ 0x17a5d19bu;
+            a^=a>>16; a*=0x7feb352du; a^=a>>15;
+            a*=0x846ca68bu; a^=a>>16;
+            return a;
+        }
+
+        static wxImage BuildOriginalExtension(const wxBitmap& native)
+        {
+            if(!native.IsOk()) return {};
+            const wxImage source=native.ConvertToImage();
+            if(!source.IsOk()||source.GetWidth()!=640||source.GetHeight()!=480)
+                return {};
+
+            constexpr int sw=640,sh=480,w=1280,h=720,ox=320,oy=120,step=24;
+            wxImage image(w,h,false);
+            if(!image.IsOk()) return {};
             const auto* src=source.GetData();
             auto* dst=image.GetData();
-            for(int y=0;y<size.y;++y)
-            for(int x=0;x<size.x;++x)
+            const auto pixel=[&](int x,int y) {
+                return src+3*(static_cast<size_t>(y)*sw+x);
+            };
+            for(int y=-oy;y<h-oy;++y)
+            for(int x=-ox;x<w-ox;++x)
             {
-                const int dx=x<rect.x?rect.x-x:x>=rect.x+rect.width?x-(rect.x+rect.width-1):0;
-                const int dy=y<rect.y?rect.y-y:y>=rect.y+rect.height?y-(rect.y+rect.height-1):0;
-                if(!dx&&!dy) continue;
-                const int sx=std::clamp(static_cast<int>((static_cast<long long>(x)-rect.x)*sw/rect.width),0,sw-1);
-                const int sy=std::clamp(static_cast<int>((static_cast<long long>(y)-rect.y)*sh/rect.height),0,sh-1);
-                const double distance=std::hypot(dx/static_cast<double>(rect.width),dy/static_cast<double>(rect.height));
-                const double factor=std::exp(-8.0*distance);
-                const auto offset=3*(static_cast<size_t>(sy)*sw+sx);
-                const auto target=3*(static_cast<size_t>(y)*size.x+x);
+                auto* out=dst+3*(static_cast<size_t>(y+oy)*w+x+ox);
+                const int dx=std::max({-x,x-sw+1,0});
+                const int dy=std::max({-y,y-sh+1,0});
+                if(!dx&&!dy)
+                {
+                    const auto* p=pixel(x,y);
+                    std::copy_n(p,3,out);
+                    continue;
+                }
+
+                const int gx=static_cast<int>(std::floor(x/double(step)));
+                const int gy=static_cast<int>(std::floor(y/double(step)));
+                const double fx=Smooth((x-gx*step)/double(step));
+                const double fy=Smooth((y-gy*step)/double(step));
+                double texture[3]={};
+                for(int i=0;i<2;++i)
+                for(int j=0;j<2;++j)
+                {
+                    const auto hash=PatchHash(gx+i,gy+j);
+                    const int u=x-(gx+i)*step+step;
+                    const int v=y-(gy+j)*step+step;
+                    // Sample only the outer steel areas, never the logo,
+                    // black viewport, interactive panel or its controls.
+                    const int sx=((hash&1u)?0:576)+int((hash>>1)%17)+u;
+                    const int sy=105+int((hash>>8)%148)+v;
+                    const double weight=(i?fx:1-fx)*(j?fy:1-fy);
+                    const auto* p=pixel(sx,sy);
+                    for(int c=0;c<3;++c) texture[c]+=p[c]*weight;
+                }
+                const auto blend=[&](const unsigned char* p,double alpha) {
+                    for(int c=0;c<3;++c)
+                        texture[c]=texture[c]*(1-alpha)+p[c]*alpha;
+                };
+                if(x<0&&std::abs(y-391)<15)
+                    blend(pixel(Fold(dx,64),y),
+                        Smooth((15-std::abs(y-391))/5.0));
+                if(y>=sh&&std::abs(x-560)<17)
+                    blend(pixel(x,400+Fold(dy,64)),
+                        Smooth((17-std::abs(x-560))/6.0));
+
+                const int sx=x<0?Fold(dx,64):x>=sw?sw-1-Fold(dx,64):x;
+                const int sy=y<0?Fold(dy,25):y>=sh?sh-1-Fold(dy,15):y;
+                const double distance=std::hypot(double(dx),double(dy));
+                // Exactly match the nearest original pixel at the seam.
+                blend(pixel(sx,sy),1-Smooth((distance-1)/42.0));
+                const double shade=1-0.30*Smooth((distance-1)/250.0);
                 for(int c=0;c<3;++c)
-                    dst[target+c]=static_cast<unsigned char>(std::lround(src[offset+c]*factor));
+                    out[c]=static_cast<unsigned char>(
+                        std::clamp(std::lround(texture[c]*shade),0L,255L));
             }
-            return image;
+            // Preserve the original pixel-art character in the 4K master.
+            return image.Scale(3840,2160,wxIMAGE_QUALITY_NEAREST);
         }
 
         void Rebuild(const wxSize& size, const wxRect& rect, const wxBitmap& native)
         {
             m_cache = wxBitmap();
             if (!m_art.IsOk())
-            {
-                const auto preview=Preview(native,size,rect);
-                if(preview.IsOk()) m_cache=spellcross_display::AdjustBitmap(wxBitmap(preview));
-                return;
-            }
+                m_art=BuildOriginalExtension(native);
+            if (!m_art.IsOk()) return;
             wxBitmap canvas(size.x,size.y);
             if(!canvas.IsOk()) return;
             wxMemoryDC layer;
