@@ -8,6 +8,13 @@ int main()
     using namespace spellcross_display;
     const Settings defaults = Current();
     assert(defaults.gpu_acceleration == DefaultGpuAcceleration);
+    assert(!defaults.extended_ui_backgrounds);
+    Settings margins=defaults; margins.extended_ui_backgrounds=true;
+    const auto marginRevision=Revision(); Set(margins);
+    assert(Current().extended_ui_backgrounds && Revision()>marginRevision);
+    assert(Preset(GraphicsPreset::Maximum,margins).extended_ui_backgrounds);
+    assert(!Preset(GraphicsPreset::Defaults,margins).extended_ui_backgrounds);
+    Set(defaults);
     assert(Preset(GraphicsPreset::Defaults,defaults).gpu_acceleration == DefaultGpuAcceleration);
     // New/legacy configurations opt in; migrated settings preserve an explicit opt-out.
     assert(GpuAccelerationForConfig(false,false) == DefaultGpuAcceleration);

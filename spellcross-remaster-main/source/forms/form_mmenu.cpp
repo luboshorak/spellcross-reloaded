@@ -878,6 +878,8 @@ void FormMainMenu::OnPaint(wxPaintEvent& event)
     const int drawY = (client.y - drawH) / 2;
     m_draw_rect = wxRect(drawX, drawY, drawW, drawH);
     LayoutMenuItems(wxSize(logicalW, logicalH));
+    m_extended_background.Draw(dc, client, m_draw_rect, m_background,
+        spellcross_extended_ui::Screen::MainMenu);
 
     // Expensive scaling and alpha composition happen ONLY when the menu size
     // or tutorial mode changes, not during mouse movement across buttons.

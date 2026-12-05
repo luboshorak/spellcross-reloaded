@@ -13,6 +13,7 @@
 
 #include "spellcross.h"
 #include "map.h"
+#include "../extended_ui_background.h"
 
 enum class FormMainMenuAction
 {
@@ -55,6 +56,7 @@ private:
     wxWindow* m_event_parent = nullptr;
     wxRect m_draw_rect;
     wxBitmap m_background;
+    spellcross_extended_ui::Renderer m_extended_background;
     wxSize m_bg_size;
 
     wxBitmap m_panel;

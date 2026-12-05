@@ -37,6 +37,7 @@ namespace spellcross_display
     struct Settings
     {
         int scale_percent = 125;   // 100% original / 125% enlarged
+        bool extended_ui_backgrounds = false; // optional decorative main-menu margins
         bool smooth_scaling = true;  // bilinear 125% mode is the default
         int brightness = 100;      // linear multiplier, 50..150 percent
         double gamma = 1.3;        // original Spellcross default, 0.5..2.0
@@ -111,6 +112,7 @@ namespace spellcross_display
         s.scale_percent=current.scale_percent;s.smooth_scaling=current.smooth_scaling;
         s.brightness=current.brightness;s.gamma=current.gamma;s.temperature=current.temperature;
         s.gpu_acceleration=current.gpu_acceleration;
+        s.extended_ui_backgrounds=current.extended_ui_backgrounds;
         if(preset!=GraphicsPreset::Original)
         {
             const bool maximum=preset==GraphicsPreset::Maximum;
@@ -152,6 +154,7 @@ namespace spellcross_display
         s = Normalize(s);
         auto& old = MutableSettings();
         if (old.scale_percent == s.scale_percent &&
+            old.extended_ui_backgrounds == s.extended_ui_backgrounds &&
             old.smooth_scaling == s.smooth_scaling && old.brightness == s.brightness &&
             old.gamma == s.gamma && old.temperature == s.temperature &&
             old.advanced_rendering == s.advanced_rendering &&
@@ -627,6 +630,10 @@ namespace spellcross_display
                 i == 2 ? 0 : dialog.FromDIP(4));
         }
         display->Add(scaleRow, 0, wxEXPAND | wxALL, space);
+        auto* extendedBackgrounds = new ScreenCheck(display->GetStaticBox(), wxID_ANY,
+            spellcross_ui_locale::Tr("screen.extended_ui_backgrounds", "Enhanced UI Backgrounds"));
+        extendedBackgrounds->SetValue(original.extended_ui_backgrounds);
+        display->Add(extendedBackgrounds, 0, wxLEFT | wxRIGHT | wxBOTTOM | wxEXPAND, space);
         addLabel(shadowGroup,spellcross_ui_locale::Tr("screen.lighting_intensity","Lighting intensity (%)"));
         auto* lightIntensity = new spellcross_strategic_ui::Slider(shadowGroup->GetStaticBox(),
             wxID_ANY,original.lighting_intensity,0,100);
@@ -893,6 +900,7 @@ namespace spellcross_display
             Settings next;
             next.scale_percent = selectedScale == 0 ? 100 : 125;
             next.smooth_scaling = selectedScale == 2;
+            next.extended_ui_backgrounds = extendedBackgrounds->GetValue();
             next.brightness = brightness->GetValue();
             next.gamma = gamma->GetValue() / 100.0;
             next.temperature = temperature->GetValue();
@@ -939,6 +947,7 @@ namespace spellcross_display
         }
         const auto loadControls=[&](const Settings& s) {
             selectedScale=s.scale_percent==100?0:s.smooth_scaling?2:1;
+            extendedBackgrounds->SetValue(s.extended_ui_backgrounds);
             brightness->SetValue(s.brightness);gamma->SetValue(static_cast<int>(std::lround(s.gamma*100)));
             temperature->SetValue(s.temperature);enhanced->SetValue(s.advanced_rendering);
             lightIntensity->SetValue(s.lighting_intensity);shadows->SetValue(s.directional_shadows);
@@ -969,6 +978,7 @@ namespace spellcross_display
         brightness->Bind(wxEVT_SLIDER, [&](wxCommandEvent&) { apply(); });
         gamma->Bind(wxEVT_SLIDER, [&](wxCommandEvent&) { apply(); });
         temperature->Bind(wxEVT_SLIDER, [&](wxCommandEvent&) { apply(); });
+        extendedBackgrounds->Bind(wxEVT_CHECKBOX, [&](wxCommandEvent&) { apply(); });
         enhanced->Bind(wxEVT_CHECKBOX, [&](wxCommandEvent&) { apply(); });
         shadows->Bind(wxEVT_CHECKBOX, [&](wxCommandEvent&) { apply(); });
         originalShadows->Bind(wxEVT_CHECKBOX, [&](wxCommandEvent&) { apply(); });

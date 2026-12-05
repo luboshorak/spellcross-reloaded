@@ -1,0 +1,4 @@
+# Experimental extended UI artwork
+Place main_menu.png here (or in the corresponding data directory alongside the executable). The recommended master is 3840 × 2160, opaque RGB, with the original 640 × 480 artwork registered at 3× scale inside the centered rectangle x=960, y=360, width=1920, height=1440. Only the eight exterior regions are drawn; the game always draws its original menu and interactive controls above them. Other 16:9 dimensions divisible by 8 and 6 (at least 1920 × 1080) are accepted. The regions scale independently to the available margins. Keep the extension visually quiet and ensure the inner edges match the original artwork.
+
+Without an authored PNG the experimental toggle shows a subdued original-derived edge preview. This is not finished outpainting. If native artwork is unavailable the background stays black. The toggle is off by default. Restart the menu/application after replacing artwork.

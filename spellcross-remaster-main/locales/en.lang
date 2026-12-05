@@ -303,6 +303,7 @@ menu.controls=&Controls
 
 # Display preferences (same dialog in main menu, tactical and strategic windows)
 screen.title=Screen
+screen.extended_ui_backgrounds=Enhanced UI Backgrounds
 screen.dpi=Game scale (DPI)
 screen.scale.original=100% – original pixels
 screen.scale.enlarged=125% – enlarged, sharp
