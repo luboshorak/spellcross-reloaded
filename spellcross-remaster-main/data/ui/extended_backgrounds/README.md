@@ -8,3 +8,6 @@ Enable under Screen / Enhanced UI Backgrounds (Czech: Doplňková grafika). The 
 
 ## Czech retail edition
 The original Czech MAINMENU bitmap (including the original Spellcross – Poslední bitva logo) remains the native center. The renderer selects the edition from the game's UI language, prefers an optional main_menu_cs.png with the same registration as the English master, or adapts the inner edge band of main_menu.png to the actual Czech retail bitmap at runtime. All outer high-resolution details are retained outside that band. No separate Czech retail image is distributed. English rendering is unchanged. The existing build and release copy rules include both filenames automatically.
+
+## Strategic map cable prototype
+The original strategic map now uses the same optional Enhanced UI Backgrounds switch. A separate renderer extends the original wire cross-sections at hand-inspected native edge coordinates over a completely black exterior, with restrained curves and surface variation. The result is cached by viewport geometry and display revision and the native UI is drawn over it unchanged. No PNG is needed. This prototype is intentionally limited to the Map page; other strategic pages are unchanged until their own native connection points have been inspected.
