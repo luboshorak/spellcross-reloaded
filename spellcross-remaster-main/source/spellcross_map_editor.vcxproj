@@ -290,22 +290,22 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <LinkIncremental>true</LinkIncremental>
     <TargetName>Spellcross</TargetName>
-    <OutDir>$(SolutionDir)..\builds\$(Platform)\$(Configuration)\</OutDir>
-    <IntDir>$(SolutionDir)..\builds\$(Platform)\$(Configuration)\</IntDir>
+    <OutDir>$(ProjectDir)..\builds\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)..\builds\obj\$(Platform)\$(Configuration)\</IntDir>
     <IncludePath>$(wxwin)include\;$(IncludePath)</IncludePath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <LinkIncremental>false</LinkIncremental>
     <TargetName>Spellcross</TargetName>
-    <OutDir>$(SolutionDir)..\builds\$(Platform)\$(Configuration)\</OutDir>
-    <IntDir>$(SolutionDir)..\builds\$(Platform)\$(Configuration)\</IntDir>
+    <OutDir>$(ProjectDir)..\builds\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)..\builds\obj\$(Platform)\$(Configuration)\</IntDir>
     <IncludePath>$(wxwin)include\;$(IncludePath)</IncludePath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release static|x64'">
     <LinkIncremental>false</LinkIncremental>
     <TargetName>Spellcross</TargetName>
-    <OutDir>$(SolutionDir)..\builds\$(Platform)\$(Configuration)\</OutDir>
-    <IntDir>$(SolutionDir)..\builds\$(Platform)\$(Configuration)\</IntDir>
+    <OutDir>$(ProjectDir)..\builds\$(Platform)\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)..\builds\obj\$(Platform)\$(Configuration)\</IntDir>
     <IncludePath>$(wxwin)include\;$(IncludePath)</IncludePath>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
@@ -457,10 +457,22 @@
     <ItemGroup>
       <BundledRuntimeData Include="$(ProjectDir)..\data\C_NAMES.DEF;$(ProjectDir)..\data\DEVAST.fs;$(ProjectDir)..\data\PUST.fs;$(ProjectDir)..\data\T11.FS;$(ProjectDir)..\data\font_spellcross_7pix.fnt;$(ProjectDir)..\data\font_spellcross_14pix.fnt;$(ProjectDir)..\data\units.fsa;$(ProjectDir)..\data\units.json" />
       <BundledRuntimeMenuData Include="$(ProjectDir)..\data\menu\*.png" />
+      <!-- A source-only archive may omit the original audio recordings. -->
+      <BundledCdMusic Include="$(ProjectDir)..\..\packaging\music\Spellcross [2].ogg;$(ProjectDir)..\..\packaging\music\Spellcross [3].ogg;$(ProjectDir)..\..\packaging\music\Spellcross [4].ogg;$(ProjectDir)..\..\packaging\music\Spellcross [5].ogg;$(ProjectDir)..\..\packaging\music\Spellcross [6].ogg;$(ProjectDir)..\..\packaging\music\Spellcross [7].ogg" Condition="Exists('$(ProjectDir)..\..\packaging\music')" />
     </ItemGroup>
     <MakeDir Directories="$(OutDir)data;$(OutDir)data\menu" />
     <Copy SourceFiles="@(BundledRuntimeData)" DestinationFolder="$(OutDir)data" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(BundledRuntimeMenuData)" DestinationFolder="$(OutDir)data\menu" SkipUnchangedFiles="true" />
+    <MakeDir Directories="$(OutDir)data\music" Condition="'@(BundledCdMusic)' != ''" />
+    <Copy SourceFiles="@(BundledCdMusic)" DestinationFolder="$(OutDir)data\music" SkipUnchangedFiles="true" Condition="'@(BundledCdMusic)' != ''" />
+    <!-- Clean only the two obsolete tracker directories from the former shared
+         IntDir/OutDir layout, after a successful build using the new IntDir. -->
+    <PropertyGroup>
+      <_ActualIntDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntDir)'))</_ActualIntDir>
+      <_ActualOutDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutDir)'))</_ActualOutDir>
+      <_DefaultIntDir>$([MSBuild]::NormalizeDirectory('$(ProjectDir)..\builds\obj\$(Platform)\$(Configuration)'))</_DefaultIntDir>
+    </PropertyGroup>
+    <RemoveDir Directories="$(OutDir)spellcro.1f9bd075.tlog;$(OutDir)spellcro.1f9bd075_MD.tlog" Condition="'$(_ActualIntDir)' == '$(_DefaultIntDir)' And '$(_ActualIntDir)' != '$(_ActualOutDir)'" />
   </Target>
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

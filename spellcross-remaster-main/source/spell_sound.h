@@ -185,8 +185,8 @@ public:
     
     SoundChannels* channels;
     
-    SpellSounds(FSarchive* common_fs,const std::wstring &samples_fs_path, int count=16,std::function<void(std::string)> status_list=NULL,std::function<void(std::string)> status_item=NULL);
-    SpellSounds(sc::native_pak::Provider& provider,int count=16,std::function<void(std::string)> status_item=nullptr);
+    SpellSounds(FSarchive* common_fs,const std::wstring &samples_fs_path, int count=16,std::function<void(std::string)> status_list=NULL,std::function<void(std::string)> status_item=NULL, std::function<void(size_t,size_t)> status_progress=nullptr);
+    SpellSounds(sc::native_pak::Provider& provider,int count=16,std::function<void(std::string)> status_item=nullptr,std::function<void(size_t,size_t)> status_progress=nullptr);
     ~SpellSounds();
     SpellSample* GetSample(const char *name);
     SpellSample* GetSample(int id);

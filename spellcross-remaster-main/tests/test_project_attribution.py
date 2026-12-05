@@ -53,9 +53,28 @@ class AttributionTest(unittest.TestCase):
         for script in ("Build-CombinedRelease.ps1", "Build-UniversalNoRelease.ps1"):
             self.assertIn("Add-DistributionLicenses.ps1", (ROOT / "packaging" / script).read_text(encoding="utf-8-sig"))
         helper = (ROOT / "packaging/Add-DistributionLicenses.ps1").read_text()
-        for value in ("SOURCE-CODE.zip", "XMIDI-LGPL-2.0.txt", "libsmacker-LGPL-2.1.txt",
-                      "NOTICE.md", "LICENSES", "spellcross_ui_coordinate_catalog"):
+        for value in ("xmidi-lgpl-2.0.txt", "libsmacker-lgpl-2.1.txt",
+                      "NOTICE.md", "LICENSES", "source-and-relinking.txt"):
             self.assertIn(value, helper)
+
+    def test_source_is_available_from_github_without_custom_archive(self):
+        helper = (ROOT / "packaging/Add-DistributionLicenses.ps1").read_text()
+        for value in ("releases/tag/$ReleaseTag", "tree/$gameCommit",
+                      "spellcross-reloaded-editor/archive/$editorCommit.zip"):
+            self.assertIn(value, helper)
+        for value in ("Compress-Archive", "Copy-CodeTree", "SourceArchive", "SOURCE-CODE.zip"):
+            self.assertNotIn(value, helper)
+        for script in ("Build-CombinedRelease.ps1", "Build-UniversalNoRelease.ps1",
+                       "Publish-Release.ps1"):
+            contents = (ROOT / "packaging" / script).read_text(encoding="utf-8-sig")
+            self.assertNotIn("_source.zip", contents)
+            self.assertNotIn("-SourceArchive", contents)
+        notice = (ROOT / "packaging/SOURCE-AND-RELINKING.txt").read_text()
+        self.assertIn("Source code (zip)", notice)
+        self.assertIn("git submodule update --init --recursive", notice)
+        for path in ("third_party/libsmacker/smacker.c",
+                     "spellcross-remaster-main/source/cxxmidi/guts/cvt_xmi2mid.hpp"):
+            self.assertTrue((ROOT / path).is_file(), path)
 
 if __name__ == "__main__":
     unittest.main()

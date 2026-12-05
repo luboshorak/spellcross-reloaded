@@ -36,7 +36,7 @@ It executes **four phases**:
    values. Fully rebuild and validate the game and standalone editor executables.
 2. **Commit the updated source version** to Git (only the two metadata files).
 3. Package the completed ZIP and optional WinRAR SFX using the real version
-   commit in `BUILD-INFO.txt`. Binaries and PDB hashes are recorded.
+   commit in `symbols/build-info.txt`. Binaries and PDB hashes are recorded.
 4. Create an annotated tag (`v0.9.6`) and **atomically push the commit plus
    tag to origin/main**. No force push is used.
 
@@ -70,21 +70,23 @@ With custom dependencies:
     -WxRoot "$HOME\vcpkg\installed\x64-windows"
 ```
 
-Output contains **only two complete distribution archives** (example version):
+Output contains only two player distribution archives (example version):
 
 ```text
 dist/Spellcross_Reloaded_v0.9.7.zip
 dist/Spellcross_Reloaded_v0.9.7.exe
 ```
 
-Both archives contain the whole game and editor; no previous build or patch
-manifest is needed. The EXE requires WinRAR. `Publish-Release.ps1` requires
-**both** assets, because the in-game updater downloads the EXE. `-SkipBuild` is still available for manual
+Both player archives contain the whole game and editor; no previous build or patch
+manifest is needed. GitHub automatically generates the source archives from the
+release tag; no custom source archive is built or uploaded. The EXE requires
+WinRAR. `Publish-Release.ps1` requires both player assets, because the in-game
+updater downloads the EXE. `-SkipBuild` is still available for manual
 repackaging of binaries that match the already committed version.
 
 **Reproducibility:** checkout of the pushed release tag contains the version
 that was actually compiled. A plain rebuild from that tag is consistent with
-the published `Spellcross.exe` and `BUILD-INFO.txt`.
+the published `Spellcross.exe` and `symbols/build-info.txt`.
 
 ## Version and package contents
 
@@ -98,23 +100,28 @@ The release command permanently commits the release version in `spellcross-remas
 
 The script synchronizes the Windows resource strings and still stops if the compiled game EXE does not match the selected release version.
 
-Both distributions have the same layout:
+Both player distributions have the same layout (all installed names lowercase except Spellcross.exe):
 
 ```text
 Spellcross.exe
+*.dll
 data/
 locales/
-Editor/
+editor/
   spellcross_map_editor.exe
   data/
-README-FIRST.txt
-BUILD-INFO.txt
-LICENSE-Reloaded.txt
-LICENSE-Map-Editor.txt
-third-party-licenses/libsmacker-LGPL-2.1.txt
+readme-first.txt
+licenses/
+  license-reloaded.txt
+  license-map-editor.txt
+  source-and-relinking.txt
+  ...
+symbols/
+  spellcross.pdb
+  build-info.txt
 ```
 
-When SFX generation is enabled, `setup/` also contains the installer icon and branding. `BUILD-INFO.txt` records the source commit, release label, numeric version, executable SHA-256 and packaged PDB SHA-256. The package also contains `symbols/Spellcross.pdb` so an unexpected Windows crash can be recorded with a source-level call stack in `crash-last.txt`, alongside `crash-last.dmp` and `debug.log`. Including the PDB increases package size; players do not need to send the EXE to report a crash. The packager excludes personal settings, saves and imported retail archives.
+SFX branding is embedded in the installer and is not extracted. `symbols/build-info.txt` records the source commit, release label, numeric version, executable SHA-256 and packaged PDB SHA-256. The package also contains `symbols/spellcross.pdb` so an unexpected Windows crash can be recorded with a source-level call stack in `debug/crash-last.txt`, alongside `debug/crash-last.dmp` and `debug/debug.log`. Including the PDB increases package size; players do not need to send the EXE to report a crash. The packager excludes personal settings, saves and imported retail archives.
 
 Game and editor keep separate configurations. The editor's `Editor/data/COMMON.fs` contains editor resources; it is distinct from the original game's `COMMON.FS`.
 
@@ -133,7 +140,11 @@ EXE header before it is launched. The game exits; the player then chooses the
 installation folder in WinRAR's SFX dialog. Select the existing folder to
 replace the old build. The downloader does **not** patch any local files or
 change imported retail data or saves. Confirm that the target folder is correct
-and back up any important data before replacing an installation.
+and back up any important data before replacing an installation. The SFX deletes
+only explicitly named obsolete package files before extraction. It does not recursively
+remove old directories or touch saves, config or imported game data. For an exact
+clean layout, use an empty folder; manually extracting a ZIP over an older build
+does not remove obsolete files.
 
 If no connection is available, the existing game continues without warnings.
 No PowerShell updater, patch manifests, delta archives or previous-version
@@ -189,4 +200,6 @@ available; resolve the conflict without force-pushing.
 
 ## Attribution and corresponding source
 
-Each package includes the CPAL attribution, original MIT and third-party license notices, plus `SOURCE-CODE.zip` with game/editor build inputs and LGPL source. `SOURCE-AND-RELINKING.txt` explains rebuilding with modified LGPL libraries. The universal builder snapshots the actual local source before reverting any temporary version metadata. A `-SkipBuild` package must only be redistributed when the existing binaries match the supplied source. The separate editor retains MIT. No original commercial game data is added. See [LICENSING.md](../docs/legal/LICENSING.md).
+Each package includes the CPAL attribution, original MIT and third-party license notices, in `licenses/`. GitHub supplies the automatic tagged source archives, including vendored LGPL sources. `licenses/source-and-relinking.txt` links to the release and the precise editor submodule revision and explains rebuilding with modified LGPL libraries. Use a recursive checkout for the pinned submodules. The universal builder may use unpublished local changes and is for local testing; do not distribute its output or a `-SkipBuild` package unless the exact corresponding source is publicly available. The separate editor retains MIT. No original commercial game data is added. See [LICENSING.md](../docs/legal/LICENSING.md).
+
+The game build and both release packagers place all six original OGG files in `data/music`. Compiler intermediates and `.tlog` directories are not release assets. Runtime diagnostics are created in `debug/` on the player's machine, not included from the developer's output folder.

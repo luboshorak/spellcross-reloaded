@@ -37,6 +37,7 @@
 #include "game_controls.h"
 #include "game_autodeploy.h"
 #include "game_audio_settings.h"
+#include "tactical_movement_presentation.h"
 #include "game_dialogs.h"
 #include "mission_debrief_layout.h"
 #include <wx/slider.h>
@@ -62,6 +63,7 @@
 #include "release_update.h"
 #include "main.h"
 #include "tactical_range_input.h"
+#include "tactical_cursor_rules.h"
 #include "tactical_quick_unit_category.h"
 #include "campaign_company_identity.h"
 #include "unit_health_display.h"
@@ -2434,6 +2436,7 @@ void MainFrame::StartTacticalGame()
         "Mission start map=%s units=%llu", mission.c_str(),
         static_cast<unsigned long long>(spell_map->units.size()));
     spell_map->SetGameMode(1);
+    UpdateTacticalMusic(true);
     if (spell_map->saves) spell_map->saves->Clear(spell_map->GetTacticalSaveLimit());
     if (spell_map->events) spell_map->events->ResetEvents();
 
@@ -2909,6 +2912,14 @@ bool MyApp::OnInit()
         }
     }
 
+    // Release diagnostics keep warnings and important lifecycle records.
+    // Opt in to the full gameplay trace without rebuilding the executable.
+    const bool verboseDiagnostics = ini.GetBoolValue("STATE", "debug_verbose", false);
+    spellcross_diag::SetVerbose(verboseDiagnostics);
+    wxLog::SetVerbose(verboseDiagnostics);
+    if (!verboseDiagnostics)
+        wxLog::SetLogLevel(wxLOG_Warning);
+
     // Restore the shared mode before creating any game window. Existing
     // configs without this key start fullscreen just like a fresh install.
     spellcross_window::Fullscreen() = ini.GetBoolValue("STATE", "fullscreen", true);
@@ -2949,7 +2960,15 @@ bool MyApp::OnInit()
         settings.water_v2=ini.GetBoolValue("STATE","water_v2",false);
         settings.water_intensity=static_cast<int>(ini.GetLongValue("STATE","water_intensity",60));
         settings.procedural_upscaling = ini.GetBoolValue("STATE", "procedural_upscaling", false);
-        settings.gpu_acceleration = ini.GetBoolValue("STATE","gpu_acceleration",false);
+        // Migrate old opt-in configurations once; later explicit choices are respected.
+        settings.gpu_acceleration = spellcross_display::GpuAccelerationForConfig(
+            ini.GetBoolValue("STATE","gpu_acceleration_default_v2",false),
+            ini.GetBoolValue("STATE","gpu_acceleration",spellcross_display::DefaultGpuAcceleration));
+#ifdef _WIN32
+        // Keep both keys consistent if the source wizard saves the INI during startup.
+        ini.SetBoolValue("STATE","gpu_acceleration",settings.gpu_acceleration);
+        ini.SetBoolValue("STATE","gpu_acceleration_default_v2",true);
+#endif
         settings.tactical_filter = static_cast<int>(ini.GetLongValue("STATE", "tactical_filter", 0));
         settings.tactical_dedither = ini.GetBoolValue("STATE", "tactical_dedither", false);
         settings.tactical_sharpen = static_cast<int>(ini.GetLongValue("STATE", "tactical_sharpen", 0));
@@ -3069,6 +3088,10 @@ bool MyApp::OnInit()
     // A fresh/portable config intentionally starts without one and should land
     // cleanly in the main menu instead of showing a bogus map-load error.
     spellcross_autodeploy::SetEnabled(ini.GetBoolValue("STATE", "autodeploy", false));
+    spellcross_tactical::movement::Set(false, spellcross_tactical::movement::FromConfig(
+        ini.GetLongValue("STATE", "movement_alliance", 2)));
+    spellcross_tactical::movement::Set(true, spellcross_tactical::movement::FromConfig(
+        ini.GetLongValue("STATE", "movement_other_side", 2)));
     wstring map_path = char2wstring(ini.GetValue("STATE","last_map",""));
     spell_map = new SpellMap();
     spell_map->SetReactionFireMode(
@@ -3106,8 +3129,13 @@ bool MyApp::OnInit()
 
     // play default MIDI (a no-op when MUSIC.FS was intentionally skipped)
     string midi_name = ini.GetValue("STATE","default_midi","");
-    if (spell_data->midi)
-        spell_data->midi->Play(midi_name);
+    if (spell_data->midi) {
+        spell_data->midi->SetLegacyMusic(midi_name);
+        spell_data->midi->SetCdMode(ini.GetBoolValue("STATE", "original_cd_music", true));
+        spell_data->midi->SetOriginalContext("menu", "MUS00");
+        if (!spell_data->midi->IsCdMode() && !midi_name.empty())
+            spell_data->midi->Play(midi_name);
+    }
 
     // default window size
     int win_x_size = ini.GetLongValue("STATE","win_x_size",1600);
@@ -3156,12 +3184,16 @@ int MyApp::OnExit()
 
     // User preference, deliberately independent of campaign saves.
     ini.SetBoolValue("STATE", "autodeploy", spellcross_autodeploy::Enabled());
+    ini.SetLongValue("STATE", "movement_alliance", static_cast<long>(spellcross_tactical::movement::Current(false)));
+    ini.SetLongValue("STATE", "movement_other_side", static_cast<long>(spellcross_tactical::movement::Current(true)));
 
     // store sound/midi volumes
     if (spell_data && spell_data->sounds && spell_data->sounds->channels)
         ini.SetLongValue("STATE", "sound_volume", 100.0*spell_data->sounds->channels->GetVolume());
-    if (spell_data && spell_data->midi)
+    if (spell_data && spell_data->midi) {
         ini.SetLongValue("STATE", "music_volume", 100.0*spell_data->midi->GetVolume());
+        ini.SetBoolValue("STATE", "original_cd_music", spell_data->midi->IsCdMode());
+    }
 
     // Persist display settings outside campaign saves: same visual preferences
     // apply on every tactical map and strategic chapter.
@@ -3199,6 +3231,9 @@ int MyApp::OnExit()
     ini.SetLongValue("STATE","water_intensity",screen.water_intensity);
     ini.SetBoolValue("STATE", "procedural_upscaling", screen.procedural_upscaling);
     ini.SetBoolValue("STATE","gpu_acceleration",screen.gpu_acceleration);
+#ifdef _WIN32
+    ini.SetBoolValue("STATE","gpu_acceleration_default_v2",true);
+#endif
     ini.SetLongValue("STATE", "tactical_filter", screen.tactical_filter);
     ini.SetBoolValue("STATE", "tactical_dedither", screen.tactical_dedither);
     ini.SetLongValue("STATE", "tactical_sharpen", screen.tactical_sharpen);
@@ -4446,8 +4481,63 @@ void MainFrame::CenterDeploymentOnStartSquares()
     canvas->Refresh();
 }
 
+static std::string FindLevelDefContainingMission(const std::string&, const SpellData*);
+static std::string MissionFamilyToken(const std::string&);
+static bool StrategicContextMatchesLoadedMission(const StrategicLevelFrame*, SpellMap*);
+
+// Route using the actual mission stage, not the physical DTA terrain alone.
+static std::string ResolveOriginalMissionMusic(const LevelData& level,
+                                               const std::string& token,
+                                               int territoryId)
+{
+    using namespace spellcross_original_music;
+    const auto exact = Normalize(std::filesystem::path(token).stem().string());
+    const LevelMission* mission = nullptr;
+    for (const auto& candidate : level.missions)
+        if (Normalize(candidate.name) == exact) { mission = &candidate; break; }
+    if (!mission && exact == MissionFamilyToken(exact))
+        for (const auto& candidate : level.missions)
+            if (Normalize(candidate.name) == exact + "A") { mission = &candidate; break; }
+
+    const LevelTerritory* territory = nullptr;
+    for (const auto& candidate : level.territories) {
+        if (territoryId >= 0 ? candidate.id == territoryId :
+            (MissionFamilyToken(candidate.mission) == MissionFamilyToken(exact) ||
+             MissionFamilyToken(candidate.intro_mission) == MissionFamilyToken(exact))) {
+            territory = &candidate;
+            break;
+        }
+    }
+    return MissionAlias(mission ? mission->music : std::string(),
+                        territory ? territory->music : std::string());
+}
+
+void MainFrame::UpdateTacticalMusic(bool restart)
+{
+    if (spell_data && spell_data->midi && spell_map && spell_map->IsLoaded() && spell_map->isGameMode()) {
+        std::string token = std::filesystem::path(spell_map->map_path).stem().string();
+        std::string alias;
+        if (StrategicContextMatchesLoadedMission(m_strategicLevel, spell_map)) {
+            const auto& pending = m_strategicLevel->m_pendingMission;
+            token = pending.mission_token;
+            alias = ResolveOriginalMissionMusic(m_strategicLevel->m_level, token, pending.territory_id);
+        } else {
+            auto path = FindLevelDefContainingMission(token, spell_data);
+            if (path.empty())
+                path = FindLevelDefContainingMission(token + "A", spell_data);
+            LevelData level;
+            LevelLoader loader;
+            if (!path.empty() && loader.LoadLevelDef(path, level))
+                alias = ResolveOriginalMissionMusic(level, token, -1);
+        }
+        if (restart) spell_data->midi->InvalidateOriginalContext();
+        spell_data->midi->SetOriginalContext("battle:" + spellcross_original_music::Normalize(token), alias);
+    }
+}
+
 void MainFrame::ShowTacticalWindow()
 {
+    UpdateTacticalMusic();
     ShowGameDestination(this,form_mmenu?form_mmenu->GetWindow():nullptr);
     if (auto* menu = spellcross_menu::Model(this))
         menu->Check(ID_OptionsAutoDeploy, spellcross_autodeploy::Enabled());
@@ -4493,6 +4583,9 @@ void MainFrame::OnOpenMainMenu(wxCommandEvent& event)
     // may return to that battle when closed. At startup/after strategic there
     // is deliberately no tactical surface to fall back to.
     m_mainMenuReturnToTactical = IsShown() && spell_map && spell_map->IsLoaded() && spell_map->isGameMode();
+
+    if (spell_data && spell_data->midi)
+        spell_data->midi->SetOriginalContext("menu", "MUS00");
 
     form_mmenu = new FormMainMenu(canvas, ID_MMENU_WIN, spell_map, spell_data,
         [this](FormMainMenuAction action) { OnMainMenuAction(action); });
@@ -4555,6 +4648,7 @@ void MainFrame::SyncUiAfterTacticalLoad()
     ResetDeploymentUI();
     m_inspectUnit = false;
     if (!spell_map || !spell_map->isGameMode()) return;
+    UpdateTacticalMusic(true);
     SetTitle(BuildSpellcrossWindowTitle(spell_map));
     wxCommandEvent ignored;
     OnViewLayer(ignored);
@@ -5350,6 +5444,10 @@ void MainFrame::ShowMissionResultOverlay()
     m_mission_result_pending_show = false;
     m_mission_result_stats = spell_map ? spell_map->GetMissionLossStats() : SpellMap::MissionLossStats{};
     m_mission_result_visible = true;
+    if (spell_data && spell_data->gres.cur_pointer && spell_data->gres.cur_pointer->IsOk())
+        SetCursor(*spell_data->gres.cur_pointer);
+    else
+        SetCursor(*wxSTANDARD_CURSOR);
     m_mission_result_stage = MissionResultStage::Debrief;
     m_mission_debrief_scroll_line = 0;
     m_mission_debrief_dragging = false;
@@ -6141,6 +6239,7 @@ void MainFrame::OnTimer(wxTimerEvent& event)
     // Run after input/overlay guards but before deployment returns. The
     // battlefield scrolls even if the pointer is held stationary at an edge.
     UpdateTacticalEdgePan(now);
+    RefreshStationaryTacticalCursor(now);
 
     if (m_deployment_active)
     {
@@ -6169,7 +6268,15 @@ void MainFrame::OnTimer(wxTimerEvent& event)
         const bool enemyPhaseBefore = spell_map->IsEnemyTurnRunning();
         const int roundBefore = spell_map->GetTacticalRound();
         const bool groupActionBefore = spell_map->IsQuickGroupActionRunning();
+        const bool cursorWaitingBefore = IsTacticalCursorWaiting();
         const bool changed = spell_map->Tick();
+        if (cursorWaitingBefore != IsTacticalCursorWaiting())
+        {
+            // Release WAIT as soon as the attack state becomes idle, rather
+            // than waiting for movement of the mouse or the next 100ms poll.
+            m_nextTacticalCursorRefresh = {};
+            RefreshStationaryTacticalCursor(now);
+        }
         if (changed || ((m_tacticalInfoVisible || m_quickUnitPanelVisible) &&
             (enemyPhaseBefore != spell_map->IsEnemyTurnRunning() ||
              roundBefore != spell_map->GetTacticalRound() ||
@@ -7358,8 +7465,9 @@ void MainFrame::DrawTacticalInfoPanel(wxDC& dc)
         fill(x + pad, yy + FromDIP(4), inner * fireReady / own, FromDIP(3), blue);
     yy += FromDIP(7) + gap;
 
-    // Hover overrides the selected company only while its tile is actually
-    // visible. Never cache MapUnit pointers across paints or save/map loads.
+    // Hover includes retained enemy contacts on explored terrain. The unit
+    // contact flag still rejects undiscovered enemies on that terrain.
+    // Never cache MapUnit pointers across paints or save/map loads.
     const wxPoint pointer = canvas->ScreenToClient(wxGetMousePosition());
     const bool overMap = !m_deployment_active && !m_boxSelecting &&
         !wxRect(x, y, width, height).Contains(pointer) &&
@@ -7378,7 +7486,7 @@ void MainFrame::DrawTacticalInfoPanel(wxDC& dc)
             auto* view = spell_map->unit_view;
             view->ResultLock(true);
             visible = static_cast<size_t>(tileIndex) < view->view.size() &&
-                view->view[tileIndex] == 2;
+                view->view[tileIndex] >= 1;
             view->ResultLock(false);
         }
     }
@@ -7760,8 +7868,9 @@ void MainFrame::OnHUDbuttonsMouseEnter(wxMouseEvent& event)
         }
     }
 
-    // default game cursor
-    SetCursor(*spell_data->gres.cur_pointer);
+    // Keep WAIT visible even when the pointer stays on End Turn.
+    if (canvas && spell_map && spell_map->IsLoaded())
+        UpdateTacticalMapCursor(canvas->ScreenToClient(wxGetMousePosition()), wxGetKeyState(WXK_SHIFT));
 }
 void MainFrame::OnHUDbuttonsLeave(wxMouseEvent& event)
 {
@@ -7826,7 +7935,8 @@ void MainFrame::OnHUDbuttonsClick(wxMouseEvent& event)
         if (btn->action_id == SpellMap::HUD_ACTION_INFO && spell_map->isGameMode())
         {
             m_inspectUnit = !m_inspectUnit;
-            SetCursor(m_inspectUnit ? *spell_data->gres.cur_question : *spell_data->gres.cur_pointer);
+            wxCursor* cursor = m_inspectUnit ? spell_data->gres.cur_info : spell_data->gres.cur_pointer;
+            SetCursor(cursor && cursor->IsOk() ? *cursor : *wxSTANDARD_CURSOR);
         }
         if(btn->action_id == SpellMap::HUD_ACTION_MINIMAP)
         {
@@ -8573,6 +8683,12 @@ void MainFrame::OnCanvasMouseEnter(wxMouseEvent& event)
         return;
 
     canvas->SetFocus();
+    if (spell_map && spell_map->IsLoaded() && spell_map->isGameMode())
+    {
+        const auto point = TacticalMousePoint(event.GetPosition());
+        spell_map->scroller.Move(point.x, point.y);
+        UpdateTacticalMapCursor(event.GetPosition(), event.ShiftDown());
+    }
 }
 
 void MainFrame::OnCanvasMouseCaptureLost(wxMouseCaptureLostEvent&)
@@ -8600,6 +8716,137 @@ void MainFrame::OnCanvasMouseLeave(wxMouseEvent& event)
     spell_map->scroller.Idle();
     if (m_tacticalInfoVisible && canvas) canvas->Refresh(false);
 }
+bool MainFrame::IsTacticalCursorWaiting()
+{
+    if (!spell_map || !spell_map->IsLoaded() || !spell_map->isGameMode() || m_deployment_active)
+        return false;
+    const bool global_block =
+        std::strcmp(spell_map->GetTacticalInputBlockReason(), "none") != 0 ||
+        spell_map->IsActiveGroupMoving() || spell_map->IsQuickGroupActionRunning();
+    // Attack() refuses a new shot while the selected shooter is still in
+    // DIR/SHOT/FLIGHT/HIT/cleanup. Do not infer this from remaining AP, which
+    // may already have been deducted before impact. Selection of another
+    // idle unit must not inherit the previous shooter's wait cursor.
+    const auto* selected = spell_map->GetSelectedUnit();
+    return spellcross_tactical::TacticalCursorWaiting(global_block,
+        selected && selected->attack_state != MapUnit::ATTACK_STATE::IDLE,
+        selected && selected->action_state == MapUnit::ACTION_STATE::KAMIKAZE);
+}
+
+// Resolve the cursor from the same authoritative options used by click handling.
+void MainFrame::UpdateTacticalMapCursor(const wxPoint& position, bool shift_down)
+{
+    if (!spell_data || !spell_map || !spell_map->IsLoaded() || !canvas)
+        return;
+    auto& gres = spell_data->gres;
+    auto show = [this](wxCursor* cursor)
+    {
+        SetCursor(cursor && cursor->IsOk() ? *cursor : *wxSTANDARD_CURSOR);
+    };
+    if (inUnitOptions() || m_unitInfoDialogOpen || m_mission_result_visible ||
+        m_mission_end_flow || m_nativeMenuOpen)
+        return;
+    if (IsTacticalCursorWaiting())
+    {
+        if (gres.cur_wait && gres.cur_wait->IsOk()) show(gres.cur_wait);
+        else SetCursor(wxCursor(wxCURSOR_WAIT));
+        return;
+    }
+    if (QuickUnitOverlayContains(position) ||
+        spellcross_display::ToLogical(position.y) >=
+            spell_map->GetHUDtop(spellcross_display::ToLogical(position.x)) ||
+        m_boxSelecting || (m_rightPressActive && m_rightDragged))
+    {
+        show(gres.cur_pointer);
+        return;
+    }
+    const auto at = spell_map->GetSelection(nullptr);
+    if (m_deployment_active)
+    {
+        show(IsDeploymentSquare(at) ? gres.cur_move : gres.cur_pointer);
+        return;
+    }
+    if (m_inspectUnit)
+    {
+        show(gres.cur_info);
+        return;
+    }
+
+    int options = 0;
+    if (spell_map->IsGroupMode())
+        options = spell_map->GetGroupCursorUnit(shift_down)
+            ? SpellMap::UNIT_OPT_SELECT : (at.IsSelected() && !shift_down ? SpellMap::UNIT_OPT_MOVE : 0);
+    else
+        options = spell_map->GetUnitOptions();
+
+    const bool ground = (options & SpellMap::UNIT_OPT_LOWER) != 0;
+    const bool air = (options & SpellMap::UNIT_OPT_UPPER) != 0;
+    bool stacked = false;
+    if (ground != air && at.IsSelected())
+    {
+        // Layer arrows distinguish a target when both layers visibly occupy
+        // a square. Do not disclose a hidden enemy through a different cursor.
+        bool visible_ground = false, visible_air = false;
+        for (auto* u : spell_map->units)
+        {
+            if (!u || !u->unit || u->hide || u->isDead() || u->coor != at ||
+                (u->is_enemy && u->is_visible != 2))
+                continue;
+            if (u->unit->isAir()) visible_air = true;
+            else visible_ground = true;
+        }
+        stacked = visible_ground && visible_air;
+    }
+    using namespace spellcross_tactical;
+    const CursorChoices choices{
+        (options & SpellMap::UNIT_OPT_MOVE) != 0,
+        (options & SpellMap::UNIT_OPT_SELECT) != 0,
+        ground, air,
+        (options & SpellMap::UNIT_OPT_ATTACK) != 0,
+        (options & (SpellMap::UNIT_OPT_SELECT_LOWER | SpellMap::UNIT_OPT_SELECT_UPPER)) != 0,
+        stacked
+    };
+    switch (ChooseTacticalCursor(choices))
+    {
+        case TacticalCursor::Move: show(gres.cur_move); break;
+        case TacticalCursor::Select: show(gres.cur_select); break;
+        case TacticalCursor::Attack: show(gres.cur_attack); break;
+        case TacticalCursor::AttackGround: show(gres.cur_attack_down); break;
+        case TacticalCursor::AttackAir: show(gres.cur_attack_up); break;
+        case TacticalCursor::ChooseAttack: show(gres.cur_attack_up_down); break;
+        case TacticalCursor::ChooseAction: show(gres.cur_question); break;
+        default: show(gres.cur_pointer); break;
+    }
+}
+
+// A turn, reaction, camera pan, keyboard selection or animation can change
+// the available action without a mouse-motion event. Limit stationary hit
+// tests to 10 Hz instead of repeatedly waiting on the range worker at 100 Hz.
+void MainFrame::RefreshStationaryTacticalCursor(std::chrono::steady_clock::time_point now)
+{
+    if (!canvas || !spell_map || !spell_map->isGameMode() || !IsShownOnScreen() ||
+        !IsActive() || IsIconized() || inSubForm() || m_nativeMenuOpen ||
+        m_mission_end_flow || m_mission_result_visible ||
+        m_boxSelectPending || m_rightPressActive || now < m_nextTacticalCursorRefresh)
+        return;
+    m_nextTacticalCursorRefresh = now + std::chrono::milliseconds(100);
+    const wxPoint screen = wxGetMousePosition();
+    if (!canvas->GetScreenRect().Contains(screen))
+        return;
+    const wxPoint position = canvas->ScreenToClient(screen);
+    if (!QuickUnitOverlayContains(position) &&
+        spellcross_display::ToLogical(position.y) <
+            spell_map->GetHUDtop(spellcross_display::ToLogical(position.x)))
+    {
+        // PanBy already invalidates hit-testing; do not generate fake mouse
+        // motion (or mark an unchanged pointer as moved) on every timer tick.
+        const auto point = TacticalMousePoint(position);
+        if (spell_map->scroller.GetCursor() != std::make_tuple(point.x, point.y))
+            spell_map->scroller.Move(point.x, point.y);
+    }
+    UpdateTacticalMapCursor(position, wxGetKeyState(WXK_SHIFT));
+}
+
 // on canvas mouse move
 void MainFrame::OnCanvasMouseMove(wxMouseEvent& event)
 {
@@ -8671,35 +8918,14 @@ void MainFrame::OnCanvasMouseMove(wxMouseEvent& event)
         spell_map->scroller.Idle();
         last_in_hud = true;
         spell_map->ClearSelections();
-        SetCursor(*spell_data->gres.cur_pointer);
+        UpdateTacticalMapCursor(event.GetPosition(), event.ShiftDown());
     }
     else
     {
         const auto point = TacticalMousePoint(event.GetPosition());
         spell_map->scroller.Move(point.x, point.y);
         last_in_hud = false;
-        // Show the original placement cursor instead of tactical attack
-        // cursors, which would misleadingly suggest combat is already live.
-        if (m_deployment_active)
-        {
-            MapXY at = spell_map->GetSelection(nullptr);
-            wxCursor* cur = IsDeploymentSquare(at)
-                ? spell_data->gres.cur_move : spell_data->gres.cur_pointer;
-            SetCursor(*cur);
-            if (canvas) canvas->Refresh();
-            return;
-        }
-        const int options = spell_map->GetUnitOptions();
-        wxCursor* cur = spell_data->gres.cur_pointer;
-        if (m_inspectUnit) cur = spell_data->gres.cur_question;
-        else if (options == SpellMap::UNIT_OPT_MOVE) cur = spell_data->gres.cur_move;
-        else if (options == SpellMap::UNIT_OPT_SELECT) cur = spell_data->gres.cur_select;
-        else if (options == SpellMap::UNIT_OPT_LOWER) cur = spell_data->gres.cur_attack_down;
-        else if (options == SpellMap::UNIT_OPT_UPPER) cur = spell_data->gres.cur_attack_up;
-        else if (options == (SpellMap::UNIT_OPT_UPPER | SpellMap::UNIT_OPT_LOWER))
-            cur = spell_data->gres.cur_attack_up_down;
-        else if (options) cur = spell_data->gres.cur_question;
-        SetCursor(*cur);
+        UpdateTacticalMapCursor(event.GetPosition(), event.ShiftDown());
     }
     if (GetStatusBar() && GetStatusBar()->IsShown()) GetStatusBar()->Hide();
     if (canvas) canvas->Refresh();
@@ -9084,7 +9310,14 @@ void MainFrame::OnUnitClick_cb(int option)
         // when only one attack layer exists) may resolve either layer.
         const int target_layer = (option & SpellMap::UNIT_OPT_UPPER) ? 1
             : (option & SpellMap::UNIT_OPT_LOWER) ? 0 : -1;
-        spell_map->Attack(select_pos, target_layer);
+        if (spell_map->Attack(select_pos, target_layer) == 0)
+        {
+            // The attack state is already active before the first timer tick.
+            // If a native action chooser is still closing, the normal timer
+            // refresh will pick up the new state as soon as it is dismissed.
+            m_nextTacticalCursorRefresh = {};
+            RefreshStationaryTacticalCursor(std::chrono::steady_clock::now());
+        }
     }
 }
 

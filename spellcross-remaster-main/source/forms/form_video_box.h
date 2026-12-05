@@ -23,6 +23,7 @@ private:
     SpellData* m_spelldata;
     SpellSound* m_sound;
     std::unique_ptr<SoundChannels::BackgroundMute> m_background_mute;
+    std::unique_ptr<SpellMIDI::BackgroundMute> m_music_mute;
     // The legacy video image is advanced on the GUI thread; the audio thread
     // never captures FormVideoBox or dispatches wxWidgets events.
     wxTimer m_video_timer;

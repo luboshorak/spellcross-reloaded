@@ -11,6 +11,7 @@
 #undef _HAS_STD_BYTE
 #define _HAS_STD_BYTE 0
 
+#include <atomic>
 #include "fsu_archive.h"
 #include "advanced_rendering.h"
 #include "native_pak/fsu.hpp"
@@ -30,7 +31,7 @@ using namespace std;
 //---------------------------------------------------------------------------
 // load FS archive
 //---------------------------------------------------------------------------
-FSUarchive::FSUarchive(std::wstring &path,std::function<void(std::string)> status_item)
+FSUarchive::FSUarchive(std::wstring &path,std::function<void(std::string)> status_item,std::function<void(size_t,size_t)> status_progress)
 {
 	// try open file
 	ifstream fr(path, ios::in | ios::binary | ios::ate);
@@ -51,12 +52,20 @@ FSUarchive::FSUarchive(std::wstring &path,std::function<void(std::string)> statu
 	// --- multithreaded load (was too slow):
 	// max cores
 	int cores = thread::hardware_concurrency();
+    if (cores < 1) cores = 1;
+    std::atomic<size_t> completed{0};
+    if (status_progress) status_progress(0, units_count);
+    // LoadResourceGroup reports each decoded resource after LoadResource returns.
+    auto report = [&](std::string name) {
+        if (status_item) status_item(std::move(name));
+        if (status_progress) status_progress(++completed, units_count);
+    };
 	std::vector<std::thread> threads;
 	std::vector<std::vector<FSU_resource*>> lists(cores);
 
 	// load/decode:
 	for (int k = 0; k < cores; k++)
-		threads.emplace_back(&FSUarchive::LoadResourceGroup,this,data.data(),k,units_count,cores,&lists[k],status_item);
+		threads.emplace_back(&FSUarchive::LoadResourceGroup,this,data.data(),k,units_count,cores,&lists[k],report);
 
 	// wait for threads
 	for(auto & thread : threads)
@@ -71,7 +80,7 @@ FSUarchive::FSUarchive(std::wstring &path,std::function<void(std::string)> statu
 // Native FSU resource storage: construct existing renderable objects from
 // decoded atlas frames and explicit layout IDs, without opening UNITS.FSU.
 FSUarchive::FSUarchive(sc::native_pak::Provider& provider,const sc::native_pak::J* context,
-    std::function<void(std::string)> status_item)
+    std::function<void(std::string)> status_item,std::function<void(size_t,size_t)> status_progress)
 {
     using namespace sc::native_pak;
     std::vector<std::unique_ptr<FSU_resource>> pending;
@@ -83,6 +92,10 @@ FSUarchive::FSUarchive(sc::native_pak::Provider& provider,const sc::native_pak::
     }
     std::set<std::string> names;
     xmin=ymin=65536;xmax=ymax=-65536;
+    size_t nativeTotal=0,nativeDone=0;
+    for(const auto& group:provider.groups())
+        if(key(group.name).find("UNITS.FSU::")!=std::string::npos)++nativeTotal;
+    if(status_progress)status_progress(0,nativeTotal);
     for(const auto& group:provider.groups()){
         // Unit sprites have provenance UNITS.FSU::<group>/<frame>.
         auto group_name=key(group.name);
@@ -161,6 +174,7 @@ FSUarchive::FSUarchive(sc::native_pak::Provider& provider,const sc::native_pak::
         }
         if(status_item)status_item(name);
         pending.push_back(std::move(resource));
+        if(status_progress)status_progress(++nativeDone,nativeTotal);
     }
     if(pending.empty())fail("No native unit sprite groups found");
     list.reserve(pending.size());for(auto& r:pending)list.push_back(r.release());

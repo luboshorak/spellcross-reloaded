@@ -16,7 +16,10 @@
 #include "tactical_zoom.h"
 #include "tactical_range_input.h"
 #include "tactical_navigation_rules.h"
+#include "tactical_movement_presentation.h"
 #include "tactical_background_action_rules.h"
+#include "tactical_ai_group_rules.h"
+#include "tactical_ai_target_rules.h"
 #include "tactical_reaction_fire_rules.h"
 #include "predator_blast_rules.h"
 #include "strategic_formation_bonus_rules.h"
@@ -64,103 +67,92 @@
 
 namespace
 {
-    // For enemy movement: update ONLY the enemy unit's visibility based on the player's current view mask,
-    // without overwriting unit_view->view (which would reveal the map).
-    //static void UpdateEnemyVisibilityFromPlayerView(SpellMap* map, SpellMap::ViewRange* unit_view, MapUnit* enemy, int* new_contact)
-    //{
-    //    if (!map || !unit_view || !enemy)
-    //        return;
+    // Tile sight and retained contact are independent (EN EXE 0x90cc4).
+    static int ReadPlayerTileVisibility(SpellMap* map, SpellMap::ViewRange* view,
+        const MapUnit* unit)
+    {
+        if (!map || !view || !unit ||
+            unit->coor.x < 0 || unit->coor.y < 0 ||
+            unit->coor.x >= map->x_size || unit->coor.y >= map->y_size)
+            return -1;
+        const int idx = map->ConvXY(unit->coor.x, unit->coor.y);
+        view->ResultLock(true);
+        const int visibility = idx >= 0 && static_cast<size_t>(idx) < view->view.size()
+            ? view->view[idx] : -1;
+        view->ResultLock(false);
+        return visibility;
+    }
 
-    //    int mxy = map->ConvXY(enemy->coor);
-    //    if (mxy < 0 || (size_t)mxy >= unit_view->view.size())
-    //        return;
+    static void MarkObservedUnit(MapUnit* unit)
+    {
+        if (unit->is_visible < 2)
+            unit->was_moved = true;
+        unit->is_visible = 2;
+        unit->was_seen = true;
+        unit->attack_contact_restore = -1;
+    }
 
-    //    const bool currently_visible = (unit_view->view[mxy] == 2);
+    // A moving enemy must not leak its new position. Reconcile also at
+    // faction boundaries (0x4deb3, 0x54381), preserving discovery history.
+    static void UpdateEnemyVisibilityFromPlayerView(SpellMap* map,
+        SpellMap::ViewRange* view, MapUnit* enemy, int* new_contact)
+    {
+        if (!map || !view || !enemy)
+            return;
+        const int sight = ReadPlayerTileVisibility(map, view, enemy);
+        if (sight == 2 && !enemy->hide && !enemy->isDead())
+        {
+            if (new_contact && spellcross_tactical::IsNewEnemyContact(enemy->is_visible))
+                *new_contact = 1;
+            MarkObservedUnit(enemy);
+        }
+        else
+        {
+            const int contact = spellcross_tactical::ReconciledEnemyContact(
+                enemy->was_seen != 0, false);
+            if (enemy->is_visible != contact)
+                enemy->was_moved = true;
+            enemy->is_visible = contact;
+            enemy->attack_contact_restore = -1;
+        }
+    }
 
-    //    if (currently_visible)
-    //    {
-    //        if (enemy->is_visible < 2 && new_contact)
-    //            *new_contact = 1;
+    static void FinishTemporaryEnemyReveal(SpellMap* map, SpellMap::ViewRange* view,
+        MapUnit* enemy)
+    {
+        if (!enemy || enemy->attack_contact_restore < 0)
+            return;
+        const int old_contact = enemy->attack_contact_restore;
+        enemy->attack_contact_restore = -1;
+        if (ReadPlayerTileVisibility(map, view, enemy) == 2 && !enemy->hide && !enemy->isDead())
+            MarkObservedUnit(enemy);
+        else
+        {
+            enemy->is_visible = old_contact;
+            enemy->was_moved = true;
+        }
+    }
 
-    //        enemy->is_visible = 2;
-    //        enemy->was_seen = true;
-    //    }
-    //    else
-    //    {
-    //        // was visible -> degrade to "known but not currently visible"
-    //        if (enemy->is_visible > 1)
-    //            enemy->is_visible = 1;
-    //    }
-    //}
-
-	static void UpdateEnemyVisibilityFromPlayerView(SpellMap* map, SpellMap::ViewRange* unit_view, MapUnit* enemy, int* new_contact)
-	{
-		if (!map || !unit_view || !enemy)
-			return;
-
-		int mxy = map->ConvXY(enemy->coor);
-		if (mxy < 0 || (size_t)mxy >= unit_view->view.size())
-			return;
-
-		const bool currently_visible = (unit_view->view[mxy] == 2);
-
-		if (currently_visible)
-		{
-			// právě se stala viditelnou => vynutit refresh vykreslení
-			if (enemy->is_visible < 2)
-			{
-				enemy->was_moved = true;       // <-- DŮLEŽITÉ
-				if (new_contact)
-					*new_contact = 1;
-			}
-
-			enemy->is_visible = 2;
-			enemy->was_seen = true;
-		}
-		else
-		{
-			// was visible -> degrade to "known but not currently visible"
-			if (enemy->is_visible > 1)
-			{
-				enemy->is_visible = 1;
-				enemy->was_moved = true;       // <-- taky dobré, aby hned zmizela
-			}
-		}
-	}
-
-
-	static void HideEnemiesOutsidePlayerView(SpellMap* map, SpellMap::ViewRange* unit_view)
-	{
-		if (!map || !unit_view)
-			return;
-
-		// vezmeme snapshot player view mapy (abychom nelezli do unit_view->view bez locku)
-		std::vector<int> view_snapshot;
-		unit_view->ResultLock(true);
-		view_snapshot = unit_view->view;
-		unit_view->ResultLock(false);
-
-		for (auto* u : map->units)
-		{
-			if (!u) continue;
-			if (!u->is_enemy) continue;     // řešíme jen nepřítele
-			if (!u->was_seen) continue;     // nikdy neviděný ignoruj
-			int idx = map->ConvXY(u->coor);
-			if (idx < 0 || (size_t)idx >= view_snapshot.size())
-				continue;
-
-			// Pokud tile NENÍ aktuálně viditelný (2), jednotka nesmí zůstat visible=2.
-			if (view_snapshot[idx] != 2 && u->is_visible > 1)
-				u->is_visible = 1;          // "known but not currently visible"
-		}
-	}
+    static void ReconcileEnemyContactsAtPhaseBoundary(SpellMap* map,
+        SpellMap::ViewRange* view)
+    {
+        if (!view)
+            return;
+        view->WaitIdle();
+        view->ClearUnitsView(SpellMap::ViewRange::ClearMode::HIDE, true);
+        view->AddUnitsView();
+        view->WaitIdle();
+        for (auto* enemy : map->units)
+            if (enemy && enemy->is_enemy)
+                UpdateEnemyVisibilityFromPlayerView(map, view, enemy, nullptr);
+    }
 
 } // namespace
 
 namespace scsave
 {
 	static constexpr uint32_t MAGIC = 0x56435353; // 'SSCV'
-	static constexpr uint32_t VERSION = 8;
+	static constexpr uint32_t VERSION = 9;
 
 	template<typename T>
 	inline void write(std::ostream& os, const T& v)
@@ -269,6 +261,8 @@ static void scsave_write_unit(std::ostream& os, SpellData* data, MapUnit* u, Spe
 	scsave::write(os, (int32_t)u->panic_turns);
 	scsave::write(os, (int32_t)u->paralyze_turns);
 	scsave::write(os, (int32_t)u->freeze_turns);
+	// v9: healing vulnerability survives save/Continue until own AP refill.
+	scsave::write(os, (uint8_t)(u->healing ? 1 : 0));
 
 	scsave::write(os, (uint8_t)u->is_active);
 	scsave::write(os, (uint8_t)u->is_enemy);
@@ -325,6 +319,7 @@ static bool scsave_read_unit(std::istream& is, uint32_t version, SpellMap* map, 
 	int32_t dig_lvl = 0, dig_turns = 0, idle_turns = 0;
 	double morale = 100.0;
 	int32_t panic_turns = 0, paralyze_turns = 0, freeze_turns = 0;
+	uint8_t healing = 0;
 	uint8_t is_active = 0, is_enemy = 0, hide = 0, was_moved = 0, is_event = 0, was_seen = 0;
 	int32_t is_visible = 0;
 	uint8_t radar_up = 0;
@@ -360,6 +355,8 @@ static bool scsave_read_unit(std::istream& is, uint32_t version, SpellMap* map, 
 		if (!scsave::read(is, morale) || !scsave::read(is, panic_turns) ||
 			!scsave::read(is, paralyze_turns) || !scsave::read(is, freeze_turns)) return false;
 	}
+
+	if (version >= 9 && !scsave::read(is, healing)) return false;
 
 	if (!scsave::read(is, is_active) || !scsave::read(is, is_enemy) || !scsave::read(is, hide) || !scsave::read(is, was_moved) ||
 		!scsave::read(is, is_event) || !scsave::read(is, was_seen) || !scsave::read(is, is_visible)) return false;
@@ -423,6 +420,7 @@ static bool scsave_read_unit(std::istream& is, uint32_t version, SpellMap* map, 
 	u->panic_turns = (std::clamp)((int)panic_turns, 0, 2);
 	u->paralyze_turns = (std::max)(0, (int)paralyze_turns);
 	u->freeze_turns = (std::max)(0, (int)freeze_turns);
+	u->healing = healing != 0 && u->man > 0;
 
 	u->is_active = is_active;
 	u->is_enemy = is_enemy;
@@ -1079,7 +1077,7 @@ int SpellMap::SaveGameStateToFile(const std::wstring& path)
 	// Header
 	f << "{\n";
 	f << "  \"format\": \"spellcross_map_editor_save\",\n";
-	f << "  \"version\": 8,\n";
+	f << "  \"version\": " << scsave::VERSION << ",\n";
 	f << "  \"map_path\": \"" << wstring2string(GetTopPath()) << "\",\n";
 	f << "  \"note\": \"Binary payload follows after marker\",\n";
 	f << "  \"payload\": \"__BINARY__\"\n";
@@ -2213,6 +2211,10 @@ void SpellMap::Close()
 	counter_attack_post_enemy.clear();
 	counter_attack_post_player.clear();
 	enemy_ai_groups.clear();
+    ai_alliance_contacts.clear();
+    ai_scout_claimed_members.clear();
+    ai_last_observer_id = -1;
+    ai_last_observer_position.Clear();
 	next_enemy_ai_group_id = 1;
 	enemy_ai_groups_initialized = false;
 	// START/ESCAPE/TARGET all belong to the loaded mission, not the map
@@ -6529,12 +6531,29 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
 						uint8_t* filter_unit = render_filter;
 						if (cursor_unit == unit && !use_view_mask)
 							filter_unit = terrain->filter.goldpal;
+                        int unit_x = mxx, unit_y = myy;
+                        // The sprite alone moves between tiles. Coordinates, hit tests,
+                        // AP, terrain occupancy and LOS remain at the committed tile.
+                        if (unit->move_state == MapUnit::MOVE_STATE::MOVE &&
+                            unit->move_presentation_phase > 0 &&
+                            unit->move_step < unit->move_nodes.size())
+                        {
+                            const auto next = unit->move_nodes[unit->move_step].pos;
+                            const int dst = ConvXY(next.x, next.y);
+                            if (dst >= 0 && dst < static_cast<int>(tiles.size()) && tiles[dst].L1)
+                            {
+                                const auto [sx, sy] = GetPosOrigin(unit->coor);
+                                const auto [dx, dy] = GetPosOrigin(next);
+                                unit_x += spellcross_tactical::movement::Offset(dx-sx, unit->move_presentation_phase);
+                                unit_y += spellcross_tactical::movement::Offset(dy-sy, unit->move_presentation_phase);
+                            }
+                        }
                         int top_y_ofs;
                         {
                             const spellcross_enhanced::ShadowCasterScope caster(
-                                myy+sid->y_ofs+sid->y_size/2,
+                                unit_y+sid->y_ofs+sid->y_size/2,
                                 visibleCasters&&litTile(mxy)&&!filter&&!filter_unit,!unit->unit->isAir());
-                            top_y_ofs = unit->Render(terrain, pic, pic_end, mxx, myy, pic_x_size, filter_unit, filter, sid, w_unit_hud);
+                            top_y_ofs = unit->Render(terrain, pic, pic_end, unit_x, unit_y, pic_x_size, filter_unit, filter, sid, w_unit_hud);
                         }
 
 						// store attack-target positions in buffer (for projectile trajectory calculation)
@@ -6573,7 +6592,7 @@ int SpellMap::Render(wxBitmap& bmp, TScroll* scroll, SpellTool* tool, std::funct
 							if (frame)
                             {
                                 const spellcross_enhanced::ForegroundLayerScope overlay(spellcross_enhanced::PixelLayer::Overlay);
-								frame->Render(pic, pic_end, mxx, myy + top_y_ofs - pnm_sipka.anim->y_max - 8, pic_x_size, filter);
+								frame->Render(pic, pic_end, unit_x, unit_y + top_y_ofs - pnm_sipka.anim->y_max - 8, pic_x_size, filter);
                             }
 						}
 					}
@@ -8117,21 +8136,58 @@ vector<AStarNode> SpellMap::MoveRange::FindPath(MapUnit* unit, MapXY target)
 	return FindPathInternal(unit, target, unit ? unit->action_points : 0, false);
 }
 
+vector<AStarNode> SpellMap::MoveRange::FindPath(MapUnit* unit, MapXY target, int max_ap)
+{
+	return FindPathInternal(unit, target, max_ap, false);
+}
+
 // EN group movement uses the same terrain cost and collision rules as normal
 // movement, but the command point may be farther away than this round's AP.
 // Find the full route (or the reachable tile closest to the command point) and
 // let the group driver stop at the last node affordable this round.
-vector<AStarNode> SpellMap::MoveRange::FindPathToward(MapUnit* unit, MapXY target)
+vector<AStarNode> SpellMap::MoveRange::FindPathToward(MapUnit* unit, MapXY target, int max_ap)
 {
-	return FindPathInternal(unit, target, -1, true);
+	return FindPathInternal(unit, target, max_ap, true);
 }
 
-vector<AStarNode> SpellMap::MoveRange::FindPathInternal(MapUnit* unit, MapXY target, int max_ap, bool return_best)
+vector<AStarNode> SpellMap::MoveRange::FindPathToNeighbor(MapUnit* unit, MapXY target, int max_ap)
+{
+	return FindPathInternal(unit, target, max_ap, false, spellcross_tactical::kAIGroupApproachRadius);
+}
+
+vector<AStarNode> SpellMap::MoveRange::FindSafePathToNeighbor(MapUnit* unit, MapXY target,
+    int max_ap, const std::vector<int>& threat)
+{
+    return FindPathInternal(unit, target, max_ap, false,
+        spellcross_tactical::kAIGroupApproachRadius, &threat);
+}
+
+// Synchronous, AP-bounded Dijkstra over the same movement graph as A*.
+ // Do not touch the asynchronous HUD result or temporarily grant AP.
+std::vector<MapXY> SpellMap::MoveRange::FindScoutRange(MapUnit* unit)
+{
+    std::vector<MapXY> reachable;
+    if (unit && unit->action_points > 0)
+        FindPathInternal(unit, unit->coor, unit->action_points, false, 0.0, nullptr, &reachable);
+    return reachable;
+}
+
+vector<AStarNode> SpellMap::MoveRange::FindPathInternal(MapUnit* unit, MapXY target,
+	int max_ap, bool return_best, double goal_radius, const std::vector<int>* threat,
+    std::vector<MapXY>* reachable)
 {
 	vector<AStarNode> path;
 	if (!unit || !unit->unit || unit->GetWalkAP() <= 0 ||
-        !unit->coor.IsSelected() || !map->IsTacticalMovementTile(target))
+        !unit->coor.IsSelected() || unit->coor.x >= map->x_size || unit->coor.y >= map->y_size ||
+        !map->IsTacticalMovementTile(target))
 		return path;
+
+    // Filter the actual search, not just its cheapest result. A longer,
+    // unexposed route can exist even if the ordinary route crosses fire.
+    // Preserve the recovered zero-exposure rule, including the source.
+    if (threat && (threat->size() != map->tiles.size() ||
+        !spellcross_tactical::AIThreatTileClear(*threat, map->ConvXY(unit->coor))))
+        return path;
 
 	// The HUD movement-range worker and AI may both call FindPath(). Never
 	// reuse or mutate the shared node array simultaneously on two threads.
@@ -8201,7 +8257,13 @@ vector<AStarNode> SpellMap::MoveRange::FindPathInternal(MapUnit* unit, MapXY tar
 			}
 		}
 
-		if (current_node->pos == target)
+        if (reachable)
+        {
+            if (current_node != start_node)
+                reachable->push_back(current_node->pos);
+        }
+		else if (current_node->pos == target ||
+			(goal_radius > 0.0 && current_node->pos.Distance(target) <= goal_radius))
 			return retrace(current_node);
 
 		Sprite* current_spr = map->tiles[map->ConvXY(current_node->pos)].L1;
@@ -8213,6 +8275,8 @@ vector<AStarNode> SpellMap::MoveRange::FindPathInternal(MapUnit* unit, MapXY tar
             if (!map->IsTacticalMovementTile(n_pos))
                 continue;
 			int n_idx = map->ConvXY(n_pos);
+            if (threat && !spellcross_tactical::AIThreatTileClear(*threat, n_idx))
+                continue;
 			AStarNode* neighbor_node = &nodes->at(n_idx);
 
 			if (neighbor_node->closed)
@@ -8239,32 +8303,26 @@ vector<AStarNode> SpellMap::MoveRange::FindPathInternal(MapUnit* unit, MapXY tar
 			double ap_step_w = (double)unit->GetWalkAP();
 			double ap_step = ap_step_w;
 
-			int flag = map->tiles[n_idx].flags;
-			int is_bridge = (flag == 0x70);
-			int is_forest = (flag == 0x90);
-			int is_object = flag && !is_bridge && !is_forest;
-			int is_obstacle = flag && !is_bridge;
-			int is_hoverable = !is_obstacle || (flag == 0x60);
+			const int flag = map->tiles[n_idx].flags;
+			const bool hover = unit->unit->isHover();
+			const bool ignores_ground = unit->unit->isAir() || unit->unit->usingTeleportMove();
+			if (!spellcross_tactical::IsMovementTerrainPassable(flag, hover, ignores_ground,
+				unit->unit->isWalk()))
+				continue;
 
 			Sprite* spr = map->tiles[n_idx].L1;
 			int class_flags = spr->GetFlags();
 			int slope = spr->GetSlope();
 
-			if (unit->unit->isHover())
+			if (hover)
 			{
-				if (!is_hoverable)
-					continue;
 				if (slope != 'A' && current_slope != 'A')
 					ap_step = (ap_step_w * 11.0 / 9.0);
 			}
-			else if (!unit->unit->isAir() && !unit->unit->usingTeleportMove())
+			else if (!ignores_ground)
 			{
-				if (is_object)
-					continue;
-				if (unit->unit->isWalk() && is_forest)
+				if (flag == 0x90)
 					ap_step = (ap_step_w * 10.0 / 9.0);
-				else if (is_forest)
-					continue;
 				else if (slope != 'A' && current_slope != 'A')
 					ap_step = (ap_step_w * 11.0 / 9.0);
 
@@ -8277,7 +8335,12 @@ vector<AStarNode> SpellMap::MoveRange::FindPathInternal(MapUnit* unit, MapXY tar
 			}
 
 			int next_g = current_node->g_cost + (int)round(ap_step * current_node->pos.Distance(n_pos));
-			int next_h = (int)(ap_step_w * neighbor_node->pos.Distance(target));
+			// An approach search ranks retreats by AP cost. Its lower bound
+			// allows for the fastest road discount and per-step rounding.
+			const double heuristic_step = goal_radius > 0.0
+				? (std::max)(0.0, ap_step_w * 0.75 - 1.0) : ap_step_w;
+			int next_h = reachable ? 0 :
+                (int)(heuristic_step * (std::max)(0.0, neighbor_node->pos.Distance(target) - goal_radius));
 			int next_f = next_g + next_h;
 
 			if (max_ap >= 0 && next_g > max_ap)
@@ -8598,6 +8661,7 @@ int SpellMap::MoveUnit(MapXY target, bool reserve_one_shot)
 
     unit->move_state = MapUnit::MOVE_STATE::TURRET;
     unit->move_step = 0;
+    unit->move_presentation_phase = 0;
     unit->ClearDigLevel();
     unit->ResetTurnsCounter();
     ReleaseMap();
@@ -8891,9 +8955,7 @@ bool SpellMap::CanQuickHealUnit(MapUnit* u)
     if (!CanQuickSelectUnit(u) ||
         (IsGroupMode() ? !IsUnitInActiveGroup(u) : u != GetSelectedUnit()))
         return false;
-    return u->unit->bonuses && !IsUnitBusy(u) &&
-        !u->panic_turns && !u->paralyze_turns && !u->freeze_turns &&
-        u->GetMaxAP() > 0 && u->HasMaxAP() && u->HasWounded();
+    return u->CanHeal();
 }
 
 int SpellMap::CountQuickHealUnits()
@@ -9056,6 +9118,7 @@ void SpellMap::StopGroupMoveCommand(bool stop_current_unit)
 			LockMap();
 			u->move_nodes.clear();
 			u->move_step = 0;
+			u->move_presentation_phase = 0;
 			u->move_state = MapUnit::MOVE_STATE::IDLE;
 			u->in_animation = nullptr;
 			u->frame = 0;
@@ -9204,6 +9267,7 @@ bool SpellMap::StartNextGroupMove()
 		LockMap();
 		u->move_nodes.clear();
 		u->move_step = 0;
+		u->move_presentation_phase = 0;
 		for (int i = 1; i <= last; ++i)
 			u->move_nodes.push_back(path[i]);
 		u->move_state = MapUnit::MOVE_STATE::TURRET;
@@ -9309,6 +9373,7 @@ bool SpellMap::StartMove_NoRangeCheck(MapUnit* unit, MapXY target)
     // clear last move
     unit->move_state = MapUnit::MOVE_STATE::IDLE;
     unit->move_nodes.clear();
+    unit->move_presentation_phase = 0;
 
     if (!target.IsSelected())
         return(false);
@@ -9318,26 +9383,35 @@ bool SpellMap::StartMove_NoRangeCheck(MapUnit* unit, MapXY target)
     if (path.size() < 2)
         return(false);
 
-    // build path
-    unit->move_nodes.clear();
-    for (int nid = 1; nid < (int)path.size(); nid++)
-        unit->move_nodes.push_back(path[nid]);
+    return StartMoveOnPreparedPath(unit, path);
+}
 
-    // init path move
+// Start exactly the already-validated synchronous route prefix. Re-running
+// unrestricted A* here could discard an exposure constraint or change AP cost.
+bool SpellMap::StartMoveOnPreparedPath(MapUnit* unit, const std::vector<AStarNode>& path)
+{
+    if (!unit || unit->radar_up || unit->paralyze_turns > 0 || unit->freeze_turns > 0 ||
+        path.size() < 2 || !path.front().pos.IsEqual(unit->coor.x, unit->coor.y) ||
+        path.front().g_cost != 0 || path.back().g_cost > unit->action_points)
+        return false;
+
+    unit->move_nodes.assign(path.begin() + 1, path.end());
     unit->move_state = MapUnit::MOVE_STATE::TURRET;
     unit->move_step = 0;
-
+    unit->move_presentation_phase = 0;
     unit->ClearDigLevel();
     unit->ResetTurnsCounter();
-
-    return(true);
+    return true;
 }
 
 bool SpellMap::StartAttack_NoHUD(MapUnit* attacker, MapUnit* target)
 {
     // Never overwrite an unfinished shot (especially MLRS projectile flight).
     // A new order may start only after the previous attack has resolved.
-    if (!attacker || !target || IsUnitBusy(attacker) || !CanUnitFireFromTerrain(attacker))
+    if (!attacker || !target || !attacker->unit || !target->unit ||
+        attacker->isDead() || target->isDead() || attacker->is_enemy == target->is_enemy ||
+        !IsTacticalMovementTile(attacker->coor) || !IsTacticalMovementTile(target->coor) ||
+        IsUnitBusy(attacker) || !CanUnitFireFromTerrain(attacker))
         return(false);
 
     // has some attacks left?
@@ -9362,6 +9436,12 @@ bool SpellMap::StartAttack_NoHUD(MapUnit* attacker, MapUnit* target)
 		if (attacker->coor.Distance(target->coor) <= 2)
 			return(false);
 	}
+    // Kamikaze FIRE maps only allow a unit directly below the attacker.
+    if (attacker->unit->isActionKamikaze() &&
+        !attacker->coor.IsEqual(target->coor.x, target->coor.y))
+        return false;
+
+    RecordEnemyIncomingAttack(attacker, target);
 	attacker->attack_target = NULL;
 	attacker->attack_target_obj.Clear();
 
@@ -9371,9 +9451,18 @@ bool SpellMap::StartAttack_NoHUD(MapUnit* attacker, MapUnit* target)
 	// This also applies to enemy defensive fire during the player's phase.
 	if (attacker->is_enemy && attacker->is_visible < 2)
 	{
+		attacker->attack_contact_restore = attacker->is_visible;
 		attacker->is_visible = 2;
 		attacker->was_moved = true; // force render refresh
 	}
+
+    // Player and scheduler must start the same special action, not turn
+    // a diving one-shot unit into a conventional repeatable gun.
+    if (attacker->unit->isActionKamikaze())
+    {
+        StartKamikazeAttack(attacker, target);
+        return true;
+    }
 
 	int frame_stop = 0;
     FSU_resource* fsu_anim = attacker->GetShotAnim(target, &frame_stop);
@@ -9604,11 +9693,22 @@ static MapUnitType _normalize_enemy_behavior(const MapUnit* unit)
 
 void SpellMap::SetGroupOrder(AITacticalGroup& group, AIGroupOrder order, int target_unit_id, int target_group_id, int target_point_index)
 {
+    // This is an explicit new order/assignment. A representative-only
+    // change uses SetAllianceRepresentative, which keeps the cohort.
+    group.alliance_target_members.clear();
     group.order = order;
     group.target_unit_id = target_unit_id;
     group.target_group_id = target_group_id;
     group.target_point_index = target_point_index;
     group.target_pos.Clear();
+    group.phase_scout_checked = false;
+    group.phase_waypoints_prepared = false;
+    group.phase_leader_goal.Clear();
+    group.phase_follower_goal.Clear();
+    group.phase_waypoint_objective.Clear();
+    if (spellcross_tactical::AIOrderTracksAllianceGroup(static_cast<unsigned>(order)) &&
+        target_unit_id >= 0)
+        ReconcileAllianceTarget(group, BuildAllianceClusters());
 }
 
 SpellMap::AITacticalGroup* SpellMap::FindEnemyAIGroupForUnit(const MapUnit* unit)
@@ -9649,6 +9749,13 @@ MapXY SpellMap::GetAIGroupCenter(const AITacticalGroup& group) const
     return MapXY((int)(sx / n), (int)(sy / n));
 }
 
+MapXY SpellMap::GetAIGroupLeaderPosition(const AITacticalGroup& group)
+{
+    MapUnit* leader = GetUnit(group.leader_unit_id);
+    return leader && leader->unit && leader->is_enemy && !leader->isDead()
+        ? leader->coor : MapXY();
+}
+
 MapXY SpellMap::GetAllianceClusterCenter(const std::vector<MapUnit*>& cluster) const
 {
     if (cluster.empty())
@@ -9669,7 +9776,7 @@ std::vector<std::vector<MapUnit*>> SpellMap::BuildAllianceClusters() const
 {
     std::vector<MapUnit*> alive;
     for (auto* u : units)
-        if (u && !u->is_enemy && !u->isDead())
+        if (u && !u->is_enemy && !u->isDead() && u->unit && IsTacticalMovementTile(u->coor))
             alive.push_back(u);
 
     std::vector<std::vector<MapUnit*>> clusters;
@@ -9699,6 +9806,120 @@ std::vector<std::vector<MapUnit*>> SpellMap::BuildAllianceClusters() const
         clusters.push_back(std::move(cluster));
     }
     return clusters;
+}
+
+// A replacement representative is not a new order.
+void SpellMap::SetAllianceRepresentative(AITacticalGroup& group, int target_id)
+{
+    if (group.target_unit_id == target_id)
+        return;
+    group.target_unit_id = target_id;
+    group.phase_waypoints_prepared = false;
+    group.phase_leader_goal.Clear();
+    group.phase_follower_goal.Clear();
+    group.phase_waypoint_objective.Clear();
+}
+
+bool SpellMap::ReconcileAllianceTarget(AITacticalGroup& group,
+    const std::vector<std::vector<MapUnit*>>& clusters)
+{
+    if (!spellcross_tactical::AIOrderTracksAllianceGroup(static_cast<unsigned>(group.order)))
+        return false;
+    std::vector<std::vector<int>> ids;
+    ids.reserve(clusters.size());
+    for (const auto& cluster : clusters)
+    {
+        ids.emplace_back();
+        for (auto* u : cluster)
+            ids.back().push_back(u->id);
+    }
+    const int matched = spellcross_tactical::AISelectAllianceTargetCluster(
+        group.alliance_target_members, group.target_unit_id, ids);
+    if (matched < 0)
+        return false;
+    const auto index = static_cast<std::size_t>(matched);
+    group.alliance_target_members = std::move(ids[index]);
+    if (spellcross_tactical::AIContainsAllianceMember(group.alliance_target_members, group.target_unit_id))
+        return true;
+    MapUnit* representative = nullptr;
+    int strongest = INT_MIN;
+    for (auto* u : clusters[index])
+    {
+        const int power = spellcross_tactical::AICompanyPower(
+            u->GetAttack(MapUnit::TARGET_TYPE::LIGHT), u->GetAttack(MapUnit::TARGET_TYPE::ARMOR),
+            u->GetAttack(MapUnit::TARGET_TYPE::AIR));
+        if (!representative || power > strongest || (power == strongest && u->id < representative->id))
+        {
+            representative = u;
+            strongest = power;
+        }
+    }
+    if (!representative)
+        return false;
+    spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
+        "Group %d retains Alliance cohort (%llu companies), representative %d -> %d",
+        group.id, static_cast<unsigned long long>(group.alliance_target_members.size()),
+        group.target_unit_id, representative->id);
+    SetAllianceRepresentative(group, representative->id);
+    return true;
+}
+
+MapUnit* SpellMap::SelectAllianceMovementTarget(MapUnit* enemy, const AITacticalGroup& group)
+{
+    auto eligible = [&](MapUnit* target) {
+        return enemy && enemy->unit && target && !target->is_enemy && !target->isDead() &&
+            target->unit && IsTacticalMovementTile(target->coor) && enemy->unit->canAttack(target->unit);
+    };
+    auto* preferred = GetUnit(group.target_unit_id);
+    if (eligible(preferred))
+        return preferred;
+    MapUnit* best = nullptr;
+    double best_distance = 1e30;
+    for (int id : group.alliance_target_members)
+    {
+        auto* candidate = GetUnit(id);
+        if (!eligible(candidate))
+            continue;
+        const double distance = enemy->coor.Distance(AIAlliancePlanningPosition(candidate));
+        if (!best || distance < best_distance || (distance == best_distance && id < best->id))
+        {
+            best = candidate;
+            best_distance = distance;
+        }
+    }
+    return best;
+}
+
+bool SpellMap::CanFormInitialEnemyAIGroup(MapUnit* a, MapUnit* b, MapUnitType behavior)
+{
+    if (a->coor.Distance(b->coor) >= spellcross_tactical::kAIInitialGroupDistanceLimit)
+        return false;
+
+    // Only change fresh normal mobile ground groups. Fixed DEF behavior,
+    // immobile companies, and air/teleport group policies stay as before.
+    auto mobile_ground = [](MapUnit* u) {
+        return u->unit && !u->unit->isAir() && !u->unit->isFly() &&
+            !u->unit->usingTeleportMove() && u->GetWalkAP() > 0;
+    };
+    if (behavior != MapUnitType::NormalUnit || !mobile_ground(a) || !mobile_ground(b))
+        return true;
+    if (!IsTacticalMovementTile(a->coor) || !IsTacticalMovementTile(b->coor))
+        return false;
+
+    // DOS checks a route under six steps (EN file 0xc67e7..0xc6904).
+    // Reloaded approximation: require terrain both companies can cross,
+    // ignoring transient unit occupancy so a column in a gap can form up.
+    const bool a_hover = a->unit->isHover(), a_walk = a->unit->isWalk();
+    const bool b_hover = b->unit->isHover(), b_walk = b->unit->isWalk();
+    return spellcross_tactical::HasShortAIGroupRoute(a->coor, b->coor,
+        [this](MapXY pos, int dir) { return GetNeighborTile8D(pos, dir); },
+        [&](MapXY pos) {
+            if (!IsTacticalMovementTile(pos))
+                return false;
+            const int flag = tiles[ConvXY(pos)].flags;
+            return spellcross_tactical::IsMovementTerrainPassable(flag, a_hover, false, a_walk) &&
+                spellcross_tactical::IsMovementTerrainPassable(flag, b_hover, false, b_walk);
+        });
 }
 
 void SpellMap::BuildEnemyAIGroups()
@@ -9742,10 +9963,7 @@ void SpellMap::BuildEnemyAIGroups()
             {
                 if (used[j] || _normalize_enemy_behavior(alive[j]) != behavior)
                     continue;
-                // DOS grouping first rejects candidates at distance >= 6.  It
-                // also performs a reachability check; the runtime pathfinder
-                // remains authoritative later when a group actually moves.
-                if (alive[i]->coor.Distance(alive[j]->coor) < 6.0)
+                if (CanFormInitialEnemyAIGroup(alive[i], alive[j], behavior))
                 {
                     used[j] = 1;
                     queue.push_back(j);
@@ -9800,7 +10018,9 @@ void SpellMap::AttachUnassignedEnemyUnits()
                 if (!mate || mate->isDead())
                     continue;
                 double d = unit->coor.Distance(mate->coor);
-                if (d < best_dist)
+                // Reuse startup connectivity for newly spawned companies:
+                // a Reloaded consistency fix, not proven DOS attachment parity.
+                if (d < best_dist && CanFormInitialEnemyAIGroup(unit, mate, behavior))
                 {
                     best_dist = d;
                     best = &group;
@@ -9840,42 +10060,145 @@ void SpellMap::EnsureEnemyAIGroups()
 void SpellMap::RefreshEnemyAIGroupStats()
 {
     for (auto& group : enemy_ai_groups)
+        RefreshEnemyAIGroupStats(group);
+}
+
+void SpellMap::RefreshEnemyAIGroupStats(AITacticalGroup& group)
+{
+    const int previous_leader = group.leader_unit_id;
+    const int previous_speed = group.speed;
+    int strongest_score = INT_MIN;
+    int leader_score = INT_MAX;
+    group.strongest_unit_id = -1;
+    group.leader_unit_id = -1;
+    group.strength = 0;
+    group.speed = INT_MAX;
+
+    for (int uid : group.unit_ids)
     {
-        int strongest_score = INT_MIN;
-        int leader_score = INT_MIN;
-        group.strongest_unit_id = -1;
-        group.leader_unit_id = -1;
-        group.strength = 0;
-        group.speed = INT_MAX;
+        MapUnit* u = GetUnit(uid);
+        if (!u || !u->is_enemy || u->isDead() || !u->unit)
+            continue;
 
-        for (int uid : group.unit_ids)
+        // DOS 0xc73a5..0xc73ce and 0xc74ee: the separate group
+        // power statistic sums light + 2*armour + 2*air attack.
+        const int score = spellcross_tactical::AICompanyPower(
+            u->GetAttack(MapUnit::TARGET_TYPE::LIGHT),
+            u->GetAttack(MapUnit::TARGET_TYPE::ARMOR),
+            u->GetAttack(MapUnit::TARGET_TYPE::AIR));
+        group.strength += score;
+        group.speed = (std::min)(group.speed,
+            spellcross_tactical::AIBaseTilesPerTurn(u->GetMaxAP(), u->GetWalkAP()));
+        if (score > strongest_score)
         {
-            MapUnit* u = GetUnit(uid);
-            if (!u || u->isDead() || !u->unit)
-                continue;
-
-            const int atk = (std::max)({ u->GetAttack(MapUnit::TARGET_TYPE::LIGHT),
-                                         u->GetAttack(MapUnit::TARGET_TYPE::ARMOR),
-                                         u->GetAttack(MapUnit::TARGET_TYPE::AIR) });
-            const int hp = (std::max)(1, u->man);
-            const int score = atk + u->GetDefence() + hp;
-            group.strength += score;
-            group.speed = (std::min)(group.speed, (std::max)(1, u->unit->ap));
-            if (score > strongest_score)
-            {
-                strongest_score = score;
-                group.strongest_unit_id = u->id;
-            }
-            const int lscore = u->experience_level * 100000 + u->experience;
-            if (lscore > leader_score)
-            {
-                leader_score = lscore;
-                group.leader_unit_id = u->id;
-            }
+            strongest_score = score;
+            group.strongest_unit_id = u->id;
         }
-        if (group.speed == INT_MAX)
-            group.speed = 0;
+        const int lscore = spellcross_tactical::AIGroupLeaderPriority(u->unit->utype);
+        if (lscore < leader_score)
+        {
+            leader_score = lscore;
+            group.leader_unit_id = u->id;
+        }
     }
+    if (group.speed == INT_MAX)
+        group.speed = 0;
+    // Casualties may remove the route owner or the slowest company.
+    // Keep the persistent order/target; only invalidate derived references.
+    if (previous_leader != group.leader_unit_id || previous_speed != group.speed)
+    {
+        group.phase_scout_checked = false;
+        group.phase_waypoints_prepared = false;
+        group.phase_leader_goal.Clear();
+        group.phase_follower_goal.Clear();
+        group.phase_waypoint_objective.Clear();
+    }
+}
+
+const spellcross_tactical::AIContactMemory* SpellMap::FindAIAllianceContact(int id) const
+{
+    for (const auto& entry : ai_alliance_contacts)
+        if (entry.unit_id == id)
+            return &entry.memory;
+    return nullptr;
+}
+
+void SpellMap::ObserveAIAllianceContact(const MapUnit* target, bool direct_sight)
+{
+    if (!target || target->is_enemy || target->isDead() || !target->unit ||
+        !IsTacticalMovementTile(target->coor))
+        return;
+    for (auto& entry : ai_alliance_contacts)
+        if (entry.unit_id == target->id)
+        {
+            entry.memory.Observe(target->coor, direct_sight);
+            return;
+        }
+    AIAllianceContact entry;
+    entry.unit_id = target->id;
+    entry.memory.Observe(target->coor, direct_sight);
+    ai_alliance_contacts.push_back(entry);
+}
+
+void SpellMap::ObserveAIContactsFrom(MapUnit* observer)
+{
+    if (!unit_view || !observer || !observer->is_enemy || observer->isDead() ||
+        !observer->unit || !IsTacticalMovementTile(observer->coor))
+        return;
+    for (auto* target : units)
+        if (target && !target->is_enemy && !target->isDead() && target->unit &&
+            IsTacticalMovementTile(target->coor) &&
+            unit_view->HasDirectSight(observer, target->coor))
+            ObserveAIAllianceContact(target);
+}
+
+void SpellMap::RefreshAIAllianceContacts()
+{
+    // Age exactly once per enemy phase, then refresh visible companies.
+    // The exact DOS cadence is not yet established; never age by render tick.
+    for (auto& entry : ai_alliance_contacts)
+        entry.memory.Age();
+    ai_alliance_contacts.erase(std::remove_if(ai_alliance_contacts.begin(),
+        ai_alliance_contacts.end(), [&](const AIAllianceContact& entry) {
+            const auto* target = GetUnit(entry.unit_id);
+            return !target || target->is_enemy || target->isDead() || !entry.memory.HasPosition();
+        }), ai_alliance_contacts.end());
+    if (!unit_view)
+        return;
+
+    // One side-wide pass, with early exit after the first real observer.
+    for (auto* target : units)
+    {
+        if (!target || target->is_enemy || target->isDead() || !target->unit ||
+            !IsTacticalMovementTile(target->coor))
+            continue;
+        for (auto* observer : units)
+            if (observer && observer->is_enemy && !observer->isDead() && observer->unit &&
+                IsTacticalMovementTile(observer->coor) &&
+                unit_view->HasDirectSight(observer, target->coor))
+            {
+                ObserveAIAllianceContact(target);
+                break;
+            }
+    }
+}
+
+bool SpellMap::AIAllianceRecentlyKnown(int id) const
+{
+    const auto* memory = FindAIAllianceContact(id);
+    return memory && memory->Known();
+}
+
+MapXY SpellMap::AIAlliancePlanningPosition(const MapUnit* target) const
+{
+    if (!target || target->is_enemy || target->isDead())
+        return MapXY();
+    const auto* memory = FindAIAllianceContact(target->id);
+    if (memory && memory->HasPosition() && IsTacticalMovementTile(memory->last_position))
+        return memory->last_position;
+    // Keep the original-evidenced strategic fallback for unknown groups.
+    // This is not a new general fog-of-war restriction on the Other Side.
+    return target->coor;
 }
 
 bool SpellMap::GroupHasDirectContact(AITacticalGroup& group, MapUnit** nearest_target)
@@ -9902,7 +10225,10 @@ bool SpellMap::GroupHasDirectContact(AITacticalGroup& group, MapUnit** nearest_t
         }
     }
     if (nearest)
+    {
         group.contacted = true;
+        ObserveAIAllianceContact(nearest);
+    }
     if (nearest_target)
         *nearest_target = nearest;
     return nearest != nullptr;
@@ -9946,51 +10272,148 @@ MapUnit* SpellMap::FindNearestPlayerUnit(MapXY from, bool require_contact, const
 
 double SpellMap::EstimateAIGroupStrengthRatio(const AITacticalGroup& attackers, const std::vector<MapUnit*>& defenders) const
 {
-    double own_effect = 0.0;
-    double enemy_effect = 0.0;
+    int own_effect = 0;
+    int enemy_effect = 0;
+    size_t own_count = 0;
+    size_t enemy_count = 0;
+    for (auto* d : defenders)
+        if (d && !d->is_enemy && !d->isDead() && d->unit)
+            ++enemy_count;
 
     for (int uid : attackers.unit_ids)
     {
         MapUnit* a = nullptr;
         for (auto* u : units) if (u && u->id == uid) { a = u; break; }
-        if (!a || a->isDead() || !a->unit)
+        if (!a || !a->is_enemy || a->isDead() || !a->unit)
             continue;
-
-        // DOS strength evaluation never lets damaged companies contribute less
-        // than one half of nominal combat value.
-        double ah = (a->unit->GetHP() > 0) ? (double)a->man / (double)a->unit->GetHP() : 1.0;
-        ah = (std::max)(0.5, (std::min)(1.0, ah));
+        ++own_count;
 
         for (auto* d : defenders)
         {
             if (!d || d->is_enemy || d->isDead() || !d->unit)
                 continue;
-            double dh = (d->unit->GetHP() > 0) ? (double)d->man / (double)d->unit->GetHP() : 1.0;
-            dh = (std::max)(0.5, (std::min)(1.0, dh));
 
-            const double aatk = (double)a->GetAttack(d);
-            const double ddef = (double)(std::max)(1, d->GetDefence());
-            const double datk = (double)d->GetAttack(a);
-            const double adef = (double)(std::max)(1, a->GetDefence());
-            own_effect += ah * (aatk / ddef);
-            enemy_effect += dh * (datk / adef);
+            // EN DOS 0xcb843..0xcb969: integer matchup estimates, only
+            // Alliance's contribution is reduced by the strength fraction.
+            // These are deterministic planning scores, not actual combat.
+            const float health = spellcross_tactical::AIAllianceCompanyFraction(
+                d->man, d->unit->GetHP(), d->damage_remainder);
+            const int alliance_score = spellcross_tactical::AIGroupPairScore(
+                d->GetAttack(a), a->GetDefence(),
+                d->unit->hasFireAttack() && a->unit->isFireSensitive());
+            enemy_effect += spellcross_tactical::AIAlliancePairContribution(alliance_score, health);
+
+            int os_score = spellcross_tactical::AIGroupPairScore(
+                a->GetAttack(d), d->GetDefence(),
+                a->unit->hasFireAttack() && d->unit->isFireSensitive());
+            // DOS 0xcb8a0..0xcb966: if the current form cannot score,
+            // aircraft actions 7/8 can contribute a positive alternate-form
+            // raw attack minus the target's defence, without morphing units.
+            if (os_score == 0 && (a->unit->isActionTakeOff() || a->unit->isActionLand()) &&
+                spelldata && spelldata->units)
+            {
+                SpellUnitRec* alternate = spelldata->units->GetUnit(a->unit->action_params[2]);
+                if (alternate)
+                {
+                    const int raw_attack = d->unit->isAir() ? alternate->attack_air :
+                        (d->unit->isArmored() ? alternate->attack_armored :
+                         (d->unit->isLight() ? alternate->attack_light : 0));
+                    os_score = spellcross_tactical::AIAlternateFormContribution(raw_attack, d->GetDefence());
+                }
+            }
+            own_effect += os_score;
         }
     }
 
-    if (own_effect <= 0.000001)
-        return enemy_effect <= 0.000001 ? 1.0 : 0.0;
-    if (enemy_effect <= 0.000001)
-        return 2.0;
-    return own_effect / enemy_effect;
+    return spellcross_tactical::AIGroupStrengthRatio(own_effect, enemy_effect, own_count, enemy_count);
+}
+
+bool SpellMap::CanEnemyAIGroupRendezvous(const AITacticalGroup& from, const AITacticalGroup& to)
+{
+    const MapUnit* leader = GetUnit(to.leader_unit_id);
+    if (!unit_range || !leader || !IsTacticalMovementTile(leader->coor))
+        return false;
+    const MapXY goal = leader->coor;
+
+    // Local approximation for JOIN: at least one live company can reach the
+    // other group's leader (or its occupied-tile stopping radius) on a full
+    // budget. A centroid can lie on empty or impassable terrain. Ask the
+    // actual pathfinder, without granting AP or moving a unit.
+    for (int uid : from.unit_ids)
+    {
+        MapUnit* u = GetUnit(uid);
+        if (!u || !u->is_enemy || u->isDead() || !u->unit || !u->coor.IsSelected())
+            continue;
+        if (u->coor.Distance(goal) <= spellcross_tactical::kAIGroupApproachRadius)
+            return true;
+        const int max_ap = u->GetMaxAP();
+        if (max_ap <= 0 || u->GetWalkAP() <= 0)
+            continue;
+        const auto path = unit_range->FindPathToward(u, goal, max_ap);
+        if (!path.empty() && path.back().pos.Distance(goal) <= spellcross_tactical::kAIGroupApproachRadius)
+            return true;
+    }
+    return false;
+}
+
+bool SpellMap::UsesRoutedAIJoin(const AITacticalGroup& group)
+{
+    if (group.behavior != MapUnitType::NormalUnit || group.unit_ids.empty() ||
+        !IsTacticalMovementTile(GetAIGroupLeaderPosition(group)))
+        return false;
+    for (int uid : group.unit_ids)
+    {
+        MapUnit* u = GetUnit(uid);
+        // Dead/removed IDs can remain in persistent membership until the
+        // next planning pass. They do not change the survivors' movement mode.
+        if (!u || !u->is_enemy || u->isDead())
+            continue;
+        if (!u->unit || u->unit->isAir() || u->unit->isFly() || u->unit->usingTeleportMove() ||
+            u->GetWalkAP() <= 0)
+            return false;
+    }
+    return true;
+}
+
+std::vector<int> SpellMap::BuildEnemyAIJoinDistances(const AITacticalGroup& group)
+{
+    MapUnit* leader = GetUnit(group.leader_unit_id);
+    if (!leader || !leader->unit || !IsTacticalMovementTile(leader->coor))
+        return {};
+    const bool hover = leader->unit->isHover();
+    const bool walk = leader->unit->isWalk();
+    return spellcross_tactical::BuildAIJoinDistances(leader->coor, x_size, y_size,
+        [this](MapXY pos, int dir) { return GetNeighborTile8D(pos, dir); },
+        [&](MapXY pos) {
+            return IsTacticalMovementTile(pos) &&
+                spellcross_tactical::IsMovementTerrainPassable(tiles[ConvXY(pos)].flags, hover, false, walk);
+        });
+}
+
+int SpellMap::EnemyAIJoinApproachSteps(const std::vector<int>& distances, const AITacticalGroup& target)
+{
+    const MapXY goal = GetAIGroupLeaderPosition(target);
+    if (!IsTacticalMovementTile(goal))
+        return -1;
+    return spellcross_tactical::AIJoinApproachSteps(distances, x_size, y_size, goal,
+        [this](MapXY pos, int dir) { return GetNeighborTile8D(pos, dir); });
+}
+
+bool SpellMap::CanRouteEnemyAIJoin(const AITacticalGroup& a, const AITacticalGroup& b)
+{
+    // Revalidate an active order against static terrain. Live blockers can
+    // delay execution, but are not evidence that a bridge/route is gone.
+    if (EnemyAIJoinApproachSteps(BuildEnemyAIJoinDistances(a), b) >= 0)
+        return true;
+    return EnemyAIJoinApproachSteps(BuildEnemyAIJoinDistances(b), a) >= 0;
 }
 
 void SpellMap::ConsolidateIdleEnemyGroups()
 {
-    // SPELCROS.EXE 0x9ac57: collect all live groups with no order and fewer
-    // than 20 companies, calculate pairwise tactical distance, sort by
-    // distance and join the nearest still-free pair when their combined size
-    // does not exceed 20.  Both groups receive order 7 and point at each
-    // other; the normal JOIN completion merges them once they meet.
+    // EN DOS 0xc9ab3..0xc9bd8: one idle consolidation branch ranks pairs
+    // by a route result and can assign reciprocal JOIN orders. For normal
+    // mobile ground groups use terrain-only leader approach hop counts as
+    // an approximation; keep the existing special-group policy and size cap.
     struct Pair
     {
         int a = -1;
@@ -10009,6 +10432,26 @@ void SpellMap::ConsolidateIdleEnemyGroups()
     if (idle.size() <= 1)
         return;
 
+    // Keep only pair scores, not a full map per leader. Each eligible
+    // leader floods once, so this does not pathfind separately for every pair.
+    std::vector<uint8_t> routed(idle.size(), 0);
+    for (size_t i = 0; i < idle.size(); ++i)
+        routed[i] = UsesRoutedAIJoin(enemy_ai_groups[idle[i]]);
+    std::vector<std::vector<int>> routes(idle.size(), std::vector<int>(idle.size(), -1));
+    for (size_t i = 0; i < idle.size(); ++i)
+    {
+        if (!routed[i])
+            continue;
+        const auto distances = BuildEnemyAIJoinDistances(enemy_ai_groups[idle[i]]);
+        for (size_t j = 0; j < idle.size(); ++j)
+        {
+            if (i == j || !routed[j] ||
+                enemy_ai_groups[idle[i]].unit_ids.size() + enemy_ai_groups[idle[j]].unit_ids.size() > 20)
+                continue;
+            routes[i][j] = EnemyAIJoinApproachSteps(distances, enemy_ai_groups[idle[j]]);
+        }
+    }
+
     std::vector<Pair> pairs;
     for (size_t ia = 0; ia < idle.size(); ++ia)
     {
@@ -10020,10 +10463,17 @@ void SpellMap::ConsolidateIdleEnemyGroups()
             const MapXY cb = GetAIGroupCenter(enemy_ai_groups[idle[ib]]);
             if (!cb.IsSelected())
                 continue;
-            pairs.push_back({ idle[ia], idle[ib], ca.Distance(cb) });
+            if (routed[ia] && routed[ib])
+            {
+                const int steps = spellcross_tactical::AIJoinPairSteps(routes[ia][ib], routes[ib][ia]);
+                if (steps >= 0)
+                    pairs.push_back({ idle[ia], idle[ib], static_cast<double>(steps) });
+            }
+            else
+                pairs.push_back({ idle[ia], idle[ib], ca.Distance(cb) });
         }
     }
-    std::sort(pairs.begin(), pairs.end(), [](const Pair& x, const Pair& y)
+    std::stable_sort(pairs.begin(), pairs.end(), [](const Pair& x, const Pair& y)
     {
         return x.distance < y.distance;
     });
@@ -10047,6 +10497,13 @@ void SpellMap::ConsolidateIdleEnemyGroups()
         if (a.unit_ids.size() + b.unit_ids.size() > 20)
             continue;
 
+        // Special/mixed pairs keep the previous nearby dynamic-group guard.
+        // Routed pairs have already been checked, including multi-turn detours.
+        if (!(UsesRoutedAIJoin(a) && UsesRoutedAIJoin(b)) &&
+            p.distance < 6.0 && a.behavior == MapUnitType::NormalUnit && b.behavior == MapUnitType::NormalUnit &&
+            !CanEnemyAIGroupRendezvous(a, b) && !CanEnemyAIGroupRendezvous(b, a))
+            continue;
+
         const int aid = a.id;
         const int bid = b.id;
         SetGroupOrder(a, AIGroupOrder::JOIN, -1, bid);
@@ -10054,6 +10511,31 @@ void SpellMap::ConsolidateIdleEnemyGroups()
         consumed[p.a] = consumed[p.b] = 1;
         ++selected;
     }
+}
+
+// EN DOS 0xbc238..0xbc35f builds one firing footprint per Alliance company.
+// Keep the nominal, AP-independent mask and fail closed if it is unavailable.
+std::vector<int> SpellMap::BuildEnemyRetreatThreat()
+{
+    if (!unit_view)
+        return {};
+    std::vector<int> retreat_threat(tiles.size(), 0);
+    for (auto* shooter : units)
+    {
+        if (!shooter || shooter->is_enemy || shooter->isDead() || !shooter->unit ||
+            !IsTacticalMovementTile(shooter->coor) || !CanUnitFireFromTerrain(shooter) ||
+            shooter->GetMaxFireCount() <= 0)
+            continue;
+        if (shooter->GetAttack(MapUnit::TARGET_TYPE::LIGHT) <= 0 &&
+            shooter->GetAttack(MapUnit::TARGET_TYPE::ARMOR) <= 0 &&
+            shooter->GetAttack(MapUnit::TARGET_TYPE::AIR) <= 0)
+            continue;
+        unit_view->CalcAttackRange(shooter, true);
+        if (shooter->attack_map.size() != retreat_threat.size())
+            return {};
+        spellcross_tactical::AIAccumulateThreatCoverage(retreat_threat, shooter->attack_map);
+    }
+    return retreat_threat;
 }
 
 void SpellMap::PlanEnemyAIGroups()
@@ -10065,41 +10547,191 @@ void SpellMap::PlanEnemyAIGroups()
     if (alliance.empty())
         return;
 
-    // Original late-battle rule: if the largest remaining Other Side group has
-    // at most two members, every surviving group switches to order 14.
+    // EN DOS 0xc6f39..0xc6fb3: estimate each unknown company by the
+    // integer mean of ALL living unmarked Alliance companies, not its
+    // individually hidden power. The aggregate itself is omniscient in DOS.
+    // Keep this separate from EstimateAIGroupStrengthRatio (0xcb6ea),
+    // which actually iterates all living members of both groups.
+    auto is_marked = [&](const MapUnit* member) {
+        const auto* memory = FindAIAllianceContact(member->id);
+        return memory && memory->HasPosition();
+    };
+    int unknown_power = 0;
+    int unknown_count = 0;
+    for (const auto& cluster : alliance)
+        for (auto* u : cluster)
+            if (!is_marked(u))
+            {
+                unknown_power += spellcross_tactical::AICompanyPower(
+                    u->GetAttack(MapUnit::TARGET_TYPE::LIGHT),
+                    u->GetAttack(MapUnit::TARGET_TYPE::ARMOR),
+                    u->GetAttack(MapUnit::TARGET_TYPE::AIR));
+                ++unknown_count;
+            }
+    const int unknown_average = spellcross_tactical::AIUnknownCompanyAverage(unknown_power, unknown_count);
+    spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
+        "Alliance knowledge estimate: unknown=%d average_power=%d", unknown_count, unknown_average);
+
+    // EN DOS has two late-battle branches: one remaining group with
+    // known Alliance contact (0xc7dc4..0xc7fa7), or multiple groups whose
+    // largest has at most two companies (0xc8158..0xc82a8).
     size_t max_group_size = 0;
     for (const auto& g : enemy_ai_groups)
         max_group_size = (std::max)(max_group_size, g.unit_ids.size());
-    if (max_group_size > 0 && max_group_size <= 2)
+    const bool sole_group = enemy_ai_groups.size() == 1;
+    // The short side-wide contact counter feeds the original known-group
+    // branch; keep the separately evidenced global strategic fallback.
+    const bool sole_direct_contact = sole_group && GroupHasDirectContact(enemy_ai_groups.front());
+    const bool sole_contact = sole_group && (sole_direct_contact ||
+        std::any_of(ai_alliance_contacts.begin(), ai_alliance_contacts.end(),
+            [](const AIAllianceContact& entry) { return entry.memory.Known(); }));
+    if (spellcross_tactical::AIUseKamikaze(enemy_ai_groups.size(), max_group_size, sole_contact))
     {
+        struct KnownAllianceGroup
+        {
+            const std::vector<MapUnit*>* members;
+            MapUnit* representative;
+            int power;
+        };
+        std::vector<KnownAllianceGroup> known;
+        // Short knowledge admits the cohort to the known list; the
+        // strongest marked (including long memory) member represents it.
+        // This separation follows 0xc6ea4..0xc6f22 and 0xc7063..0xc7175.
+        for (const auto& cluster : alliance)
+        {
+            MapUnit* representative = nullptr;
+            int strongest = INT_MIN;
+            int marked_power = 0;
+            int total = 0;
+            int marked = 0;
+            bool known_recently = false;
+            for (auto* u : cluster)
+            {
+                if (!u || u->isDead() || !u->unit)
+                    continue;
+                ++total;
+                known_recently = known_recently || AIAllianceRecentlyKnown(u->id);
+                if (!is_marked(u))
+                    continue;
+                ++marked;
+                const int score = spellcross_tactical::AICompanyPower(
+                    u->GetAttack(MapUnit::TARGET_TYPE::LIGHT),
+                    u->GetAttack(MapUnit::TARGET_TYPE::ARMOR),
+                    u->GetAttack(MapUnit::TARGET_TYPE::AIR));
+                marked_power += score;
+                if (score > strongest)
+                {
+                    representative = u;
+                    strongest = score;
+                }
+            }
+            if (known_recently && representative)
+                known.push_back({ &cluster, representative,
+                    spellcross_tactical::AIEstimatedAlliancePower(marked_power, total, marked, unknown_average) });
+        }
+
         for (auto& g : enemy_ai_groups)
         {
-            MapXY center = GetAIGroupCenter(g);
-            MapUnit* target = FindNearestPlayerUnit(center, false, nullptr);
+            // Mission-scripted fixed defence is not an ordinary idle group.
+            // A dormant ambush can wake on its OWN contact, never merely
+            // because the late-battle threshold or side-wide memory fired.
+            const bool local_contact = g.order == AIGroupOrder::WAIT_CONTACT &&
+                GroupHasDirectContact(g);
+            if (!spellcross_tactical::AILateAttackAllowed(static_cast<unsigned>(g.order), local_contact))
+                continue;
+            MapUnit* target = nullptr;
+            if (sole_group && !known.empty())
+            {
+                // Both outcomes of the original 0.8 check write order 14;
+                // select the first known group, replacing it only with a
+                // weaker qualifying group.
+                const KnownAllianceGroup* best = &known.front();
+                for (const auto& candidate : known)
+                    if (candidate.power < best->power &&
+                        spellcross_tactical::AIPreferSoleGroupTarget(best->power, candidate.power,
+                            EstimateAIGroupStrengthRatio(g, *candidate.members)))
+                        best = &candidate;
+                target = best->representative;
+            }
+            else if (!sole_group && !known.empty() && UsesRoutedAIJoin(g))
+            {
+                // 0xc824d..0xc8271 ranks positive route results from the
+                // movement-priority leader to known group representatives.
+                // Reuse JOIN's static hop search once for this group.
+                const auto distances = BuildEnemyAIJoinDistances(g);
+                const auto best = spellcross_tactical::SelectAIRetreatRefuge(known,
+                    [&](const KnownAllianceGroup& candidate, int) {
+                        const MapXY goal = AIAlliancePlanningPosition(candidate.representative);
+                        if (!IsTacticalMovementTile(goal))
+                            return -1;
+                        return spellcross_tactical::AIJoinApproachSteps(distances, x_size, y_size, goal,
+                            [this](MapXY pos, int dir) { return GetNeighborTile8D(pos, dir); });
+                    });
+                if (best != known.end())
+                    target = best->representative;
+            }
+            // Preserve the established global fallback for no known route,
+            // unusual movement types and the still-unresolved no-contact DOS
+            // branch. Do not make the last enemy passive behind fog of war.
+            if (!target)
+                target = FindNearestPlayerUnit(GetAIGroupCenter(g), false, nullptr);
             SetGroupOrder(g, AIGroupOrder::KAMIKAZE_MOVE_ATTACK, target ? target->id : -1);
             g.contacted = true;
         }
         return;
     }
 
-    // Complete pending JOIN/RETREAT when the groups have reached each other.
+    // Complete pending JOINs and legacy non-normal retreats. Normal retreats
+    // use their routed destination after JOIN has remapped any group IDs.
     for (size_t i = 0; i < enemy_ai_groups.size(); ++i)
     {
         auto& g = enemy_ai_groups[i];
-        if (g.order != AIGroupOrder::JOIN && g.order != AIGroupOrder::RETREAT)
+        if (g.order != AIGroupOrder::JOIN &&
+            (g.order != AIGroupOrder::RETREAT || g.behavior == MapUnitType::NormalUnit))
             continue;
         AITacticalGroup* dst = FindEnemyAIGroupById(g.target_group_id);
-        if (!dst || dst == &g)
+        if (!dst || dst == &g || dst->unit_ids.empty())
         {
             SetGroupOrder(g, AIGroupOrder::NONE);
             continue;
         }
-        MapXY a = GetAIGroupCenter(g), b = GetAIGroupCenter(*dst);
-        if (a.IsSelected() && b.IsSelected() && a.Distance(b) < 6.0)
+        const bool routed_join = g.order == AIGroupOrder::JOIN &&
+            UsesRoutedAIJoin(g) && UsesRoutedAIJoin(*dst);
+        bool reached = false;
+        if (routed_join)
+        {
+            if (g.unit_ids.size() + dst->unit_ids.size() > 20)
+            {
+                SetGroupOrder(g, AIGroupOrder::NONE);
+                continue;
+            }
+            reached = spellcross_tactical::HasReachedAIGroupApproach(
+                GetAIGroupLeaderPosition(g), GetAIGroupLeaderPosition(*dst));
+            if (!reached)
+            {
+                if (!CanRouteEnemyAIJoin(g, *dst))
+                    SetGroupOrder(g, AIGroupOrder::NONE);
+                continue; // A route is permission to move, not evidence of arrival.
+            }
+        }
+        else
+        {
+            MapXY a = GetAIGroupCenter(g), b = GetAIGroupCenter(*dst);
+            reached = a.IsSelected() && b.IsSelected() && a.Distance(b) < 6.0;
+        }
+        if (reached)
         {
             if (g.order == AIGroupOrder::JOIN)
             {
+                if (!routed_join && g.behavior == MapUnitType::NormalUnit && dst->behavior == MapUnitType::NormalUnit &&
+                    !CanEnemyAIGroupRendezvous(g, *dst) && !CanEnemyAIGroupRendezvous(*dst, g))
+                {
+                    SetGroupOrder(g, AIGroupOrder::NONE);
+                    continue;
+                }
                 const int source_id = g.id;
+                if (routed_join && dst->order == AIGroupOrder::JOIN && dst->target_group_id == source_id)
+                    SetGroupOrder(*dst, AIGroupOrder::NONE, dst->target_unit_id);
                 dst->unit_ids.insert(dst->unit_ids.end(), g.unit_ids.begin(), g.unit_ids.end());
                 dst->contacted = dst->contacted || g.contacted;
                 g.unit_ids.clear();
@@ -10118,13 +10750,230 @@ void SpellMap::PlanEnemyAIGroups()
     PruneEnemyAIGroups();
     RefreshEnemyAIGroupStats();
 
+    // Lazily rebuild the nominal Alliance footprint once for this planning
+    // pass; execution obtains a fresh footprint before scheduling a retreat.
+    std::vector<int> retreat_threat;
+    bool retreat_threat_ready = false;
+    auto ensure_retreat_threat = [&]() {
+        if (retreat_threat_ready)
+            return;
+        retreat_threat_ready = true;
+        retreat_threat = BuildEnemyRetreatThreat();
+    };
+
     // First resolve groups which already have contact or a fixed DEF order.
     for (auto& group : enemy_ai_groups)
     {
         MapUnit* seen_target = nullptr;
         const bool direct_contact = GroupHasDirectContact(group, &seen_target);
+        // A historic contact is not permanent permission to chase the
+        // omniscient nearest company. Keep real incoming-fire memory too.
+        if (!direct_contact && group.contacted)
+        {
+            const auto* memory = FindAIAllianceContact(group.target_unit_id);
+            if (!memory || !memory->HasPosition())
+                group.contacted = false;
+        }
+        // Validate the existing representative before refreshing it
+        // from the closest contact. DOS validates target references
+        // before fresh assignment (0xc7ce3..0xc7d6c); its allocator
+        // only processes order 0 (0xc83fc). Keeping a valid 2/3 order
+        // avoids changing objectives or retreating solely because
+        // another enemy is now nearer or the ratio changed this turn.
+        const bool tracks_cohort = spellcross_tactical::AIOrderTracksAllianceGroup(static_cast<unsigned>(group.order));
+        const bool cohort_valid = tracks_cohort && ReconcileAllianceTarget(group, alliance);
+        auto* assigned = GetUnit(group.target_unit_id);
+        const bool valid_target = (!tracks_cohort || cohort_valid) && assigned && !assigned->is_enemy &&
+            !assigned->isDead() && assigned->unit && IsTacticalMovementTile(assigned->coor);
+        const auto lifecycle = spellcross_tactical::AIValidateAttackOrder(
+            static_cast<unsigned>(group.order), valid_target);
+
+        // A live representative can be isolated by permanent terrain (for
+        // example a destroyed bridge). Only prove separation for ordinary
+        // mobile ground groups. Cache per-member terrain floods lazily;
+        // never treat occupied tiles, spent AP, LOS or a leader's movement
+        // class alone as evidence that the whole group cannot fight.
+        const bool routed_ground = UsesRoutedAIJoin(group);
+        std::vector<std::vector<int>> member_routes;
+        auto can_pursue = [&](const MapUnit* target) {
+            if (!target || target->is_enemy || target->isDead() || !target->unit ||
+                !IsTacticalMovementTile(target->coor))
+                return false;
+            if (!routed_ground)
+                return true; // unsupported movement/mission behavior: unknown
+            const auto elevation = [&](MapXY pos) { return static_cast<int>(tiles[ConvXY(pos)].elev); };
+            const MapXY goal = AIAlliancePlanningPosition(target);
+            if (!IsTacticalMovementTile(goal))
+                return false;
+            for (std::size_t i = 0; i < group.unit_ids.size(); ++i)
+            {
+                auto* member = GetUnit(group.unit_ids[i]);
+                if (!member || !member->unit || !IsTacticalMovementTile(member->coor))
+                    return true; // incomplete state
+                const int act = member->unit->action_id;
+                if (member->unit->isActionTakeOff() || member->unit->isActionLand() ||
+                    member->unit->isActionToggleRadar() ||
+                    act == SpellUnitRec::SPEC_ACT_LOWER_MORALE ||
+                    act == SpellUnitRec::SPEC_ACT_PARALYZE ||
+                    act == SpellUnitRec::SPEC_ACT_FREEZE ||
+                    act == SpellUnitRec::SPEC_ACT_DRAGON_FEAR ||
+                    act == SpellUnitRec::SPEC_ACT_AUTODESTRUCT ||
+                    act == SpellUnitRec::SPEC_ACT_BREORN_SCREAM)
+                    return true; // alternate form or special attack radius
+                const int range = member->GetFireRange();
+                if (spellcross_tactical::AIWithinPotentialFireRange(member->coor, goal,
+                    range, elevation(member->coor), elevation(goal)))
+                    return true;
+                if (member_routes.empty())
+                    member_routes.resize(group.unit_ids.size());
+                auto& distances = member_routes[i];
+                if (distances.empty())
+                {
+                    const bool hover = member->unit->isHover();
+                    const bool walk = member->unit->isWalk();
+                    distances = spellcross_tactical::BuildAIJoinDistances(member->coor, x_size, y_size,
+                        [this](MapXY pos, int dir) { return GetNeighborTile8D(pos, dir); },
+                        [&](MapXY pos) {
+                            return IsTacticalMovementTile(pos) &&
+                                spellcross_tactical::IsMovementTerrainPassable(tiles[ConvXY(pos)].flags, hover, false, walk);
+                        });
+                }
+                if (spellcross_tactical::AIHasPotentialFireTile(distances, x_size, y_size,
+                    goal, range, elevation))
+                    return true;
+            }
+            return false;
+        };
+
+        // Keep the existing objective whenever any member could still
+        // approach or fire. If only its representative is isolated, use a
+        // reachable member of that same current Alliance cluster instead
+        // of discarding the attack order and its original strength decision.
+        auto reachable_representative = [&](MapUnit* target) -> MapUnit* {
+            if (can_pursue(target))
+                return target;
+            for (const auto& cluster : alliance)
+            {
+                if (std::find(cluster.begin(), cluster.end(), target) == cluster.end())
+                    continue;
+                MapUnit* best = nullptr;
+                double best_distance = 1e30;
+                const MapXY center = GetAIGroupCenter(group);
+                for (auto* candidate : cluster)
+                {
+                    if (candidate == target || !can_pursue(candidate))
+                        continue;
+                    const double distance = center.Distance(AIAlliancePlanningPosition(candidate));
+                    if (distance < best_distance)
+                    {
+                        best = candidate;
+                        best_distance = distance;
+                    }
+                }
+                return best;
+            }
+            return nullptr;
+        };
+
+        if (valid_target &&
+            (lifecycle == spellcross_tactical::AIAttackOrderLifecycle::Keep ||
+             group.order == AIGroupOrder::MOVE_ATTACK))
+        {
+            auto* replacement = reachable_representative(assigned);
+            if (replacement && replacement != assigned)
+            {
+                spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
+                    "Group %d replaces isolated representative %d with %d", group.id,
+                    assigned->id, replacement->id);
+                SetAllianceRepresentative(group, replacement->id);
+                continue;
+            }
+            if (!replacement)
+            {
+                spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
+                    "Group %d releases order %u: target %d separated by terrain",
+                    group.id, static_cast<unsigned>(group.order), assigned->id);
+                // Only use fresh, feasible contact for a new strength
+                // decision. Otherwise return to the ordinary idle allocator.
+                if (seen_target != assigned && can_pursue(seen_target))
+                {
+                    SetGroupOrder(group, AIGroupOrder::NONE, seen_target->id);
+                    group.contacted = true;
+                }
+                else
+                {
+                    SetGroupOrder(group, AIGroupOrder::NONE);
+                    group.contacted = false;
+                    continue;
+                }
+            }
+            else if (lifecycle == spellcross_tactical::AIAttackOrderLifecycle::Keep)
+                continue;
+            else if (group.order == AIGroupOrder::MOVE_ATTACK)
+            {
+                // Pending assault can transition on contact with its own
+                // cohort, not merely an unrelated nearby company.
+                MapUnit* cohort_contact = nullptr;
+                double nearest = 1e30;
+                for (int uid : group.unit_ids)
+                {
+                    auto* observer = GetUnit(uid);
+                    if (!observer || observer->isDead() || !observer->unit)
+                        continue;
+                    for (int id : group.alliance_target_members)
+                    {
+                        auto* member = GetUnit(id);
+                        if (!member || member->isDead() || !member->unit ||
+                            !unit_view->HasDirectSight(observer, member->coor))
+                            continue;
+                        ObserveAIAllianceContact(member);
+                        const double distance = observer->coor.Distance(member->coor);
+                        if (distance < nearest)
+                        {
+                            nearest = distance;
+                            cohort_contact = member;
+                        }
+                    }
+                }
+                if (!cohort_contact)
+                    continue;
+                seen_target = cohort_contact;
+            }
+        }
+        if (lifecycle == spellcross_tactical::AIAttackOrderLifecycle::Release)
+        {
+            SetGroupOrder(group, AIGroupOrder::NONE);
+            // Without fresh contact, enter the idle allocator again
+            // rather than immediately reusing stale contact to pick a
+            // new omniscient nearest target. Global idle pursuit stays.
+            group.contacted = direct_contact;
+        }
         if (seen_target)
             group.target_unit_id = seen_target->id;
+
+        if (group.order == AIGroupOrder::RETREAT && group.behavior == MapUnitType::NormalUnit)
+        {
+            const auto* refuge = FindEnemyAIGroupById(group.target_group_id);
+            MapUnit* leader = GetUnit(group.leader_unit_id);
+            const MapXY from = GetAIGroupLeaderPosition(group);
+            const MapXY goal = refuge && refuge != &group && refuge->strength > group.strength &&
+                refuge->order != AIGroupOrder::SCOUT ? GetAIGroupLeaderPosition(*refuge) : MapXY();
+            const auto progress = spellcross_tactical::GetAIRetreatProgress(
+                IsTacticalMovementTile(from) ? from : MapXY(),
+                IsTacticalMovementTile(goal) ? goal : MapXY(), [&] {
+                    ensure_retreat_threat();
+                    return unit_range && !unit_range->FindSafePathToNeighbor(
+                        leader, goal, spellcross_tactical::kAIRetreatRouteBudget, retreat_threat).empty();
+                });
+            if (progress == spellcross_tactical::AIRetreatProgress::Arrived)
+            {
+                SetGroupOrder(group, AIGroupOrder::STATIC_DEFENCE, group.target_unit_id);
+                continue; // Do not immediately overwrite the completed order due to contact.
+            }
+            if (progress == spellcross_tactical::AIRetreatProgress::InProgress)
+                continue; // A valid active retreat stays committed despite continuing contact.
+            SetGroupOrder(group, AIGroupOrder::NONE, group.target_unit_id);
+        }
 
         // Fixed mission-start orders recovered from the executable.
         if (group.order == AIGroupOrder::WAIT_CONTACT)
@@ -10147,9 +10996,8 @@ void SpellMap::PlanEnemyAIGroups()
         const bool committed_move = (group.order == AIGroupOrder::MOVE_TO || group.order == AIGroupOrder::JOIN ||
                                      group.order == AIGroupOrder::RETREAT || group.order == AIGroupOrder::DEEP_SCOUT ||
                                      group.order == AIGroupOrder::MOVE_ATTACK);
-        // Do not let an old move/join/retreat order mask direct aggression.
-        // The player attacking this group records contact even if its members
-        // lack direct sight, so the group must be eligible for replanning.
+        // Routed normal retreats were handled above. Preserve aggression-based
+        // replanning for the other committed moves, including legacy retreats.
         if (committed_move && !direct_contact && !group.contacted)
             continue;
 
@@ -10186,94 +11034,162 @@ void SpellMap::PlanEnemyAIGroups()
             defenders.push_back(target);
 
         const double ratio = EstimateAIGroupStrengthRatio(group, defenders);
-        if (ratio >= 0.8)
+        spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
+            "Group contact id=%d target=%d ratio=%.3f",
+            group.id, target->id, ratio);
+        // DOS normally assigns order 4 in this ratio band. Retain
+        // the anti-stall exception when a mobile weapon could engage
+        // from another position. Use a real fire map, not just distance.
+        auto defensive_order = [&]() {
+            bool can_hold_and_fire = false;
+            bool can_advance_and_fire = false;
+            for (int uid : group.unit_ids)
+            {
+                auto* defender = GetUnit(uid);
+                if (!defender || defender->isDead() || !defender->unit || !target->unit ||
+                    !defender->unit->canAttack(target->unit) || defender->GetMaxFireCount() <= 0)
+                    continue;
+                if (EnemyCanFireFromPosition(defender, target))
+                {
+                    can_hold_and_fire = true;
+                    break;
+                }
+                if (defender->GetWalkAP() > 0)
+                    can_advance_and_fire = true;
+            }
+            return static_cast<AIGroupOrder>(spellcross_tactical::AIChooseDefenceOrder(
+                can_hold_and_fire, can_advance_and_fire));
+        };
+
+        const unsigned attack_order = spellcross_tactical::AIContactAttackOrder(ratio);
+        if (attack_order != 0)
         {
-            SetGroupOrder(group, ratio >= 1.2 ? AIGroupOrder::FREE_ATTACK : AIGroupOrder::BOUND_ATTACK, target->id);
+            // Do not immediately reacquire a provably isolated target on
+            // the next phase just because it is still visible/remembered.
+            target = reachable_representative(target);
+            if (!target)
+            {
+                SetGroupOrder(group, AIGroupOrder::NONE);
+                group.contacted = false;
+                continue;
+            }
+            SetGroupOrder(group, static_cast<AIGroupOrder>(attack_order), target->id);
         }
         else if (ratio >= 0.5)
         {
-            // A contacted group that cannot currently win an aggressive exchange
-            // must not become a helpless stationary target outside its own weapon
-            // envelope.  The previous order-4 mapping made exactly that happen:
-            // long-range Alliance fire could wake a group, the group would advance
-            // for a turn, then re-plan to STATIC_DEFENCE and simply dig in while
-            // being shot from beyond its range.
-            //
-            // Keep the defensive intent, but use the original order 5 semantics:
-            // close only until the target enters the group's effective fire range,
-            // then hold ground and fight.  Mission-authored fixed defence orders
-            // (SUICIDE_DEFENCE) remain untouched.
-            SetGroupOrder(group, AIGroupOrder::MOBILE_DEFENCE, target->id);
+            SetGroupOrder(group, defensive_order(), target->id);
         }
         else
         {
             // USTUP stores a friendly group as the destination.
             AITacticalGroup* refuge = nullptr;
-            double best = 1e30;
-            for (auto& other : enemy_ai_groups)
+            bool already_at_refuge = false;
+            if (group.behavior == MapUnitType::NormalUnit)
             {
-                if (&other == &group || other.unit_ids.empty())
-                    continue;
-                if (other.strength <= group.strength)
-                    continue;
-                MapXY oc = GetAIGroupCenter(other);
-                if (!center.IsSelected() || !oc.IsSelected())
-                    continue;
-                double d = center.Distance(oc);
-                if (d < best)
+                MapUnit* leader = GetUnit(group.leader_unit_id);
+                if (leader && leader->unit && IsTacticalMovementTile(leader->coor) && unit_range)
                 {
-                    best = d;
-                    refuge = &other;
+                    // EN DOS 0xc8c43..0xc8cef accepts an unexposed route
+                    // only and uses length to break ties. Retain the existing
+                    // stronger-group and already-arrived consistency guards.
+                    auto found = spellcross_tactical::SelectAIRetreatRefuge(enemy_ai_groups,
+                        [&](const AITacticalGroup& other, int) {
+                            if (&other == &group || other.unit_ids.empty() ||
+                                other.strength <= group.strength || other.order == AIGroupOrder::SCOUT)
+                                return -1;
+                            const MapXY goal = GetAIGroupLeaderPosition(other);
+                            if (!IsTacticalMovementTile(goal))
+                                return -1;
+                            if (spellcross_tactical::HasReachedAIGroupApproach(leader->coor, goal))
+                                return 0;
+                            // The incumbent is now a number of steps, not AP:
+                            // never pass it to the AP-based pathfinder.
+                            ensure_retreat_threat();
+                            const auto path = unit_range->FindSafePathToNeighbor(leader, goal,
+                                spellcross_tactical::kAIRetreatRouteBudget, retreat_threat);
+                            if (path.empty())
+                                return -1;
+                            return spellcross_tactical::AIUnexposedRouteSteps(path,
+                                [&](const AStarNode& step) {
+                                    if (!IsTacticalMovementTile(step.pos))
+                                        return -1;
+                                    const auto index = static_cast<std::size_t>(step.pos.y) * x_size + step.pos.x;
+                                    return index < retreat_threat.size() ? retreat_threat[index] : -1;
+                                });
+                        });
+                    if (found != enemy_ai_groups.end())
+                    {
+                        refuge = &*found;
+                        already_at_refuge = spellcross_tactical::HasReachedAIGroupApproach(
+                            leader->coor, GetAIGroupLeaderPosition(*refuge));
+                    }
                 }
             }
-            if (refuge)
+            else
+            {
+                // Keep the existing policy for groups with mission-authored behavior.
+                double best = 1e30;
+                for (auto& other : enemy_ai_groups)
+                {
+                    if (&other == &group || other.unit_ids.empty() || other.strength <= group.strength)
+                        continue;
+                    const MapXY oc = GetAIGroupCenter(other);
+                    if (!center.IsSelected() || !oc.IsSelected())
+                        continue;
+                    const double d = center.Distance(oc);
+                    if (d < best)
+                    {
+                        best = d;
+                        refuge = &other;
+                    }
+                }
+            }
+            if (already_at_refuge)
+            {
+                SetGroupOrder(group, AIGroupOrder::STATIC_DEFENCE, target->id);
+            }
+            else if (refuge)
             {
                 SetGroupOrder(group, AIGroupOrder::RETREAT, -1, refuge->id);
             }
             else
             {
-                // A weak group with nowhere to retreat may hold only if at least
-                // one surviving member can actually engage the known target from
-                // its current position.  The previous unconditional STATIC_DEFENCE
-                // fallback was fatal for the Other Side's range-1 troops (Orcs,
-                // Ka-orcs, Wolves, etc.): after contact they could freeze several
-                // tiles away, entrench to level 6 and let ranged Alliance units
-                // destroy them without ever attempting to close the distance.
-                //
-                // Mission-authored fixed defenders are represented by
-                // SUICIDE_DEFENCE and are intentionally unaffected by this rule.
-                bool can_hold_and_fire = false;
-                for (int uid : group.unit_ids)
-                {
-                    MapUnit* defender = GetUnit(uid);
-                    if (!defender || defender->isDead() || !defender->unit || !target->unit)
-                        continue;
-                    if (!defender->unit->canAttack(target->unit))
-                        continue;
-
-                    const double d = defender->coor.Distance(target->coor);
-                    const int range = GetEffectiveFireRange(defender, target->coor);
-                    if (range <= 0 || d > (double)range)
-                        continue;
-                    if (defender->unit->isIndirectFire() && target->unit->isLand() && d <= 2.0)
-                        continue;
-
-                    can_hold_and_fire = true;
-                    break;
-                }
-
-                SetGroupOrder(group,
-                    can_hold_and_fire ? AIGroupOrder::STATIC_DEFENCE : AIGroupOrder::MOBILE_DEFENCE,
-                    target->id);
+                SetGroupOrder(group, defensive_order(), target->id);
             }
         }
         group.contacted = true;
     }
 
-    // DOS planner pass around 0x9a243: map-authored Other Side counter-attack
-    // positions are assigned one-by-one to the closest still-unordered group as
-    // order 10 (PRESUN NA MIESTO).  These are not patrol waypoints; they are a
-    // distinct tactical-planning layer and therefore are only consumed here.
+    // Cache one static terrain flood per eligible leader for the idle
+    // assignment passes. No live AP or unit occupancy is modified.
+    std::vector<std::vector<int>> idle_routes(enemy_ai_groups.size());
+    std::vector<uint8_t> idle_route_ready(enemy_ai_groups.size(), 0);
+    auto idle_distance = [&](AITacticalGroup& g, MapXY goal, bool occupied_target) -> double
+    {
+        if (!IsTacticalMovementTile(goal))
+            return -1.0;
+        if (!UsesRoutedAIJoin(g))
+        {
+            // Preserve the previous policy for unsupported movement modes.
+            const MapXY center = GetAIGroupCenter(g);
+            return center.IsSelected() ? center.Distance(goal) : -1.0;
+        }
+        const auto i = static_cast<std::size_t>(&g - enemy_ai_groups.data());
+        if (!idle_route_ready[i])
+        {
+            idle_routes[i] = BuildEnemyAIJoinDistances(g);
+            idle_route_ready[i] = 1;
+        }
+        if (!occupied_target)
+            return spellcross_tactical::AITacticalPostSteps(idle_routes[i], x_size, y_size, goal);
+        return spellcross_tactical::AIJoinApproachSteps(idle_routes[i], x_size, y_size, goal,
+            [this](MapXY pos, int dir) { return GetNeighborTile8D(pos, dir); });
+    };
+
+    // DOS planner pass around 0x9a243: EN file 0xc8edc..0xc8f79 and
+    // 0xc9327..0xc93c4 assign authored tactical points by shortest valid
+    // route, consuming one eligible group per point. Static hop counts
+    // are a Reloaded approximation of the DOS route mode 4.
     std::vector<int> claimed_posts;
     for (const auto& g : enemy_ai_groups)
         if (g.order == AIGroupOrder::MOVE_TO && g.target_point_index >= 0)
@@ -10289,11 +11205,8 @@ void SpellMap::PlanEnemyAIGroups()
         {
             if (g.order != AIGroupOrder::NONE || g.behavior != MapUnitType::NormalUnit || g.contacted)
                 continue;
-            MapXY center = GetAIGroupCenter(g);
-            if (!center.IsSelected())
-                continue;
-            const double d = center.Distance(counter_attack_post_enemy[pi]);
-            if (d < best_dist)
+            const double d = idle_distance(g, counter_attack_post_enemy[pi], false);
+            if (d >= 0.0 && d < best_dist)
             {
                 best_dist = d;
                 best_group = &g;
@@ -10306,65 +11219,122 @@ void SpellMap::PlanEnemyAIGroups()
         }
     }
 
-    // DOS planner pass around 0x9a38a: from the groups still at order 0, choose
-    // a group which is strong enough against the principal Alliance cluster and
-    // assign order 11 (PRESUN S UTOKOM).  The executable then chooses the
-    // nearest qualifying group.  Use the same 0.8 combat-ratio gate recovered
-    // from the attack planner rather than a remake-only aggression threshold.
-    const std::vector<MapUnit*>* principal = nullptr;
-    int principal_strength = INT_MIN;
-    for (auto& cluster : alliance)
+    // DOS planner pass around 0x9a38a: EN file 0xc8fbb..0xc910f
+    // chooses the strongest known, not-yet-claimed Alliance group, then
+    // sends one idle group with ratio > 0.8 based on its route length.
+    struct AssaultCandidate
     {
-        int score = 0;
+        const std::vector<MapUnit*>* members;
+        MapUnit* representative;
+        int power;
+        bool known;
+        bool claimed;
+    };
+    std::vector<AssaultCandidate> candidates;
+    bool any_known = false;
+    for (const auto& cluster : alliance)
+    {
+        int marked_power = 0;
+        int total = 0;
+        int marked = 0;
+        int strongest_marked = INT_MIN;
+        MapUnit* fallback = nullptr;
+        MapUnit* marked_representative = nullptr;
+        bool known = false;
         for (auto* u : cluster)
         {
             if (!u || u->isDead() || !u->unit)
                 continue;
-            score += (std::max)({ u->GetAttack(MapUnit::TARGET_TYPE::LIGHT),
-                                  u->GetAttack(MapUnit::TARGET_TYPE::ARMOR),
-                                  u->GetAttack(MapUnit::TARGET_TYPE::AIR) }) + u->GetDefence() + (std::max)(1, u->man);
+            ++total;
+            if (!fallback)
+                fallback = u;
+            known = known || AIAllianceRecentlyKnown(u->id);
+            if (!is_marked(u))
+                continue;
+            ++marked;
+            const int power = spellcross_tactical::AICompanyPower(
+                u->GetAttack(MapUnit::TARGET_TYPE::LIGHT),
+                u->GetAttack(MapUnit::TARGET_TYPE::ARMOR),
+                u->GetAttack(MapUnit::TARGET_TYPE::AIR));
+            marked_power += power;
+            if (power > strongest_marked)
+            {
+                strongest_marked = power;
+                marked_representative = u;
+            }
         }
-        if (score > principal_strength)
+        if (!fallback)
+            continue;
+        const int score = spellcross_tactical::AIEstimatedAlliancePower(marked_power, total, marked, unknown_average);
+        any_known = any_known || known;
+        // DOS 0xc8374..0xc83c3 marks groups targeted by orders 2/3.
+        // Count pending order 11 too: it already owns this assignment
+        // in Reloaded, whose phase execution and group IDs differ.
+        bool claimed = false;
+        for (const auto& g : enemy_ai_groups)
         {
-            principal_strength = score;
-            principal = &cluster;
+            if (g.order != AIGroupOrder::FREE_ATTACK && g.order != AIGroupOrder::BOUND_ATTACK &&
+                g.order != AIGroupOrder::MOVE_ATTACK)
+                continue;
+            if (std::any_of(cluster.begin(), cluster.end(), [&](const MapUnit* member) {
+                return spellcross_tactical::AIContainsAllianceMember(g.alliance_target_members, member->id) ||
+                    member->id == g.target_unit_id;
+            }))
+            {
+                claimed = true;
+                break;
+            }
         }
+        candidates.push_back({ &cluster, marked_representative ? marked_representative : fallback,
+            score, known, claimed });
     }
-
-    if (principal && !principal->empty())
+    // Preserve strongest-first priority and one new assault per phase.
+    // If no idle group can attack the strongest eligible target, try the
+    // next eligible known target rather than blocking the whole allocator.
+    std::stable_sort(candidates.begin(), candidates.end(),
+        [](const AssaultCandidate& a, const AssaultCandidate& b) { return a.power > b.power; });
+    for (const auto& candidate : candidates)
     {
-        const MapXY pc = GetAllianceClusterCenter(*principal);
+        // The short contact counter provides the known flag. In the
+        // absence of any known group, keep global strategic pursuit.
+        if (!spellcross_tactical::AIEligiblePrincipal(candidate.known, candidate.claimed, any_known))
+            continue;
+        const auto* principal = &candidate;
         AITacticalGroup* assault = nullptr;
+        MapUnit* assault_target = nullptr;
         double best_dist = 1e30;
         for (auto& g : enemy_ai_groups)
         {
             if (g.order != AIGroupOrder::NONE || g.behavior != MapUnitType::NormalUnit || g.contacted)
                 continue;
-            if (EstimateAIGroupStrengthRatio(g, *principal) <= 0.8)
+            if (EstimateAIGroupStrengthRatio(g, *principal->members) <= 0.8)
                 continue;
-            MapXY gc = GetAIGroupCenter(g);
-            if (!gc.IsSelected() || !pc.IsSelected())
-                continue;
-            const double d = gc.Distance(pc);
-            if (d < best_dist)
-            {
-                best_dist = d;
-                assault = &g;
-            }
+            auto consider = [&](MapUnit* member) {
+                if (!member || member->isDead() || !member->unit)
+                    return;
+                // A known cohort is approached through an observed or
+                // remembered member, never an unseen member's live position.
+                const auto* memory = FindAIAllianceContact(member->id);
+                if (principal->known && (!memory || !memory->HasPosition()))
+                    return;
+                const MapXY goal = AIAlliancePlanningPosition(member);
+                const double d = idle_distance(g, goal, true);
+                if (d >= 0.0 && d < best_dist)
+                {
+                    best_dist = d;
+                    assault = &g;
+                    assault_target = member;
+                }
+            };
+            consider(principal->representative);
+            for (auto* member : *principal->members)
+                if (member != principal->representative)
+                    consider(member);
         }
         if (assault)
         {
-            MapUnit* target = nullptr;
-            double td = 1e30;
-            const MapXY gc = GetAIGroupCenter(*assault);
-            for (auto* u : *principal)
-            {
-                if (!u || u->isDead())
-                    continue;
-                const double d = gc.IsSelected() ? gc.Distance(u->coor) : 0.0;
-                if (d < td) { td = d; target = u; }
-            }
-            SetGroupOrder(*assault, AIGroupOrder::MOVE_ATTACK, target ? target->id : -1);
+            SetGroupOrder(*assault, AIGroupOrder::MOVE_ATTACK, assault_target->id);
+            break;
         }
     }
 
@@ -10373,12 +11343,104 @@ void SpellMap::PlanEnemyAIGroups()
     ConsolidateIdleEnemyGroups();
 }
 
+// Order 6 uses a separate reconnaissance allocation (EN 0xbcbad..0xbccfd).
+// Prefer a reachable marked cohort not already selected this phase. The
+// original uses a per-group visited bit; track membership IDs in Reloaded.
+// Keep this objective stable during the current phase, including callbacks.
+MapXY SpellMap::PrepareEnemyScoutGoal(AITacticalGroup& group)
+{
+    if (group.phase_scout_checked)
+        return group.target_pos;
+    group.phase_scout_checked = true;
+    group.target_pos.Clear();
+    auto* leader = GetUnit(group.leader_unit_id);
+    if (!leader || !leader->unit || leader->isDead() || leader->GetWalkAP() <= 0 ||
+        !IsTacticalMovementTile(leader->coor) || !unit_range)
+        return group.target_pos;
+
+    const bool hover = leader->unit->isHover();
+    const bool ignores_ground = leader->unit->isAir() || leader->unit->usingTeleportMove();
+    const bool walk = leader->unit->isWalk();
+    const auto distances = spellcross_tactical::BuildAIJoinDistances(leader->coor, x_size, y_size,
+        [this](MapXY pos, int dir) { return GetNeighborTile8D(pos, dir); },
+        [&](MapXY pos) {
+            return IsTacticalMovementTile(pos) &&
+                spellcross_tactical::IsMovementTerrainPassable(tiles[ConvXY(pos)].flags, hover,
+                    ignores_ground, walk);
+        });
+    const auto alliance = BuildAllianceClusters();
+    std::vector<spellcross_tactical::AIScoutGroupRank> ranks;
+    std::vector<MapXY> goals;
+    for (const auto& cluster : alliance)
+    {
+        bool claimed = false;
+        int best_steps = INT_MAX;
+        MapXY best;
+        for (auto* member : cluster)
+        {
+            if (spellcross_tactical::AIContainsAllianceMember(ai_scout_claimed_members, member->id))
+                claimed = true;
+            const auto* memory = FindAIAllianceContact(member->id);
+            if (!memory || !memory->HasPosition() || !IsTacticalMovementTile(memory->last_position))
+                continue;
+            const MapXY pos = memory->last_position;
+            // Seek the remembered tile or its neighborhood. The DOS
+            // scout executor selects a member of its marked target group;
+            // using recorded rather than hidden live coordinates is the
+            // existing Reloaded memory policy, not exact DOS path mode 4.
+            const int steps = spellcross_tactical::AIJoinApproachSteps(distances, x_size, y_size,
+                pos, [this](MapXY tile, int dir) { return GetNeighborTile8D(tile, dir); });
+            if (steps > 0 && steps < best_steps)
+            {
+                best_steps = steps;
+                best = pos;
+            }
+        }
+        ranks.push_back({best.IsSelected() != 0, claimed});
+        goals.push_back(best);
+    }
+    const int selected = spellcross_tactical::AIChooseScoutGroup(ranks);
+    if (selected >= 0)
+    {
+        const auto index = static_cast<std::size_t>(selected);
+        if (ranks[index].claimed)
+            ai_scout_claimed_members.clear(); // all reachable groups already visited
+        for (auto* member : alliance[index])
+            if (!spellcross_tactical::AIContainsAllianceMember(ai_scout_claimed_members, member->id))
+                ai_scout_claimed_members.push_back(member->id);
+        group.target_pos = goals[index];
+        spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
+            "Scout group %d marked cohort goal=(%d,%d)", group.id, group.target_pos.x, group.target_pos.y);
+        return group.target_pos;
+    }
+
+    // EN DOS 0xcafa4..0xcb0e6 picks randomly from the farthest one-tile
+    // band of its movement candidates (max 50). Use actual affordable
+    // tiles, not a random point on the far side of the battlefield.
+    const auto reachable = unit_range->FindScoutRange(leader);
+    const auto frontier = spellcross_tactical::AIScoutFrontier(reachable, leader->coor);
+    if (!frontier.empty())
+        group.target_pos = frontier[static_cast<std::size_t>(rand()) % frontier.size()];
+    return group.target_pos;
+}
+
 MapXY SpellMap::ResolveEnemyGroupGoal(AITacticalGroup& group)
 {
     if (group.order == AIGroupOrder::JOIN || group.order == AIGroupOrder::RETREAT)
     {
         AITacticalGroup* target_group = FindEnemyAIGroupById(group.target_group_id);
-        return target_group ? GetAIGroupCenter(*target_group) : MapXY();
+        if (!target_group)
+            return MapXY();
+        // Scripted removal or reaction fire can invalidate the destination's
+        // leader during this phase. Repair only derived stats, never merge
+        // or rebuild the active execution roster.
+        if (!IsTacticalMovementTile(GetAIGroupLeaderPosition(*target_group)))
+            RefreshEnemyAIGroupStats(*target_group);
+        if (group.order == AIGroupOrder::RETREAT && group.behavior == MapUnitType::NormalUnit)
+            return GetAIGroupLeaderPosition(*target_group);
+        if (group.order == AIGroupOrder::JOIN && UsesRoutedAIJoin(group) && UsesRoutedAIJoin(*target_group))
+            return GetAIGroupLeaderPosition(*target_group);
+        return GetAIGroupCenter(*target_group);
     }
 
     if (group.order == AIGroupOrder::MOVE_TO)
@@ -10395,15 +11457,25 @@ MapXY SpellMap::ResolveEnemyGroupGoal(AITacticalGroup& group)
     {
         MapUnit* target = GetUnit(group.target_unit_id);
         if (target && !target->is_enemy && !target->isDead())
-            return target->coor;
+            return AIAlliancePlanningPosition(target);
     }
 
-    if (group.order == AIGroupOrder::SCOUT || group.order == AIGroupOrder::DEEP_SCOUT || group.order == AIGroupOrder::RANDOM_MOVE)
+    if (group.order == AIGroupOrder::SCOUT)
+        return PrepareEnemyScoutGoal(group);
+
+    // Order 9 has a required target-group identity. If restored from an
+    // existing save, execute toward that cohort, rather than discarding its
+    // assigned objective and substituting an unrelated random destination.
+    // No new DEEP_SCOUT assignment or DOS transition is inferred here.
+    if (group.order == AIGroupOrder::DEEP_SCOUT)
+        return AIAlliancePlanningPosition(GetUnit(group.target_unit_id));
+
+    if (group.order == AIGroupOrder::RANDOM_MOVE)
     {
         MapXY center = GetAIGroupCenter(group);
         if (!group.target_pos.IsSelected() || (center.IsSelected() && center.Distance(group.target_pos) < 2.0))
         {
-            // Orders 1/6/9 choose their own exploratory destination.  Do not
+            // Legacy order 1 chooses its own exploratory destination.  Do not
             // reuse the DTA counter-attack-position layer as patrol waypoints.
             if (x_size > 2 && y_size > 2)
                 group.target_pos = MapXY(1 + rand() % (x_size - 2), 1 + rand() % (y_size - 2));
@@ -10423,7 +11495,8 @@ MapUnit* SpellMap::SelectGroupAttackTarget(MapUnit* enemy, const AITacticalGroup
     MapUnit* preferred = GetUnit(group.target_unit_id);
     auto attackable = [&](MapUnit* target) -> bool
     {
-        if (!target || target->is_enemy || target->isDead() || !target->unit)
+        if (!target || target->is_enemy || target->isDead() || !target->unit ||
+            !IsTacticalMovementTile(target->coor))
             return false;
         const int pos = ConvXY(target->coor);
         if (pos < 0 || pos >= (int)enemy->attack_map.size() || !enemy->attack_map[pos])
@@ -10432,37 +11505,165 @@ MapUnit* SpellMap::SelectGroupAttackTarget(MapUnit* enemy, const AITacticalGroup
             return false;
         if (enemy->unit->isIndirectFire() && target->unit->isLand() && enemy->coor.Distance(target->coor) <= 2)
             return false;
-        return true;
+
+        // EN DOS 0xc0cd2..0xc0ce0 and 0xcab65..0xcab82 check
+        // the short company knowledge byte for OS target selection.
+        // Long-term position memory alone is not firing knowledge.
+        if (AIAllianceRecentlyKnown(target->id))
+            return true;
+        // An event or terrain change can reveal a company after the
+        // phase snapshot. Accept actual side-wide sight, including radar,
+        // not an artificial personal-LOS restriction for artillery.
+        for (auto* observer : units)
+            if (observer && observer->is_enemy && !observer->isDead() &&
+                observer->unit && IsTacticalMovementTile(observer->coor) &&
+                unit_view->HasDirectSight(observer, target->coor))
+            {
+                ObserveAIAllianceContact(target);
+                return true;
+            }
+        return false;
     };
 
-    if (attackable(preferred))
+    // Retail direct-fire selection 0xC425E..0xC4292 uses the COMPLETE
+    // 0xCA2C1 -> 0xCA507 evaluator. Keep the existing group assignment
+    // and legal/known target gates; this is shot selection, not global
+    // movement allocation or a rewrite of 0xCB843 group strength.
+    auto target_score = [&](MapUnit* target) -> int
+    {
+        namespace retail = spellcross_tactical::retail_target;
+        retail::EffectInput effect;
+        effect.attack = enemy->GetAttack(target);
+        effect.defence = target->GetDefence(); // base effective defence, no dig bonus
+        effect.disabled = enemy->paralyze_turns > 0 || enemy->freeze_turns > 0;
+        effect.ap_draining = enemy->unit->stealsActionPoints();
+        // Retail subtracts pending stolen AP from max AP here (0x43E534).
+        // SR does not track that separate next-phase debt yet. Do not
+        // mistake current spent AP (especially healing) for stolen AP.
+        effect.target_next_ap = target->GetMaxAP();
+        effect.target_ap_per_shot = target->GetAPperFire();
+        effect.fire_bonus = enemy->unit->hasFireAttack() && target->unit->isFireSensitive();
+        if (effect.attack > 0 && !effect.disabled && !effect.ap_draining)
+        {
+            // 0xAB7C1..0xAB857: one 0..5 roll with the difficulty/side sign.
+            if (GetGameDifficulty() == GameDifficulty::HARD)
+                effect.difficulty_adjustment = std::rand() % 6;
+            else if (GetGameDifficulty() == GameDifficulty::EASY)
+                effect.difficulty_adjustment = -(std::rand() % 6);
+        }
+        const int base_effect = retail::WeaponEffect(effect);
+        if (base_effect <= 0)
+            return 0;
+        retail::TargetInput value;
+        value.type = target->unit->type_id;
+        value.nominal = target->unit->cnt;
+        value.active = target->man;
+        value.wounded = target->wounded;
+        value.damage = target->damage_remainder;
+        value.counterattack = target->GetAttack(enemy);
+        value.defence = target->GetDefence();
+        value.healing = target->healing;
+        // Retail slots 48/49 are reserved for the two SpecUnits; SR IDs
+        // can be remapped, so use their semantic type, not arbitrary IDs.
+        value.special_slot = target->spec_type == MapUnitType::SpecUnit;
+        value.commander = target->is_commander || target->formation_commander_mask != 0;
+        return retail::TargetScore(base_effect, value);
+    };
+
+    // Preserve a scripted/pinned target when there is no assigned cohort.
+    if (group.alliance_target_members.empty() && attackable(preferred) &&
+        target_score(preferred) > 0)
         return preferred;
 
     MapUnit* best = nullptr;
-    int best_effect = INT_MIN;
-    double best_dist = 1e30;
-    for (auto* target : units)
-    {
+    int best_score = 0;
+    auto consider = [&](MapUnit* target) {
         if (!attackable(target))
-            continue;
-        // Keep target selection tied to actual weapon effectiveness; remove the
-        // remake-only wounded/artillery/value heuristics.
-        const int effect = enemy->GetAttack(target) - target->GetDefence();
-        const double dist = enemy->coor.Distance(target->coor);
-        if (effect > best_effect || (effect == best_effect && dist < best_dist))
+            return;
+        const int score = target_score(target);
+        if (spellcross_tactical::retail_target::BetterCandidate(
+            score, target->id, best_score, best ? best->id : INT_MAX))
         {
-            best_effect = effect;
-            best_dist = dist;
+            best_score = score;
             best = target;
         }
-    }
+    };
+    for (int id : group.alliance_target_members)
+        consider(GetUnit(id));
+    if (best)
+        return best;
+    // Preserve local retaliation when the assigned cohort cannot be hit.
+    for (auto* target : units)
+        consider(target);
     return best;
 }
 
-bool SpellMap::MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_range)
+bool SpellMap::MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_range, bool require_shot_this_turn)
 {
-    if (!enemy || !goal.IsSelected() || enemy->action_points <= 0)
+    if (!enemy || !enemy->unit || !unit_range || !IsTacticalMovementTile(goal) || enemy->action_points <= 0)
         return false;
+
+    const MapUnit* combat_target = nullptr;
+    if (stop_in_attack_range)
+    {
+        const auto* group = FindEnemyAIGroupForUnit(enemy);
+        const auto* target = group ? GetUnit(group->target_unit_id) : nullptr;
+        if (target && !target->is_enemy && !target->isDead() && target->unit &&
+            spellcross_tactical::AIIsKnownFiringObjective(AIAllianceRecentlyKnown(target->id), target->coor, goal) &&
+            enemy->unit->canAttack(target->unit))
+            combat_target = target;
+        if (!combat_target && group)
+            for (int id : group->alliance_target_members)
+            {
+                auto* member = GetUnit(id);
+                if (member && !member->is_enemy && !member->isDead() && member->unit &&
+                    spellcross_tactical::AIIsKnownFiringObjective(AIAllianceRecentlyKnown(member->id), member->coor, goal) &&
+                    enemy->unit->canAttack(member->unit))
+                {
+                    combat_target = member;
+                    break;
+                }
+            }
+    }
+    // A coordinate from the intelligence ledger may no longer contain
+    // a company. Investigate it as a movement objective: do not stop at
+    // a fictional weapon envelope, or claim a shot-capable advance.
+    if (stop_in_attack_range && !combat_target)
+    {
+        if (require_shot_this_turn)
+            return false;
+        stop_in_attack_range = false;
+    }
+    // A kamikaze attack is legal only directly above its target. The
+    // conventional nominal weapon radius is not its stopping condition.
+    if (enemy->unit->isActionKamikaze())
+    {
+        if (require_shot_this_turn)
+            return false;
+        stop_in_attack_range = false;
+    }
+    const bool preview_fire = stop_in_attack_range && unit_view && combat_target && enemy->unit->canAttack(combat_target->unit) &&
+        enemy->GetMaxFireCount() > 0 && !enemy->unit->isActionKamikaze() &&
+        !enemy->radar_up && !enemy->unit->usingTeleportMove();
+    if (require_shot_this_turn && !preview_fire)
+        return false;
+
+    // Ordinary fire is attempted before movement. If the real FIRE map
+    // already permits the shot, stay here even when remaining AP is too
+    // low for another shot; moving would needlessly lose entrenchment.
+    if (preview_fire && EnemyCanFireFromPosition(enemy, combat_target))
+        return false;
+
+    std::unordered_map<int, bool> fire_preview_cache;
+    auto firing_tile = [&](MapXY pos) {
+        const int index = ConvXY(pos);
+        const auto cached = fire_preview_cache.find(index);
+        if (cached != fire_preview_cache.end())
+            return cached->second;
+        const bool result = unit_view->HasFiringLineFrom(enemy, pos, goal);
+        fire_preview_cache.emplace(index, result);
+        return result;
+    };
 
     auto tile_free = [&](MapXY t) -> bool
     {
@@ -10487,7 +11688,7 @@ bool SpellMap::MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_r
     // goal is occupied, standing on an adjacent tile is the attainable end.
     if (!stop_in_attack_range &&
         (enemy->coor == goal ||
-         (!tile_free(goal) && enemy->coor.Distance(goal) <= 1.5)))
+         (!tile_free(goal) && enemy->coor.Distance(goal) <= spellcross_tactical::kAIGroupApproachRadius)))
         return false;
 
     std::vector<MapXY> destinations;
@@ -10501,30 +11702,51 @@ bool SpellMap::MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_r
             destinations.push_back(t);
     }
 
+    // The animation scheduler returns to this same company until it is
+    // finished. Remember endpoints only for this objective, not for future
+    // phases or a changed goal. Revisiting an old endpoint cannot advance
+    // an unchanged order and can otherwise drain AP in an A-B-A loop.
+    if (ai_advance_unit_id != enemy->id || !ai_advance_goal.IsEqual(goal.x, goal.y) ||
+        ai_advance_combat != stop_in_attack_range)
+    {
+        ai_advance_unit_id = enemy->id;
+        ai_advance_goal = goal;
+        ai_advance_combat = stop_in_attack_range;
+        ai_advance_visited.clear();
+    }
+    if (!spellcross_tactical::AIHasVisitedAdvance(ai_advance_visited, enemy->coor))
+        ai_advance_visited.push_back(enemy->coor);
+
     MapXY best_advance;
-    int best_remaining = INT_MAX;
-    int best_cost = INT_MAX;
+    std::vector<AStarNode> best_path;
+    spellcross_tactical::AICombatAdvanceRank best_rank;
     const int fire_range = enemy->GetFireRange();
 
-    for (auto dest : destinations)
-    {
-        const int saved_ap = enemy->action_points;
-        enemy->action_points = 200000;
-        auto path = unit_range->FindPath(enemy, dest);
-        enemy->action_points = saved_ap;
+    auto consider_path = [&](const std::vector<AStarNode>& path) {
         if (path.size() < 2)
-            continue;
-
+            return;
         MapXY advance = enemy->coor;
         int cost = 0;
+        int last_step = 0;
+        bool firing = false;
         for (int i = 1; i < (int)path.size(); ++i)
         {
             if (path[i].g_cost > enemy->action_points)
                 break;
             advance = path[i].pos;
             cost = path[i].g_cost;
-            if (stop_in_attack_range && fire_range > 0)
+            last_step = i;
+            if (preview_fire)
             {
+                // A nominal range hit is not a firing position if a ridge,
+                // forbidden slope or the artillery dead zone blocks it.
+                firing = firing_tile(advance);
+                if (firing)
+                    break;
+            }
+            else if (stop_in_attack_range && fire_range > 0)
+            {
+                // Preserve exceptional/unsupported movement and weapon modes.
                 const double d = advance.Distance(goal);
                 const bool min_ok = !(enemy->unit->isIndirectFire() && d <= 2.0);
                 const int heightBonus = fire_range <= 1 ? 0 : (std::max)(0,
@@ -10533,18 +11755,245 @@ bool SpellMap::MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_r
                     break;
             }
         }
-        if (advance == enemy->coor)
-            continue;
-        int remaining = (int)advance.Distance(goal);
-        if (remaining < best_remaining || (remaining == best_remaining && cost < best_cost))
+        if (advance == enemy->coor ||
+            spellcross_tactical::AIHasVisitedAdvance(ai_advance_visited, advance))
+            return;
+        const spellcross_tactical::AICombatAdvanceRank rank{
+            firing, firing && enemy->GetFireCount(enemy->action_points - cost) > 0,
+            preview_fire ? advance.Distance(goal) : static_cast<double>((int)advance.Distance(goal)), cost};
+        if (spellcross_tactical::AIPreferCombatAdvance(rank, best_rank))
         {
-            best_remaining = remaining;
-            best_cost = cost;
+            best_rank = rank;
             best_advance = advance;
+            best_path.assign(path.begin(), path.begin() + last_step + 1);
+        }
+    };
+
+    for (auto dest : destinations)
+    {
+        // Explore past the current turn without exposing temporary AP to the
+        // movement-range worker. The path prefix still obeys actual AP above.
+        auto path = unit_range->FindPath(enemy, dest, 200000);
+        consider_path(path);
+    }
+
+    // Approaching the occupied target is not always the right maneuver:
+    // artillery inside minimum range must back away, and direct fire may
+    // need a lateral position. Probe a bounded set of nearby, potentially
+    // legal firing tiles only if the ordinary routes found no firing tile
+    // and we are near the target or have no ordinary advance at all.
+    if (preview_fire && !best_rank.firing_position &&
+        (!best_advance.IsSelected() ||
+         spellcross_tactical::AIWithinPotentialFireRange(enemy->coor, goal, fire_range,
+             tiles[ConvXY(enemy->coor)].elev, tiles[ConvXY(goal)].elev)))
+    {
+        struct FireCandidate { MapXY pos; double distance; };
+        std::vector<FireCandidate> candidates;
+        const int goal_elevation = tiles[ConvXY(goal)].elev;
+        const bool indirect = enemy->unit->isIndirectFire();
+        for (int y = 0; y < y_size; ++y)
+            for (int x = 0; x < x_size; ++x)
+            {
+                MapXY pos(x, y);
+                if (pos == enemy->coor || !IsTacticalMovementTile(pos))
+                    continue;
+                const auto& tile = tiles[ConvXY(pos)];
+                if (!tile.L1 ||
+                    ((enemy->unit->fire_flags & SpellUnitRec::FIRE_NOT_SLOPES) && tile.L1->GetSlope() != 'A') ||
+                    !spellcross_tactical::AIPositionWithinWeaponRange(pos, goal, fire_range,
+                        tile.elev, goal_elevation, indirect) ||
+                    !spellcross_tactical::IsMovementTerrainPassable(tile.flags, enemy->unit->isHover(),
+                        enemy->unit->isAir(), enemy->unit->isWalk()) || !tile_free(pos))
+                    continue;
+                candidates.push_back({pos, enemy->coor.Distance(pos)});
+            }
+        std::stable_sort(candidates.begin(), candidates.end(),
+            [](const FireCandidate& a, const FireCandidate& b) { return a.distance < b.distance; });
+        // Bound both ray and A* work per company/action. This is a local
+        // firing-position recovery, not a replacement for the pathfinder.
+        int ray_probes = 0;
+        int path_probes = 0;
+        for (const auto& candidate : candidates)
+        {
+            if (++ray_probes > 48 || path_probes >= 12)
+                break;
+            if (!firing_tile(candidate.pos))
+                continue;
+            ++path_probes;
+            const auto path = unit_range->FindPath(enemy, candidate.pos, enemy->action_points);
+            if (!path.empty())
+                consider_path(path);
         }
     }
 
-    return best_advance.IsSelected() && StartMove_NoRangeCheck(enemy, best_advance);
+    // If every exact approach failed, use the existing best-effort search
+    // once. Only accept an objective whose full reachable endpoint improves
+    // the distance; the affordable prefix may legitimately head around a wall.
+    // No such fallback for a shot-required shared advance or special weapons.
+    if (!best_advance.IsSelected() && !require_shot_this_turn &&
+        (!stop_in_attack_range || preview_fire))
+    {
+        const auto path = unit_range->FindPathToward(enemy, goal, spellcross_tactical::kAIRetreatRouteBudget);
+        if (path.size() > 1 && path.back().pos.Distance(goal) < enemy->coor.Distance(goal))
+            consider_path(path);
+    }
+
+    if (require_shot_this_turn && !best_rank.shot_this_turn)
+        return false;
+    if (!best_advance.IsSelected() || !StartMoveOnPreparedPath(enemy, best_path))
+        return false;
+    // Record a scheduled endpoint too: a script/occupancy interruption must
+    // not cause repeated scheduling to the same blocked endpoint this phase.
+    ai_advance_visited.push_back(best_advance);
+    return true;
+}
+
+bool SpellMap::MoveEnemyToRefuge(MapUnit* enemy, MapXY goal, int movement_ap_limit)
+{
+    if (!enemy || !goal.IsSelected() || enemy->action_points <= 0 || movement_ap_limit == 0)
+        return false;
+
+    // Use the same destination radius as the planner, even when the leader
+    // occupies the tile or the route initially leads away from that tile.
+    auto path = unit_range->FindPathToNeighbor(enemy, goal, spellcross_tactical::kAIRetreatRouteBudget);
+    std::size_t end = 1;
+    for (size_t i = 1; i < path.size() && path[i].g_cost <= enemy->action_points; ++i)
+    {
+        if (movement_ap_limit >= 0 && path[i].g_cost > movement_ap_limit)
+            break;
+        end = i + 1;
+    }
+    if (end < 2)
+        return false;
+    path.resize(end);
+    return StartMoveOnPreparedPath(enemy, path);
+}
+
+// Use the very route that passed the zero-exposure search, not an ordinary
+// shortest path to its endpoint. Rebuild the footprint at each scheduling
+// decision: Alliance losses, terrain changes and scripted movement may have
+// changed it since planning. No live AP is overwritten.
+bool SpellMap::MoveEnemyToSafeRefuge(MapUnit* enemy, MapXY goal)
+{
+    if (!enemy || !unit_range || !IsTacticalMovementTile(goal) ||
+        enemy->action_points <= 0 ||
+        spellcross_tactical::HasReachedAIGroupApproach(enemy->coor, goal))
+        return false;
+
+    const auto threat = BuildEnemyRetreatThreat();
+    auto path = unit_range->FindSafePathToNeighbor(enemy, goal,
+        spellcross_tactical::kAIRetreatRouteBudget, threat);
+    std::size_t end = 1;
+    while (end < path.size() && path[end].g_cost <= enemy->action_points)
+        ++end;
+    if (end < 2)
+        return false;
+    path.resize(end);
+    return StartMoveOnPreparedPath(enemy, path);
+}
+
+// Test the nominal current firing position without consuming AP.
+bool SpellMap::EnemyCanFireFromPosition(MapUnit* enemy, const MapUnit* target)
+{
+    if (!unit_view || !enemy || !enemy->unit || !target || !target->unit ||
+        enemy->isDead() || target->isDead() || target->is_enemy ||
+        !enemy->unit->canAttack(target->unit) ||
+        enemy->GetMaxFireCount() <= 0 || !CanUnitFireFromTerrain(enemy) ||
+        !IsTacticalMovementTile(enemy->coor) || !IsTacticalMovementTile(target->coor) ||
+        !spellcross_tactical::AIIsKnownFiringObjective(AIAllianceRecentlyKnown(target->id),
+            target->coor, AIAlliancePlanningPosition(target)))
+        return false;
+    unit_view->CalcAttackRange(enemy, true);
+    const auto index = static_cast<std::size_t>(target->coor.y) * x_size + target->coor.x;
+    return index < enemy->attack_map.size() && enemy->attack_map[index] != 0;
+}
+
+// Prepare shared references once per phase/order for normal ground
+// JOIN and 10/11/14. Preserve RETREAT and ordinary 2/3 attack policies.
+void SpellMap::PrepareEnemyGroupWaypoints(AITacticalGroup& group, MapXY goal)
+{
+    if (group.phase_waypoints_prepared)
+    {
+        // An empty objective marks the deliberate flight-form disable.
+        if (!group.phase_waypoint_objective.IsSelected())
+            return;
+        const bool same_goal = group.phase_waypoint_objective.IsEqual(goal.x, goal.y);
+        if (same_goal && (group.phase_leader_goal.IsSelected() ||
+            group.phase_waypoint_revision == group.phase_motion_revision))
+            return;
+    }
+    group.phase_waypoints_prepared = true;
+    group.phase_waypoint_objective = goal;
+    group.phase_waypoint_revision = group.phase_motion_revision;
+    group.phase_leader_goal.Clear();
+    group.phase_follower_goal.Clear();
+    if (!unit_range || group.unit_ids.size() < 2 || group.speed <= 0 ||
+        !IsTacticalMovementTile(goal) || !UsesRoutedAIJoin(group))
+        return;
+    const bool joining = group.order == AIGroupOrder::JOIN;
+    if (!spellcross_tactical::AIOrderUsesSharedWaypoints(static_cast<unsigned>(group.order)))
+        return;
+    const bool combat = spellcross_tactical::AIOrderUsesAttackWaypoints(static_cast<unsigned>(group.order));
+    auto* leader = GetUnit(group.leader_unit_id);
+    if (!leader || leader->isDead())
+        return;
+
+    auto path = (joining || combat)
+        ? unit_range->FindPathToNeighbor(leader, goal, spellcross_tactical::kAIRetreatRouteBudget)
+        : unit_range->FindPath(leader, goal, spellcross_tactical::kAIRetreatRouteBudget);
+    if (path.empty() && !joining && !combat)
+        path = unit_range->FindPathToNeighbor(leader, goal, spellcross_tactical::kAIRetreatRouteBudget);
+    if (path.size() < 2)
+        return;
+    const auto indices = spellcross_tactical::AISelectGroupWaypoints(
+        path.size(), group.speed, joining);
+    group.phase_leader_goal = path[indices.leader].pos;
+    group.phase_follower_goal = path[indices.followers].pos;
+}
+
+bool SpellMap::MoveEnemyGroupFollower(MapUnit* enemy, const AITacticalGroup& group, MapXY goal)
+{
+    const bool joining = group.order == AIGroupOrder::JOIN;
+    const bool combat = spellcross_tactical::AIOrderUsesAttackWaypoints(static_cast<unsigned>(group.order));
+    const auto* leader = GetUnit(group.leader_unit_id);
+    if (!unit_range || !leader || leader->isDead() ||
+        !IsTacticalMovementTile(leader->coor) ||
+        !group.phase_follower_goal.IsSelected())
+    {
+        // Invalid/blocked preparation must not strand the group.
+        return joining ? MoveEnemyToRefuge(enemy, goal) : MoveEnemyToward(enemy, goal, combat);
+    }
+
+    auto path = (joining || combat)
+        ? unit_range->FindPathToNeighbor(enemy, goal, spellcross_tactical::kAIRetreatRouteBudget)
+        : unit_range->FindPath(enemy, goal, spellcross_tactical::kAIRetreatRouteBudget);
+    if (path.empty() && !joining && !combat)
+        path = unit_range->FindPathToNeighbor(enemy, goal, spellcross_tactical::kAIRetreatRouteBudget);
+    if (path.size() == 1)
+        return false; // already at the attainable objective
+
+    // DOS 0xbf811..0xbf887 / 0xc3940..0xc39b9: use a reachable
+    // path tile near the leader's live position, otherwise the shared
+    // farther reference tile. All path costs and AP are still real.
+    const int index = spellcross_tactical::AISelectFollowerAdvance(path, leader->coor,
+        enemy->action_points, joining,
+        [](const AStarNode& step) { return step.pos; },
+        [](const AStarNode& step) { return step.g_cost; });
+    if (index >= 0)
+    {
+        if (index == 0)
+            return false; // holding inside the recovered radius is intentional
+        path.resize(static_cast<std::size_t>(index) + 1);
+        return StartMoveOnPreparedPath(enemy, path);
+    }
+
+    // If separated from the leader, first try to close the actual gap
+    // rather than blindly chase a farther precomputed waypoint. A blocked
+    // rendezvous still falls back to the original shared reference.
+    if (spellcross_tactical::AIGroupTileDistance(enemy->coor, leader->coor) >= (joining ? 6 : 5) &&
+        MoveEnemyToRefuge(enemy, leader->coor))
+        return true;
+    return MoveEnemyToRefuge(enemy, group.phase_follower_goal);
 }
 
 bool SpellMap::MoveEnemyRandomly(MapUnit* enemy, const AITacticalGroup& group)
@@ -10586,9 +12035,18 @@ void SpellMap::StartEnemyTurn()
     enemy_turn_prev_selection = unit_selection;
     enemy_turn_prev_sel_mod = unit_selection_mod;
     enemy_turn_list.clear();
+    ai_advance_unit_id = -1;
+    ai_advance_goal.Clear();
+    ai_advance_visited.clear();
+    ai_deferred_advances.clear();
+    ai_group_retry_pass_started = false;
+    ai_scout_claimed_members.clear();
+    ai_last_observer_id = -1;
+    ai_last_observer_position.Clear();
 
     // Dead companies cannot remain members of persistent tactical groups.
     CleanupDeadUnits();
+    ReconcileEnemyContactsAtPhaseBoundary(this, unit_view);
 
     for (auto* u : units)
     {
@@ -10613,13 +12071,43 @@ void SpellMap::StartEnemyTurn()
     // Reconcile persistent Other Side groups with event-created reinforcements,
     // then let the original-style planner assign/validate group orders.
     EnsureEnemyAIGroups();
+    RefreshAIAllianceContacts();
     PlanEnemyAIGroups();
 
     // Execute in group order rather than raw map order.  This is important: the
     // DOS AI plans for a group first and its member companies execute that plan.
     for (auto& group : enemy_ai_groups)
     {
-        for (int uid : group.unit_ids)
+        group.phase_waypoints_prepared = false;
+        group.phase_scout_checked = false;
+        group.phase_leader_goal.Clear();
+        group.phase_follower_goal.Clear();
+        group.phase_waypoint_objective.Clear();
+        group.phase_waypoint_revision = 0;
+        group.phase_motion_revision = 0;
+        spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
+            "Group plan id=%d order=%u companies=%llu leader=%d strongest=%d base_tiles=%d strength=%d target_unit=%d target_group=%d target_point=%d",
+            group.id, static_cast<unsigned int>(group.order),
+            static_cast<unsigned long long>(group.unit_ids.size()), group.leader_unit_id,
+            group.strongest_unit_id, group.speed, group.strength, group.target_unit_id,
+            group.target_group_id, group.target_point_index);
+        // DOS prepares a leader-first action list for several moving
+        // orders. Keep the saved membership order intact and preserve
+        // the existing per-company animation/reaction-fire scheduler.
+        auto roster = spellcross_tactical::AIGroupExecutionRoster(
+            group.unit_ids, group.leader_unit_id, static_cast<unsigned>(group.order));
+        if (spellcross_tactical::AIOrderUsesSharedWaypoints(static_cast<unsigned>(group.order)) &&
+            UsesRoutedAIJoin(group))
+        {
+            const MapXY goal = ResolveEnemyGroupGoal(group);
+            if (IsTacticalMovementTile(goal))
+                spellcross_tactical::AISortGroupFollowers(roster, group.leader_unit_id, [&](int uid) {
+                    const auto* company = GetUnit(uid);
+                    return company && !company->isDead() ?
+                        spellcross_tactical::AIGroupTileDistance(company->coor, goal) : INT_MAX;
+                });
+        }
+        for (int uid : roster)
         {
             MapUnit* u = GetUnit(uid);
             if (u && u->is_enemy && !u->isDead())
@@ -10680,6 +12168,7 @@ void SpellMap::EndEnemyTurn()
 
 	// Remove any dead units that weren't cleaned up during attack processing
 	CleanupDeadUnits();
+	ReconcileEnemyContactsAtPhaseBoundary(this, unit_view);
 
 	// The original entrenchment rule is based on the whole round: a unit may
 	// dig only if it stayed put and lost no AP.  Finalize both sides here,
@@ -10959,30 +12448,30 @@ bool SpellMap::MovePanickedEnemy(MapUnit* unit)
 		return false;
 	}
 
-	unit_range->FindRange(unit);
-	unit_range->ResultLock(true);
-	int best_idx = -1;
-	double best_dist = unit->coor.Distance(nearest->coor);
-	for (int idx = 0; idx < (int)unit_range->ap_left.size(); ++idx)
-	{
-		if (unit_range->ap_left[idx] < 0) continue;
-		MapXY p; p.x = idx % x_size; p.y = idx / x_size;
-		if (!p.IsSelected()) continue;
-		bool occupied = false;
-		for (auto* other = Lunit[idx]; other; other = other->next)
-			if (other && other != unit) { occupied = true; break; }
-		if (occupied) continue;
-		const double d = p.Distance(nearest->coor);
-		if (d > best_dist) { best_dist = d; best_idx = idx; }
-	}
-	unit_range->ResultLock(false);
-
-	if (best_idx >= 0)
-	{
-		MapXY dst; dst.x = best_idx % x_size; dst.y = best_idx / x_size;
-		if (StartMove_NoRangeCheck(unit, dst))
-			return true;
-	}
+    // FindRange() queues an asynchronous HUD calculation. Reading ap_left
+    // immediately may use another company's range. Use the synchronous,
+    // AP-bounded movement graph already shared with scouting instead.
+    auto reachable = unit_range->FindScoutRange(unit);
+    const double current_distance = unit->coor.Distance(nearest->coor);
+    std::stable_sort(reachable.begin(), reachable.end(), [&](MapXY a, MapXY b) {
+        return a.Distance(nearest->coor) > b.Distance(nearest->coor);
+    });
+    for (auto dst : reachable)
+    {
+        if (dst.Distance(nearest->coor) <= current_distance)
+            break;
+        // Preserve the old panic policy of avoiding any occupied destination,
+        // even one occupied by the other movement layer.
+        const int idx = ConvXY(dst);
+        bool occupied = false;
+        for (auto* other = Lunit[idx]; other; other = other->next)
+            if (other != unit) { occupied = true; break; }
+        if (occupied)
+            continue;
+        const auto path = unit_range->FindPath(unit, dst, unit->action_points);
+        if (StartMoveOnPreparedPath(unit, path))
+            return true;
+    }
 	unit->action_points = 0;
 	return false;
 }
@@ -10997,147 +12486,176 @@ bool SpellMap::MovePanickedEnemy(MapUnit* unit)
 bool SpellMap::TryEnemyMagotarStance(MapUnit* enemy, AITacticalGroup& group)
 {
     if (!enemy || !enemy->is_enemy || !enemy->unit || !unit_view ||
-        !enemy->coor.IsSelected() || !spelldata || !unit_range)
+        !enemy->coor.IsSelected() || !spelldata || !spelldata->units || !unit_range)
         return false;
     const int type = enemy->unit->type_id;
-    if ((type != 48 || !enemy->unit->isActionLand()) &&
-        (type != 47 || !enemy->unit->isActionTakeOff()))
+    const bool takeoff = enemy->unit->isActionTakeOff();
+    const bool land = enemy->unit->isActionLand();
+    if (!takeoff && !land)
         return false;
 
+    const unsigned order = static_cast<unsigned>(group.order);
+    auto policy = spellcross_tactical::AIFlightPolicyForOrder(order, false);
+    if (policy == spellcross_tactical::AIFlightPolicy::Disabled)
+        return false;
+
+    // EN JEDNOTKY.DEF has both Magotar (47/48) and Mobile infantry
+    // (7/8). Require a reciprocal action pair and opposite flight form,
+    // so unrelated morph, turret, teleport and fortress actions cannot
+    // enter the aircraft scheduler.
     SpellUnitRec* nextType =
         spelldata->units->GetUnit(enemy->unit->action_params[2]);
-    if (!nextType || !nextType->gr_base)
+    if (!nextType || !nextType->gr_base ||
+        nextType->action_params[2] != type ||
+        (takeoff && (enemy->unit->isAir() || !nextType->isAir() || !nextType->isActionLand())) ||
+        (land && (!enemy->unit->isAir() || nextType->isAir() || !nextType->isActionTakeOff())))
         return false;
 
-    // Find the Alliance group that is actually engaging this enemy group.
-    // Original 0x9c867 filters both sides by AI tactical-group identifiers.
-    MapUnit* observed = GetUnit(group.target_unit_id);
-    if (!observed || observed->is_enemy || observed->isDead() ||
-        !unit_view->HasDirectSight(enemy, observed->coor))
-        observed = nullptr;
-    if (!observed)
+    spellcross_tactical::TacticalGroupFormEffect strength{};
+    int preference = 0, projectedPreference = 0;
+    const bool may_engage = spellcross_tactical::AIFlightMayEngageDuringTravel(order);
+    // Pure JOIN/RETREAT/SCOUT never calls the combat comparator.
+    // DOS random and directed movement can switch to bound attack before takeoff.
+    // In Reloaded, use local contact as a conservative proxy for that
+    // transition without changing the persistent group order here.
+    if (policy == spellcross_tactical::AIFlightPolicy::Combat || may_engage)
     {
-        double nearest = 1e30;
-        for (auto* u : units)
-            if (u && !u->is_enemy && !u->isDead() && u->unit &&
-                unit_view->HasDirectSight(enemy, u->coor))
-            {
-                const double dist = enemy->coor.Distance(u->coor);
-                if (dist < nearest) { observed = u; nearest = dist; }
-            }
-    }
-    if (!observed)
-        return false;
-
-    std::vector<MapUnit*> allied;
-    auto clusters = BuildAllianceClusters();
-    for (const auto& cluster : clusters)
-        if (std::find(cluster.begin(), cluster.end(), observed) != cluster.end())
+        // Find the Alliance group that is actually engaging this enemy group.
+        // Original 0x9c867 filters both sides by AI tactical-group identifiers.
+        auto locally_observed = [&](MapUnit* u) {
+            return u && !u->is_enemy && !u->isDead() && u->unit &&
+                (!may_engage || spellcross_tactical::AIGroupTileDistance(enemy->coor, u->coor) < 12) &&
+                unit_view->HasDirectSight(enemy, u->coor);
+        };
+        MapUnit* observed = GetUnit(group.target_unit_id);
+        if (!locally_observed(observed))
+            observed = nullptr;
+        if (!observed)
         {
-            allied = cluster;
-            break;
-        }
-    if (allied.empty())
-        allied.push_back(observed);
-
-    std::vector<MapUnit*> enemies;
-    for (int id : group.unit_ids)
-    {
-        MapUnit* u = GetUnit(id);
-        if (u && u->is_enemy && u->unit && !u->isDead())
-            enemies.push_back(u);
-    }
-    if (enemies.empty())
-        enemies.push_back(enemy);
-
-    // Estimate BOTH combat forms before transforming. The old calculation
-    // used only the current type: landing could reverse the recommendation
-    // and lead to an immediate (and expensive) take-off without an attack.
-    // Project using the original unit definitions, never morph live units
-    // just for scoring: the range worker can inspect them concurrently.
-    auto estimatedEffect = [&](MapUnit* shooter, MapUnit* target,
-                               SpellUnitRec* projectedMagotar) -> int
-    {
-        if (!shooter || !target || !shooter->unit || !target->unit)
-            return 0;
-        SpellUnitRec* sourceType = shooter == enemy ? projectedMagotar : shooter->unit;
-        SpellUnitRec* targetType = target == enemy ? projectedMagotar : target->unit;
-        if (!sourceType || !targetType || !sourceType->canAttack(targetType))
-            return 0;
-        const MapUnit::TARGET_TYPE targetKind = targetType->isAir()
-            ? MapUnit::TARGET_TYPE::AIR
-            : (targetType->isArmored() ? MapUnit::TARGET_TYPE::ARMOR
-                                       : MapUnit::TARGET_TYPE::LIGHT);
-        int attack = 0;
-        if (shooter == enemy)
-        {
-            // Equivalent to GetAttack(kind), with projected sourceType.
-            const int baseAttack = targetKind == MapUnit::TARGET_TYPE::AIR
-                ? sourceType->attack_air
-                : (targetKind == MapUnit::TARGET_TYPE::ARMOR
-                    ? sourceType->attack_armored : sourceType->attack_light);
-            if (baseAttack <= 0)
-                return 0;
-            attack = baseAttack + shooter->formation_attack_bonus +
-                shooter->upgrade_attack_bonus;
-            if (sourceType->bonuses)
-                attack += sourceType->bonuses->GetBonus(shooter->experience_level)->attack;
-        }
-        else
-            attack = shooter->GetAttack(targetKind);
-
-        int defence = target->GetDefence();
-        if (target == enemy)
-        {
-            // Equivalent to GetDefence(), with projected targetType.
-            defence = targetType->defence;
-            if (defence > 0)
-            {
-                defence += target->formation_defence_bonus +
-                    target->upgrade_defence_bonus;
-                if (targetType->bonuses)
-                    defence += targetType->bonuses->GetBonus(target->experience_level)->defence;
-            }
-        }
-        return spellcross_tactical::OriginalEstimatedHitChance(attack, defence);
-    };
-    auto formEffect = [&](SpellUnitRec* projectedMagotar)
-    {
-        spellcross_tactical::TacticalGroupFormEffect effect;
-        for (MapUnit* ally : allied)
-        {
-            if (!ally || !ally->unit || ally->isDead())
-                continue;
-            const bool air = ally->unit->isAir();
-            if (air) ++effect.airUnits;
-            else ++effect.groundUnits;
-            for (MapUnit* foe : enemies)
-            {
-                const int attack = (std::max)(0, estimatedEffect(
-                    ally, foe, projectedMagotar));
-                const int retaliation = (std::max)(0, estimatedEffect(
-                    foe, ally, projectedMagotar));
-                if (air)
+            double nearest = 1e30;
+            for (auto* u : units)
+                if (locally_observed(u))
                 {
-                    effect.airAttack += attack;
-                    effect.airRetaliation += retaliation;
+                    const double dist = enemy->coor.Distance(u->coor);
+                    if (dist < nearest) { observed = u; nearest = dist; }
+                }
+        }
+        if (may_engage)
+            policy = spellcross_tactical::AIFlightPolicyForOrder(order, observed != nullptr);
+        if (policy == spellcross_tactical::AIFlightPolicy::Combat && !observed)
+            return false;
+        if (observed)
+        {
+            std::vector<MapUnit*> allied;
+            auto clusters = BuildAllianceClusters();
+            for (const auto& cluster : clusters)
+                if (std::find(cluster.begin(), cluster.end(), observed) != cluster.end())
+                {
+                    allied = cluster;
+                    break;
+                }
+            if (allied.empty())
+                allied.push_back(observed);
+
+            std::vector<MapUnit*> enemies;
+            for (int id : group.unit_ids)
+            {
+                MapUnit* u = GetUnit(id);
+                if (u && u->is_enemy && u->unit && !u->isDead())
+                    enemies.push_back(u);
+            }
+            if (enemies.empty())
+                enemies.push_back(enemy);
+
+            // Estimate BOTH combat forms before transforming. The old calculation
+            // used only the current type: landing could reverse the recommendation
+            // and lead to an immediate (and expensive) take-off without an attack.
+            // Project using the original unit definitions, never morph live units
+            // just for scoring: the range worker can inspect them concurrently.
+            auto estimatedEffect = [&](MapUnit* shooter, MapUnit* target,
+                                       SpellUnitRec* projectedMagotar) -> int
+            {
+                if (!shooter || !target || !shooter->unit || !target->unit)
+                    return 0;
+                SpellUnitRec* sourceType = shooter == enemy ? projectedMagotar : shooter->unit;
+                SpellUnitRec* targetType = target == enemy ? projectedMagotar : target->unit;
+                if (!sourceType || !targetType || !sourceType->canAttack(targetType))
+                    return 0;
+                const MapUnit::TARGET_TYPE targetKind = targetType->isAir()
+                    ? MapUnit::TARGET_TYPE::AIR
+                    : (targetType->isArmored() ? MapUnit::TARGET_TYPE::ARMOR
+                                               : MapUnit::TARGET_TYPE::LIGHT);
+                int attack = 0;
+                if (shooter == enemy)
+                {
+                    // Equivalent to GetAttack(kind), with projected sourceType.
+                    const int baseAttack = targetKind == MapUnit::TARGET_TYPE::AIR
+                        ? sourceType->attack_air
+                        : (targetKind == MapUnit::TARGET_TYPE::ARMOR
+                            ? sourceType->attack_armored : sourceType->attack_light);
+                    if (baseAttack <= 0)
+                        return 0;
+                    attack = baseAttack + shooter->formation_attack_bonus +
+                        shooter->upgrade_attack_bonus;
+                    if (sourceType->bonuses)
+                        attack += sourceType->bonuses->GetBonus(shooter->experience_level)->attack;
                 }
                 else
+                    attack = shooter->GetAttack(targetKind);
+
+                int defence = target->GetDefence();
+                if (target == enemy)
                 {
-                    effect.groundAttack += attack;
-                    effect.groundRetaliation += retaliation;
+                    // Equivalent to GetDefence(), with projected targetType.
+                    defence = targetType->defence;
+                    if (defence > 0)
+                    {
+                        defence += target->formation_defence_bonus +
+                            target->upgrade_defence_bonus;
+                        if (targetType->bonuses)
+                            defence += targetType->bonuses->GetBonus(target->experience_level)->defence;
+                    }
                 }
-            }
+                return spellcross_tactical::OriginalEstimatedHitChance(attack, defence);
+            };
+            auto formEffect = [&](SpellUnitRec* projectedMagotar)
+            {
+                spellcross_tactical::TacticalGroupFormEffect effect;
+                for (MapUnit* ally : allied)
+                {
+                    if (!ally || !ally->unit || ally->isDead())
+                        continue;
+                    const bool air = ally->unit->isAir();
+                    if (air) ++effect.airUnits;
+                    else ++effect.groundUnits;
+                    for (MapUnit* foe : enemies)
+                    {
+                        const int attack = (std::max)(0, estimatedEffect(
+                            ally, foe, projectedMagotar));
+                        const int retaliation = (std::max)(0, estimatedEffect(
+                            foe, ally, projectedMagotar));
+                        if (air)
+                        {
+                            effect.airAttack += attack;
+                            effect.airRetaliation += retaliation;
+                        }
+                        else
+                        {
+                            effect.groundAttack += attack;
+                            effect.groundRetaliation += retaliation;
+                        }
+                    }
+                }
+                return effect;
+            };
+            strength = formEffect(enemy->unit);
+            const auto projectedStrength = formEffect(nextType);
+            preference = spellcross_tactical::OriginalFormPreference(strength);
+            projectedPreference = spellcross_tactical::OriginalFormPreference(projectedStrength);
         }
-        return effect;
-    };
-    const auto strength = formEffect(enemy->unit);
-    const auto projectedStrength = formEffect(nextType);
-    const int preference = spellcross_tactical::OriginalFormPreference(strength);
-    const int projectedPreference =
-        spellcross_tactical::OriginalFormPreference(projectedStrength);
-    const auto action = spellcross_tactical::NonOscillatingMagotarAction(
-        type, preference, projectedPreference);
+    }
+    const auto action = spellcross_tactical::AIFlightAction(
+        enemy->unit->action_id, policy, preference, projectedPreference);
     if (action == spellcross_tactical::MagotarDecision::None)
         return false;
 
@@ -11166,19 +12684,27 @@ bool SpellMap::TryEnemyMagotarStance(MapUnit* enemy, AITacticalGroup& group)
 
     const bool landing =
         action == spellcross_tactical::MagotarDecision::Land;
+    // Do not relocate an aircraft for a transformation it cannot pay for.
+    // CanSpecAction also enforces freeze/paralysis restrictions.
+    if (!enemy->CanSpecAction())
+        return false;
     if (landing && !siteClearFor(enemy->coor, true))
     {
+        if (!spellcross_tactical::AIOrderAllowsLandingRelocation(order))
+            return false; // STATIC/SUICIDE_DEFENCE must hold their tile
         // Original 0x9cdae evaluates the already-known reachable candidates
         // and picks the smallest path COST (0x666eb0), not Euclidean distance.
         // Our A* equivalent supplies that cost on path.back().g_cost.
         // First prune cells outside the current AP budget; retain a generous
         // lower movement-cost bound because roads reduce per-step cost.
-        const int apBudget = enemy->action_points;
+        const int apBudget = spellcross_tactical::AILandingMovementBudget(
+            enemy->action_points, enemy->unit->action_ap);
         const int walkCost = enemy->GetWalkAP();
         if (apBudget <= 0 || walkCost <= 0)
             return false;
         const double distanceBudget = (double)apBudget / (0.6 * walkCost) + 2.0;
         MapXY cheapestSite;
+        std::vector<AStarNode> cheapestPath;
         int cheapestCost = INT_MAX;
         double cheapestDistance = 1e30;
         for (int y = 0; y < y_size; ++y)
@@ -11189,20 +12715,22 @@ bool SpellMap::TryEnemyMagotarStance(MapUnit* enemy, AITacticalGroup& group)
                 if (distance > distanceBudget ||
                     !siteClearFor(candidate, true))
                     continue;
-                auto path = unit_range->FindPath(enemy, candidate);
-                if (path.size() < 2 || path.back().pos != candidate)
+                auto path = unit_range->FindPath(enemy, candidate, apBudget);
+                if (path.size() < 2 || path.back().pos != candidate ||
+                    path.back().g_cost > apBudget)
                     continue;
                 const int pathCost = path.back().g_cost;
                 if (pathCost < cheapestCost ||
                     (pathCost == cheapestCost && distance < cheapestDistance))
                 {
                     cheapestSite = candidate;
+                    cheapestPath = std::move(path);
                     cheapestCost = pathCost;
                     cheapestDistance = distance;
                 }
             }
         if (!cheapestSite.IsSelected() ||
-            !StartMove_NoRangeCheck(enemy, cheapestSite))
+            !StartMoveOnPreparedPath(enemy, cheapestPath))
             return false;
         spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
             "Magotar landing approach id=%d target=(%d,%d) path_ap=%d",
@@ -11237,13 +12765,20 @@ bool SpellMap::TryEnemyMagotarStance(MapUnit* enemy, AITacticalGroup& group)
     enemy->ClearDigLevel();
     enemy->ResetTurnsCounter();
     enemy->was_moved = true;
+    // The form changes movement capabilities; do not keep previously
+    // prepared ground-only reference tiles in this phase.
+    group.phase_waypoints_prepared = true;
+    group.phase_leader_goal.Clear();
+    group.phase_follower_goal.Clear();
+    group.phase_waypoint_objective.Clear();
     spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
         "Magotar DOS action id=%d type=%d form=%d preference=%d projected=%d "
-        "air=%d/%d ground=%d/%d at=(%d,%d)",
+        "air=%d/%d ground=%d/%d at=(%d,%d) group_order=%u travel=%d",
         enemy->id, type, nextType->type_id, preference, projectedPreference,
         strength.airAttack, strength.airRetaliation,
         strength.groundAttack, strength.groundRetaliation,
-        enemy->coor.x, enemy->coor.y);
+        enemy->coor.x, enemy->coor.y, order,
+        policy == spellcross_tactical::AIFlightPolicy::Travel ? 1 : 0);
     InvalidateHUDbuttons();
     return true;
 }
@@ -11258,10 +12793,38 @@ bool SpellMap::EnemyTurnStep()
 
     LockMap();
 
-    while (enemy_turn_idx < enemy_turn_list.size())
+    while (enemy_turn_idx < enemy_turn_list.size() || !ai_group_retry_pass_started)
     {
+        if (enemy_turn_idx >= enemy_turn_list.size())
+        {
+            // At most one extra pass, using live IDs rather than retaining
+            // pointers to companies that could die during reaction fire.
+            for (const auto& deferred : ai_deferred_advances)
+            {
+                auto* company = GetUnit(deferred.unit_id);
+                if (!company || !company->is_enemy || company->isDead() ||
+                    !company->unit || company->action_points <= 0)
+                    continue;
+                auto* group = FindEnemyAIGroupForUnit(company);
+                if (!group || group->id != deferred.group_id || group->order != deferred.order ||
+                    group->target_unit_id != deferred.target_unit_id ||
+                    group->target_group_id != deferred.target_group_id ||
+                    group->target_point_index != deferred.target_point_index ||
+                    !spellcross_tactical::AIShouldRetryGroupAdvance(ai_group_retry_pass_started,
+                        deferred.revision, group->phase_motion_revision))
+                    continue;
+                enemy_turn_list.push_back(company);
+                spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
+                    "Group %d deferred movement retry for company %d", group->id, company->id);
+            }
+            ai_deferred_advances.clear();
+            ai_group_retry_pass_started = true;
+            if (enemy_turn_idx >= enemy_turn_list.size())
+                break;
+        }
         MapUnit* enemy = enemy_turn_list[enemy_turn_idx];
-        if (!enemy || !_ptr_in_units_list(units, enemy) || enemy->isDead())
+        if (!enemy || !_ptr_in_units_list(units, enemy) || !enemy->is_enemy ||
+            !enemy->unit || enemy->isDead())
         {
             ++enemy_turn_idx;
             continue;
@@ -11288,6 +12851,15 @@ bool SpellMap::EnemyTurnStep()
 
             ReleaseMap();
             return true;
+        }
+        // Refresh observations at company handoff or after a completed
+        // move, even if it spent its last AP. Do not age memory here.
+        if (ai_last_observer_id != enemy->id ||
+            !ai_last_observer_position.IsEqual(enemy->coor.x, enemy->coor.y))
+        {
+            ObserveAIContactsFrom(enemy);
+            ai_last_observer_id = enemy->id;
+            ai_last_observer_position = enemy->coor;
         }
         if (enemy->action_points <= 0)
         {
@@ -11321,8 +12893,51 @@ bool SpellMap::EnemyTurnStep()
             continue;
         }
 
+        // Handle a scripted disappearance even if it did not pass through
+        // the normal casualty cleanup. Do not change membership or orders.
+        if (!IsTacticalMovementTile(GetAIGroupLeaderPosition(*group)))
+            RefreshEnemyAIGroupStats(*group);
+
         unit_selection = enemy;
         unit_selection_mod = true;
+
+        // A target may die or disappear during this same phase (including
+        // reaction fire and scripted events). Never keep executing a stale
+        // objective until the next turn. Do not rerun the group planner
+        // here: its merges would invalidate this phase's execution roster.
+        const bool kamikaze = group->order == AIGroupOrder::KAMIKAZE_MOVE_ATTACK;
+        if (kamikaze || spellcross_tactical::AIOrderRequiresAllianceTarget(
+            static_cast<unsigned>(group->order)))
+        {
+            const auto* assigned = GetUnit(group->target_unit_id);
+            const bool valid_representative = assigned && !assigned->is_enemy && !assigned->isDead() &&
+                assigned->unit && IsTacticalMovementTile(assigned->coor);
+            // A dead representative is not necessarily a dead target group.
+            if ((!valid_representative || group->alliance_target_members.empty()) &&
+                !ReconcileAllianceTarget(*group, BuildAllianceClusters()))
+            {
+                spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
+                    "Group %d lost target %d during execution of order %u",
+                    group->id, group->target_unit_id, static_cast<unsigned>(group->order));
+                if (kamikaze)
+                {
+                    auto* replacement = FindNearestPlayerUnit(GetAIGroupCenter(*group), false, nullptr);
+                    if (replacement && replacement->unit && IsTacticalMovementTile(replacement->coor))
+                        SetGroupOrder(*group, AIGroupOrder::KAMIKAZE_MOVE_ATTACK, replacement->id);
+                    else
+                        SetGroupOrder(*group, AIGroupOrder::NONE);
+                }
+                else
+                {
+                    MapUnit* contact = nullptr;
+                    const bool direct_contact = GroupHasDirectContact(*group, &contact);
+                    SetGroupOrder(*group, AIGroupOrder::NONE, contact ? contact->id : -1);
+                    group->contacted = direct_contact;
+                    // Local legal fire is still attempted below. The next
+                    // phase computes a new group strength/assignment.
+                }
+            }
+        }
 
         // WAIT_FOR_CONTACT is genuinely dormant.  The planner releases order 13
         // only after real terrain-aware direct sight, not by geometric radius.
@@ -11332,8 +12947,9 @@ bool SpellMap::EnemyTurnStep()
             continue;
         }
 
-        // Flight form 48 cannot attack ground troops until it performs its
-        // original landing action and becomes melee form 47.
+        // Flight actions are now order-aware. The travel branch can
+        // take off without seeing a target, but cannot land to fight
+        // while still carrying a JOIN or RETREAT order.
         if (TryEnemyMagotarStance(enemy, *group))
         {
             ReleaseMap();
@@ -11342,7 +12958,8 @@ bool SpellMap::EnemyTurnStep()
 
         // Morale/fear/paralysis/freezing are independent original special actions,
         // not an extra side effect glued onto an ordinary weapon hit.
-        if (TryEnemyMoraleSpecialAction(enemy))
+        if (spellcross_tactical::AIAllowOffensiveSpecial(static_cast<unsigned>(group->order)) &&
+            TryEnemyMoraleSpecialAction(enemy))
         {
             ReleaseMap();
             return true;
@@ -11361,10 +12978,26 @@ bool SpellMap::EnemyTurnStep()
             return true;
         }
 
+        // Retail AI's action dispatcher (0x54B95/0x54DDE) accepts heal
+        // action 4; the remaining-company fallback at 0xC3DEE..0xC3E08
+        // selects it when wounds/damage remain. Preserve current orders and
+        // movement retries: heal only when ordinary actions are exhausted.
+        const auto try_idle_heal = [&]()
+        {
+            if (kamikaze || group->order == AIGroupOrder::SUICIDE_DEFENCE ||
+                !enemy->CanHeal())
+                return;
+            const int recovered = enemy->Heal();
+            if (recovered > 0)
+                spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
+                    "AI heal company=%d recovered=%d", enemy->id, recovered);
+        };
+
         // Original fixed defence orders hold ground.  They still attack above.
         if (group->order == AIGroupOrder::SUICIDE_DEFENCE ||
             group->order == AIGroupOrder::STATIC_DEFENCE)
         {
+            try_idle_heal();
             ++enemy_turn_idx;
             continue;
         }
@@ -11379,38 +13012,111 @@ bool SpellMap::EnemyTurnStep()
 
         case AIGroupOrder::SCOUT:
         case AIGroupOrder::DEEP_SCOUT:
-        case AIGroupOrder::MOVE_TO:
-        case AIGroupOrder::JOIN:
-        case AIGroupOrder::RETREAT:
             goal = ResolveEnemyGroupGoal(*group);
             if (goal.IsSelected())
                 moved = MoveEnemyToward(enemy, goal, false);
             break;
 
+        case AIGroupOrder::MOVE_TO:
+            goal = ResolveEnemyGroupGoal(*group);
+            if (goal.IsSelected())
+            {
+                PrepareEnemyGroupWaypoints(*group, goal);
+                if (group->phase_leader_goal.IsSelected() && enemy->id == group->leader_unit_id)
+                    moved = MoveEnemyToward(enemy, group->phase_leader_goal, false);
+                else if (group->phase_follower_goal.IsSelected())
+                    moved = MoveEnemyGroupFollower(enemy, *group, goal);
+                else
+                    moved = MoveEnemyToward(enemy, goal, false);
+            }
+            break;
+
+        case AIGroupOrder::JOIN:
+        {
+            const auto* destination = FindEnemyAIGroupById(group->target_group_id);
+            goal = ResolveEnemyGroupGoal(*group);
+            if (goal.IsSelected())
+            {
+                if (destination && UsesRoutedAIJoin(*group) && UsesRoutedAIJoin(*destination))
+                {
+                    // The DOS 7/8 preparation branch exempts RETREAT
+                    // from the leader's group-speed AP clamp.
+                    PrepareEnemyGroupWaypoints(*group, goal);
+                    if (enemy->id == group->leader_unit_id)
+                    {
+                        const int movement_ap_limit = spellcross_tactical::AIJoinLeaderMovementAP(group->speed,
+                            enemy->GetWalkAP(), enemy->GetMaxAP(), enemy->action_points);
+                        // Preserve the routed JOIN leader's actual AP-limited
+                        // approach; the prepared near waypoint is advisory here.
+                        moved = MoveEnemyToRefuge(enemy, goal, movement_ap_limit);
+                    }
+                    else
+                        moved = MoveEnemyGroupFollower(enemy, *group, goal);
+                }
+                else
+                    moved = MoveEnemyToward(enemy, goal, false);
+            }
+            break;
+        }
+
+        case AIGroupOrder::RETREAT:
+            goal = ResolveEnemyGroupGoal(*group);
+            if (goal.IsSelected())
+                moved = group->behavior == MapUnitType::NormalUnit
+                    ? MoveEnemyToSafeRefuge(enemy, goal) : MoveEnemyToward(enemy, goal, false);
+            break;
+
         case AIGroupOrder::FREE_ATTACK:
         case AIGroupOrder::BOUND_ATTACK:
-        case AIGroupOrder::MOVE_ATTACK:
-        case AIGroupOrder::KAMIKAZE_MOVE_ATTACK:
-            goal = ResolveEnemyGroupGoal(*group);
+            // A company incapable of attacking the representative can
+            // pursue another member without redirecting the entire group.
+            if (auto* target = SelectAllianceMovementTarget(enemy, *group))
+                goal = AIAlliancePlanningPosition(target);
+            else
+                goal = ResolveEnemyGroupGoal(*group);
             if (goal.IsSelected())
                 moved = MoveEnemyToward(enemy, goal, true);
             break;
 
-        case AIGroupOrder::MOBILE_DEFENCE:
-            // Mobile defence closes only far enough to establish a firing
-            // position.  Do not clamp the stop distance to two tiles: melee /
-            // range-1 units (Ka-orcs, Orcs, etc.) would otherwise halt one tile
-            // outside their legal attack range and become passive targets again.
-            // MoveEnemyToward(..., true) already handles the indirect-fire
-            // minimum range while choosing the actual stopping hex.
+        case AIGroupOrder::MOVE_ATTACK:
+        case AIGroupOrder::KAMIKAZE_MOVE_ATTACK:
             goal = ResolveEnemyGroupGoal(*group);
             if (goal.IsSelected())
             {
-                const double dist = enemy->coor.Distance(goal);
-                const int fire_range = (std::max)(1, GetEffectiveFireRange(enemy, goal));
-                if (dist > fire_range)
+                // Do not change the attack movement of single-company or
+                // special/mixed groups that are outside the recovered scope.
+                if (group->unit_ids.size() < 2 || !UsesRoutedAIJoin(*group))
+                {
                     moved = MoveEnemyToward(enemy, goal, true);
+                    break;
+                }
+                const auto* target = GetUnit(group->target_unit_id);
+                // Attacks are attempted first by the scheduler above.
+                // Keep a useful firing position instead of spending AP
+                // just to follow a shared movement reference.
+                if (EnemyCanFireFromPosition(enemy, target))
+                    break;
+                PrepareEnemyGroupWaypoints(*group, goal);
+                if (group->phase_leader_goal.IsSelected() && enemy->id == group->leader_unit_id)
+                    moved = MoveEnemyToward(enemy, group->phase_leader_goal, false);
+                else if (group->phase_follower_goal.IsSelected())
+                    moved = MoveEnemyGroupFollower(enemy, *group, goal);
+                else
+                    moved = MoveEnemyToward(enemy, goal, true);
+                // Shared reference movement still has priority. Recover a
+                // firing position after a blocked/finished shared advance
+                // only when the company can actually shoot this phase.
+                if (!moved && group->phase_leader_goal.IsSelected())
+                    moved = MoveEnemyToward(enemy, goal, true, true);
             }
+            break;
+
+        case AIGroupOrder::MOBILE_DEFENCE:
+            // Terrain can block LOS, slopes can forbid fire and artillery
+            // has a minimum range. Geometric range alone is not enough.
+            goal = ResolveEnemyGroupGoal(*group);
+            if (goal.IsSelected() && !EnemyCanFireFromPosition(enemy, GetUnit(group->target_unit_id)))
+                moved = MoveEnemyToward(enemy, goal, true);
             break;
 
         case AIGroupOrder::NONE:
@@ -11422,6 +13128,7 @@ bool SpellMap::EnemyTurnStep()
 
         if (moved)
         {
+            ++group->phase_motion_revision;
             spellcross_diag::Log(spellcross_diag::Level::Info, "AI",
                 "AI move company=%d at=(%d,%d) group_order=%d",
                 enemy->id, enemy->coor.x, enemy->coor.y, static_cast<int>(group->order));
@@ -11431,6 +13138,21 @@ bool SpellMap::EnemyTurnStep()
             return true;
         }
 
+        // A later company may clear a bridge or the leader's approach.
+        // Defer only ordinary shared ground orders with real remaining AP;
+        // the second pass never queues another retry.
+        if (!ai_group_retry_pass_started && IsTacticalMovementTile(goal) &&
+            spellcross_tactical::AIOrderUsesSharedWaypoints(static_cast<unsigned>(group->order)) &&
+            UsesRoutedAIJoin(*group) && enemy->action_points > 0 &&
+            enemy->GetWalkAP() > 0 && !enemy->radar_up &&
+            enemy->paralyze_turns == 0 && enemy->freeze_turns == 0)
+        {
+            ai_deferred_advances.push_back({enemy->id, group->id, group->order,
+                group->target_unit_id, group->target_group_id, group->target_point_index,
+                group->phase_motion_revision});
+        }
+        else
+            try_idle_heal();
         ++enemy_turn_idx;
     }
 
@@ -11484,6 +13206,10 @@ void SpellMap::CheckReactionFire(MapUnit* moving_unit, MapXY previous_pos)
     // for any particular gun. This is symmetric for Alliance and Other Side.
     const bool defending_is_enemy = !moving_unit->is_enemy;
     const bool seen_now = ReactionSideHasSight(this, defending_is_enemy, moving_unit->coor);
+    // Record actual Alliance sightings independently of whether a defensive
+    // shot is legal or available. Do not change reaction-fire eligibility.
+    if (defending_is_enemy && seen_now)
+        ObserveAIAllianceContact(moving_unit);
     const bool seen_before = previous_pos.IsSelected() &&
         ReactionSideHasSight(this, defending_is_enemy, previous_pos);
     const bool enhanced = reaction_fire_mode ==
@@ -11623,6 +13349,63 @@ bool SpellMap::ProcessReactionFire()
     return false;
 }
 
+void SpellMap::RecordEnemyIncomingAttack(MapUnit* unit, MapUnit* target)
+{
+	// Being attacked is a real contact event.  Wake only the attacked unit's
+	// tactical group; do not broadcast remake-only radius aggro or omniscient
+	// attacker knowledge to unrelated groups.
+	if (unit && target && !unit->is_enemy && target->is_enemy)
+	{
+        // During a reaction volley, the active execution roster belongs to
+        // this phase. Do not attach/prune groups in the middle of it.
+        if (!enemy_turn_running)
+		    EnsureEnemyAIGroups();
+        // Record the real shot even if its victim was just spawned and has
+        // no group yet. The next planning phase can attach that company.
+        // Incoming fire supplies positional information, not visual contact.
+        ObserveAIAllianceContact(unit, false);
+		if (auto* group = FindEnemyAIGroupForUnit(target))
+		{
+			group->contacted = true;
+			// Incoming fire wakes the group but should not replace a
+			// still-valid attack objective with an unrelated shooter.
+			const auto* assigned = GetUnit(group->target_unit_id);
+			bool valid_target = assigned && !assigned->is_enemy &&
+				!assigned->isDead() && assigned->unit && IsTacticalMovementTile(assigned->coor);
+            const bool tracks_cohort = spellcross_tactical::AIOrderTracksAllianceGroup(static_cast<unsigned>(group->order));
+            if (tracks_cohort && (!valid_target || group->alliance_target_members.empty()))
+                valid_target = ReconcileAllianceTarget(*group, BuildAllianceClusters());
+			if (!(tracks_cohort && valid_target) &&
+                spellcross_tactical::AIValidateAttackOrder(static_cast<unsigned>(group->order),
+				valid_target) != spellcross_tactical::AIAttackOrderLifecycle::Keep)
+			{
+				// For an invalid attack order, release it now while
+				// retaining this real new contact for the next plan.
+				if (tracks_cohort && !valid_target)
+					SetGroupOrder(*group, AIGroupOrder::NONE, unit->id);
+				else
+					group->target_unit_id = unit->id;
+			}
+			if (group->order == AIGroupOrder::WAIT_CONTACT)
+				SetGroupOrder(*group, AIGroupOrder::NONE, unit->id);
+		}
+	}
+
+}
+
+// Common diving attack setup. The existing Tick() explosion sequence
+// owns impact, mission loss accounting, cleanup and destruction.
+void SpellMap::StartKamikazeAttack(MapUnit* unit, MapUnit* target)
+{
+    unit->attack_target = target;
+    unit->attack_target_obj.Clear();
+    unit->altitude = 100;
+    unit->action_step = 0;
+    unit->action_state = MapUnit::ACTION_STATE::KAMIKAZE;
+    unit->PlayFire(target);
+    unit->ResetTurnsCounter();
+}
+
 // attack target (unit or object)
 int SpellMap::Attack(MapXY pos, int prefer_air)
 {
@@ -11689,36 +13472,14 @@ int SpellMap::Attack(MapXY pos, int prefer_air)
 		"Attack requested attacker=%d target=%d tile=(%d,%d)",
 		unit->id, target ? target->id : -1, pos.x, pos.y);
 
-	// Being attacked is a real contact event.  Wake only the attacked unit's
-	// tactical group; do not broadcast remake-only radius aggro or omniscient
-	// attacker knowledge to unrelated groups.
-	if (target && !unit->is_enemy && target->is_enemy)
-	{
-		EnsureEnemyAIGroups();
-		if (auto* group = FindEnemyAIGroupForUnit(target))
-		{
-			group->contacted = true;
-			group->target_unit_id = unit->id;
-			if (group->order == AIGroupOrder::WAIT_CONTACT)
-				SetGroupOrder(*group, AIGroupOrder::NONE, unit->id);
-		}
-	}
+	RecordEnemyIncomingAttack(unit, target);
 
 	unit->attack_target = NULL;
 	unit->attack_target_obj.Clear();
 
 	if (target && unit->unit->isActionKamikaze())
 	{
-		// --- kamikaze atack is processed via special actions		
-		unit->attack_target = target;
-		unit->altitude = 100;
-		unit->action_step = 0;
-		unit->action_state = MapUnit::ACTION_STATE::KAMIKAZE;
-
-		// play attack sound (if exist)
-		unit->PlayFire(target);
-
-		unit->ResetTurnsCounter();
+        StartKamikazeAttack(unit, target);
 		return(0);
 	}
 
@@ -11846,6 +13607,10 @@ MapUnit* SpellMap::GetCursorUnit(TScroll* scroll)
 		if (unit->coor != pos)
 			continue;
 		if (unit->isDead())
+			continue;
+		// An undiscovered stacked air/ground enemy must not mask a known contact.
+		if (isGameMode() && unit->is_enemy &&
+			(unit->hide || (!show_map_cheat && unit->is_visible < 2)))
 			continue;
 		if (!cur_unit || !unit->unit->isAir() == unit_sel_land_preference)
 			cur_unit = unit;
@@ -12267,7 +14032,8 @@ int SpellMap::RenderHUD(uint8_t* buf, uint8_t* buf_end, int buf_x_size, MapXY* c
 	// can unit heal?
 	int can_heal = 0;
 	if (hud_selected_unit)
-		can_heal = hud_selected_unit->HasMaxAP() && hud_selected_unit->HasWounded();
+		can_heal = !hud_selected_unit->is_enemy && hud_selected_unit->isActive() &&
+			hud_selected_unit->CanHeal();
 
 	// modify HUD buttons?
 	int state_changed = isRenderSurfModified() || cursor_unit != last_cursor_unit || hud_selected_unit != last_selected_unit || hud_enabled != last_hud_state ||
@@ -12453,13 +14219,15 @@ void SpellMap::OnHUDswitchEndTurn()
 // heal unit HUD button pressed
 void SpellMap::OnHUDhealUnit()
 {
-	if (group_move_active || enemy_turn_running || panic_turn_running || reaction_fire_active || !reaction_fire_queue.empty())
+	if (!isGameMode() || deployment_mode || group_move_active || enemy_turn_running ||
+		panic_turn_running || reaction_fire_active || !reaction_fire_queue.empty() ||
+		IsQuickGroupActionRunning())
 		return;
 	auto unit = GetSelectedUnit();
-	if (!unit)
+	if (!unit || unit->is_enemy || !unit->isActive() || !unit->CanHeal())
 		return;
-	unit->Heal();
-	InvalidateHUDbuttons();
+	if (unit->Heal() > 0)
+		RefreshIndividualUnitControls();
 }
 // turret toggle HUD button pressed
 void SpellMap::OnHUDturretToggle()
@@ -13187,6 +14955,7 @@ int SpellMap::ViewRange::ClearUnitsViewCore(ClearMode clear, std::vector<int>* p
 		{
 			unit->was_seen = false;
 			unit->is_visible = 0;
+			unit->attack_contact_restore = -1;
 		}
 	}
 	else if (clear == ClearMode::HIDE || clear == ClearMode::HIDE_ALL)
@@ -13211,55 +14980,10 @@ int SpellMap::ViewRange::ClearUnitsViewCore(ClearMode clear, std::vector<int>* p
 
 	
 
-	// keep deployed radar vision visible even after CLEAR/HIDE (prevents "re-darkening" after unit changes)
-	if (clear == ClearMode::HIDE || clear == ClearMode::HIDE_ALL ||
-		clear == ClearMode::HIDE_UNITS || clear == ClearMode::HIDE_ENEMY)
-	{
-		for (auto& radar : map->units)
-		{
-			if (!radar || !radar->unit)
-				continue;
-			if (!radar->isActive())
-				continue;
-			if (!radar->radar_up || !radar->unit->isActionToggleRadar())
-				continue;
-
-			int rr = radar->unit->action_params[2]; // par3 = radar sight radius
-			if (rr <= 0)
-				continue;
-
-			MapXY ref = radar->coor;
-
-			// reveal tiles in radar radius (no LoS)
-			int y_min = (std::max)(0, ref.y - rr - 4);
-			int y_max = (std::min)(map->y_size - 1, ref.y + rr + 4);
-			for (int y = y_min; y <= y_max; y++)
-			{
-				for (int x = 0; x < map->x_size; x++)
-				{
-					MapXY p(x, y);
-					if ((p.Distance(ref) - 0.5) > rr)
-						continue;
-					int idx = map->ConvXY(p);
-					if (idx >= 0 && idx < (int)p_view->size())
-						(*p_view)[idx] = (std::max)((*p_view)[idx], 2);
-				}
-			}
-
-			// reveal units too
-			for (auto& u : map->units)
-			{
-				if (!u)
-					continue;
-				if (u->is_enemy == radar->is_enemy)
-					continue;
-				if ((u->coor.Distance(ref) - 0.5) > rr)
-					continue;
-				u->is_visible = 2;
-				u->was_seen = true;
-			}
-		}
-	}
+	// HIDE is terrain-only. Every living allied radar is recalculated by
+	// AddUnitsView/Worker with the same sight/contact rules as other units.
+	// Do not inject a second radar radius here: that bypasses discovery,
+	// ignores elevation and can leak an opposing radar into the player map.
 
 	return(0);
 }
@@ -13351,12 +15075,47 @@ int SpellMap::ViewRange::CalcAttackRange(MapUnit* unit, bool immediate)
 // uses the same terrain mask, range rule and multisampled ray test as Worker().
 bool SpellMap::ViewRange::HasDirectSight(MapUnit* unit, MapXY pos)
 {
-	if (!map || !unit || !unit->unit || !pos.IsSelected())
+    return HasSightOrFireLineFrom(unit, unit ? unit->coor : MapXY(), pos, false);
+}
+
+bool SpellMap::ViewRange::HasFiringLineFrom(MapUnit* unit, MapXY from, MapXY pos)
+{
+    return HasSightOrFireLineFrom(unit, from, pos, true);
+}
+
+bool SpellMap::ViewRange::HasSightOrFireLineFrom(MapUnit* unit, MapXY ref_pos, MapXY pos, bool firing)
+{
+	if (!map || !unit || !unit->unit || !pos.IsSelected() || !ref_pos.IsSelected())
 		return(false);
-	if (pos.x < 0 || pos.y < 0 || pos.x >= map->x_size || pos.y >= map->y_size)
+	if (pos.x >= map->x_size || pos.y >= map->y_size ||
+        ref_pos.x >= map->x_size || ref_pos.y >= map->y_size)
 		return(false);
-	if (!unit->coor.IsSelected())
-		return(false);
+
+    const int ref_mxy = map->ConvXY(ref_pos);
+    const int next_mxy = map->ConvXY(pos);
+    if (ref_mxy < 0 || next_mxy < 0 || ref_mxy >= (int)map->tiles.size() || next_mxy >= (int)map->tiles.size())
+        return(false);
+    const int ref_alt = map->tiles[ref_mxy].elev;
+    const int next_alt = map->tiles[next_mxy].elev;
+
+    if (firing)
+    {
+        // The conventional preview deliberately excludes the exceptional
+        // radar and same-tile kamikaze fire-map modes.
+        if (unit->unit->isActionKamikaze() ||
+            (unit->radar_up && unit->unit->isActionToggleRadar()))
+            return false;
+        const auto* sprite = map->tiles[ref_mxy].L1;
+        if (!sprite || ((unit->unit->fire_flags & SpellUnitRec::FIRE_NOT_SLOPES) &&
+            map->tiles[ref_mxy].L1->GetSlope() != 'A'))
+            return false;
+        const bool indirect = unit->unit->isIndirectFire();
+        if (!spellcross_tactical::AIPositionWithinWeaponRange(ref_pos, pos, unit->GetFireRange(),
+            ref_alt, next_alt, indirect))
+            return false;
+        if (indirect)
+            return true; // the normal indirect FIRE map does not cast rays
+    }
 
 	// Keep the height mask coherent with the normal view worker.  Map loading and
 	// terrain edits normally prepare it already; the fallback is only for unusual
@@ -13370,33 +15129,23 @@ bool SpellMap::ViewRange::HasDirectSight(MapUnit* unit, MapXY pos)
 	if (view_mask.empty() || view_map.empty())
 		return(false);
 
-	MapXY ref_pos = unit->coor;
-	if (ref_pos == pos)
-		return(true);
+    if (!firing)
+    {
+        if (ref_pos == pos)
+            return true;
 
-	const int ref_mxy = map->ConvXY(ref_pos);
-	const int next_mxy = map->ConvXY(pos);
-	if (ref_mxy < 0 || next_mxy < 0 || ref_mxy >= (int)map->tiles.size() || next_mxy >= (int)map->tiles.size())
-		return(false);
-
-	const int ref_alt = map->tiles[ref_mxy].elev;
-	const int next_alt = map->tiles[next_mxy].elev;
-
-	// Radar visibility in the normal Spellcross view code is omnidirectional and
-	// ignores terrain rays.  Preserve that behaviour if an armed transformed unit
-	// ever combines radar with a weapon.
-	if (unit->radar_up && unit->unit->isActionToggleRadar())
-	{
-		const int radar_range = unit->unit->action_params[2] +
-			(std::max)(ref_alt - next_alt, 0);
-		return((pos.Distance(ref_pos) - 0.5) <= radar_range);
-	}
-
-	// Looking downhill may extend sight by the elevation difference; this is the
-	// exact range rule used by the normal view worker.
-	const int view = unit->unit->sdir + (std::max)(ref_alt - next_alt, 0);
-	if ((pos.Distance(ref_pos) - 0.5) > view)
-		return(false);
+        // Preserve the existing visibility rules; weapon previews use their
+        // own range above, not the company's sight distance.
+        if (unit->radar_up && unit->unit->isActionToggleRadar())
+        {
+            const int radar_range = unit->unit->action_params[2] +
+                (std::max)(ref_alt - next_alt, 0);
+            return (pos.Distance(ref_pos) - 0.5) <= radar_range;
+        }
+        const int view = unit->unit->sdir + (std::max)(ref_alt - next_alt, 0);
+        if ((pos.Distance(ref_pos) - 0.5) > view)
+            return false;
+    }
 
 	const int msx_ofs[4] = { 0,-1,-1, 0 };
 	const int msy_ofs[4] = { 0, 0,-1,-1 };
@@ -13638,6 +15387,15 @@ void SpellMap::ViewRange::Worker()
 		if (!target)
 			continue;
 
+		// The shared map belongs to Alliance only; AI uses independent LOS.
+		if (!is_fire && map->isGameMode() &&
+			(target->is_enemy || target->hide || target->isDead() || !target->isActive()))
+			continue;
+		if (!target->unit || !target->coor.IsSelected() ||
+			target->coor.x < 0 || target->coor.y < 0 ||
+			target->coor.x >= map->x_size || target->coor.y >= map->y_size)
+			continue;
+
 		// no new contact
 		int new_contact = false;
 		// no events detected
@@ -13691,6 +15449,35 @@ void SpellMap::ViewRange::Worker()
 		std::vector<int> seen_units;
 		seen_units.reserve(100);
 
+		// Radar, ray, building and stacked air/ground share the same contact bit.
+		auto observe_tile = [&](int index)
+		{
+			if (is_fire || index < 0 || static_cast<size_t>(index) >= map->Lunit.size())
+				return;
+			for (MapUnit* observed = map->Lunit[index]; observed; observed = observed->next)
+			{
+				if (!observed->unit || (map->isGameMode() && (observed->hide || observed->isDead())))
+					continue;
+				if (observed->is_enemy != target->is_enemy)
+				{
+					seen_units.push_back(observed->id);
+					const int previous_contact = observed->attack_contact_restore >= 0
+						? observed->attack_contact_restore : observed->is_visible;
+					if (detect_events && !target->is_enemy &&
+						spellcross_tactical::IsNewEnemyContact(previous_contact))
+						new_contact = true;
+				}
+				if (detect_events)
+					for (auto& trig_event : observed->trig_events)
+						if (trig_event->isSeeUnit() && !trig_event->is_done && !trig_event->hide)
+						{
+							trig_event->is_done = true;
+							events_list.push_back(trig_event);
+						}
+				MarkObservedUnit(observed);
+			}
+		};
+
 		// recursion buffer
 		vector<int> dirz;
 		vector<MapXY> posz;
@@ -13709,6 +15496,7 @@ void SpellMap::ViewRange::Worker()
 		// mark my position as visible
 		units_view[map->ConvXY(ref_pos)] = 2;
 		this_unit_view[map->ConvXY(ref_pos)] = 2;
+		observe_tile(ref_mxy);
 		if (!is_fire && detect_events && map->events->CheckEventMap(ref_mxy))
 		{
 			auto list = map->events->GetEvents(ref_mxy, true);
@@ -13771,38 +15559,7 @@ void SpellMap::ViewRange::Worker()
 				units_view[next_mxy] = 5;
 				this_unit_view[next_mxy] = 5;
 
-				// radar should reveal units too (not only tiles)
-				if (!is_fire && !map->Lunit.empty())
-				{
-					MapUnit* u = map->Lunit[next_mxy];
-					while (u)
-					{
-						// new opponent contact?
-						if (u->is_visible < 2 && u->is_enemy != target->is_enemy)
-						{
-							seen_units.push_back(u->id);
-							if (detect_events && !target->is_enemy && !u->was_seen)
-								new_contact = true;
-						}
-
-						// linked SeeUnit() events?
-						if (detect_events)
-						{
-							for (auto& trig_event : u->trig_events)
-								if (trig_event->isSeeUnit() && !trig_event->is_done && !trig_event->hide)
-								{
-									trig_event->is_done = true;
-									events_list.push_back(trig_event);
-								}
-						}
-
-						// mark unit as seen
-						u->is_visible = 2;
-						u->was_seen = true;
-
-						u = u->next;
-					}
-				}
+				observe_tile(next_mxy);
 
 				// events on tile
 				if (!is_fire && detect_events && map->events->CheckEventMap(next_mxy))
@@ -13917,40 +15674,7 @@ void SpellMap::ViewRange::Worker()
 							units_view[next_mxy] = 5;
 							this_unit_view[next_mxy] = 5;
 
-							// check new unit contact
-							if (!is_fire && !map->Lunit.empty())
-							{
-								MapUnit* unit = map->Lunit[next_mxy];
-								while (unit)
-								{
-									// new oponent contact?
-									if (unit->is_visible < 2 && unit->is_enemy != target->is_enemy)
-									{
-										// add seen oponents to list
-										seen_units.push_back(unit->id);
-										if (detect_events && !target->is_enemy && !unit->was_seen)
-											new_contact = true;
-									}
-									// check linked events?
-									if (detect_events)
-									{
-										for (auto& trig_event : unit->trig_events)
-											if (trig_event->isSeeUnit() && !trig_event->is_done && !trig_event->hide)
-											{
-												trig_event->is_done = true;
-												events_list.push_back(trig_event);
-											}
-									}
-									// set unit seen flag
-									if (unit->is_visible < 2)  // právě se stala viditelnou
-										unit->was_moved = true; // vynutí překreslení sprite
-
-									unit->is_visible = 2;
-									unit->was_seen = true;
-
-									unit = unit->next;
-								}
-							}
+							observe_tile(next_mxy);
 							if (!is_fire && detect_events && map->events->CheckEventMap(next_mxy))
 							{
 								// possibly some event here: get all undone events							
@@ -14008,41 +15732,7 @@ void SpellMap::ViewRange::Worker()
 							units_view[hnext_mxy] = 5;
 							this_unit_view[hnext_mxy] = 5;
 
-							// check new enemy contact
-							// check new unit contact
-							if (!map->Lunit.empty())
-							{
-								MapUnit* unit = map->Lunit[hnext_mxy];
-								while (unit)
-								{
-									// new oponent contact?
-									if (unit->is_visible < 2 && unit->is_enemy != target->is_enemy)
-									{
-										// add seen oponents to list
-										seen_units.push_back(unit->id);
-										if (detect_events && !target->is_enemy && !unit->was_seen)
-											new_contact = true;
-									}
-									// check linked SeeUnit() event?
-									if (detect_events)
-									{
-										for (auto& trig_event : unit->trig_events)
-											if (trig_event->isSeeUnit() && !trig_event->is_done && !trig_event->hide)
-											{
-												trig_event->is_done = true;
-												events_list.push_back(trig_event);
-											}
-									}
-									// mark unit as seen
-									if (unit->is_visible < 2)  // právě se stala viditelnou
-										unit->was_moved = true; // vynutí překreslení sprite
-
-									unit->is_visible = 2;
-									unit->was_seen = true;
-
-									unit = unit->next;
-								}
-							}
+							observe_tile(hnext_mxy);
 							if (detect_events && map->events->CheckEventMap(hnext_mxy))
 							{
 								// possibly some event here: get all undone events
@@ -14110,6 +15800,8 @@ void SpellMap::ViewRange::Worker()
 				if (tile > 2)
 					tile -= 3;
 
+			std::sort(seen_units.begin(), seen_units.end());
+			seen_units.erase(std::unique(seen_units.begin(), seen_units.end()), seen_units.end());
 			// detect newly seen oponents
 			for (auto& id : seen_units)
 				if (std::find(target->units_in_view.begin(), target->units_in_view.end(), id) == target->units_in_view.end())
@@ -14220,7 +15912,7 @@ bool SpellMap::isUnitsViewDebugMode()
 // check if target can be attacked by current unit
 int SpellMap::CanUnitAttack(MapUnit* target)
 {
-	if (!target)
+	if (!target || !target->unit || !unit_view)
 		return(false);
 
 	// dead units cannot be targeted
@@ -14229,7 +15921,7 @@ int SpellMap::CanUnitAttack(MapUnit* target)
 
 	// attacking unit (selected)
 	auto attacker = GetSelectedUnit();
-	if (!attacker || IsUnitBusy(attacker))
+	if (!attacker || !attacker->unit || IsUnitBusy(attacker))
 		return(false);
 
 	if (!CanUnitFireFromTerrain(attacker))
@@ -14239,10 +15931,29 @@ int SpellMap::CanUnitAttack(MapUnit* target)
 	if (attacker->is_enemy == target->is_enemy)
 		return(false);
 
-	auto pos = ConvXY(target->coor);
+	if (!target->coor.IsSelected() || target->coor.x < 0 ||
+		target->coor.y < 0 || target->coor.x >= x_size || target->coor.y >= y_size)
+		return(false);
+	const auto pos = ConvXY(target->coor);
 
-	// within range? (attack_map is computed for the selected unit)
-	if (!unit_view->attack_map[pos])
+	// Attack range is a weapon/terrain map, not a contact map. In
+	// particular, direct-fire UDES can reach tiles beyond its own sight.
+	// Use the combined Alliance fog and current unit visibility, not
+	// the selected shooter's personal LOS. Retained contact on explored fog
+	// is targetable. Both cursor and actual Attack()
+	// resolve targets through this check, including the air/ground popup.
+	unit_view->ResultLock(true);
+	const bool in_range = pos >= 0 &&
+		static_cast<size_t>(pos) < unit_view->attack_map.size() &&
+		unit_view->attack_map[pos] != 0;
+	const int tile_visibility = pos >= 0 &&
+		static_cast<size_t>(pos) < unit_view->view.size()
+		? unit_view->view[pos] : 0;
+	const bool visible = !isGameMode() || attacker->is_enemy ||
+		spellcross_tactical::CanTargetVisibleOpponent(show_map_cheat,
+			target->hide, target->is_visible, tile_visibility);
+	unit_view->ResultLock(false);
+	if (!visible || !in_range)
 		return(false);
 
 	// has some attacks left?
@@ -14266,14 +15977,15 @@ int SpellMap::CanUnitAttack(MapUnit* target)
 // can selected unit attack land unit (only if there is some)?
 MapUnit* SpellMap::CanUnitAttackLand(MapXY pos)
 {
-	if (!pos.IsSelected())
+	if (!pos.IsSelected() || pos.x < 0 || pos.y < 0 ||
+		pos.x >= x_size || pos.y >= y_size)
 		return(NULL);
 
 	auto pxy = ConvXY(pos);
 	auto unit = Lunit[pxy];
 	while (unit)
 	{
-		if (unit->unit->isLand() && CanUnitAttack(unit))
+		if (unit->unit && unit->unit->isLand() && CanUnitAttack(unit))
 			return(unit);
 		unit = unit->next;
 	}
@@ -14282,14 +15994,15 @@ MapUnit* SpellMap::CanUnitAttackLand(MapXY pos)
 // can selected unit attack air unit (only if there is some)?
 MapUnit* SpellMap::CanUnitAttackAir(MapXY pos)
 {
-	if (!pos.IsSelected())
+	if (!pos.IsSelected() || pos.x < 0 || pos.y < 0 ||
+		pos.x >= x_size || pos.y >= y_size)
 		return(NULL);
 
 	auto pxy = ConvXY(pos);
 	auto unit = Lunit[pxy];
 	while (unit)
 	{
-		if (unit->unit->isAir() && CanUnitAttack(unit))
+		if (unit->unit && unit->unit->isAir() && CanUnitAttack(unit))
 			return(unit);
 		unit = unit->next;
 	}
@@ -14589,6 +16302,7 @@ void SpellMap::AbortAttackOnMissingTarget(MapUnit* attacker)
 	attacker->frame = 0;
 	attacker->frame_stop = 0;
 	attacker->attack_state = MapUnit::ATTACK_STATE::IDLE;
+	FinishTemporaryEnemyReveal(this, unit_view, attacker);
 }
 
 // Remove transient raw-pointer references before a MapUnit leaves the tactical
@@ -14611,6 +16325,17 @@ void SpellMap::InvalidateRuntimeReferencesToUnit(MapUnit* victim, MapUnit* prese
 		reaction_fire_restore_selection = nullptr;
 	if (enemy_turn_prev_selection == victim)
 		enemy_turn_prev_selection = nullptr;
+    // Keep indices stable for the running scheduler, including its bounded
+    // retry pass. A freed pointer could otherwise be reused by an event-created
+    // company before the roster reaches this slot.
+    for (auto*& queued : enemy_turn_list)
+        if (queued == victim)
+            queued = nullptr;
+    if (!victim->is_enemy)
+        ai_alliance_contacts.erase(std::remove_if(ai_alliance_contacts.begin(),
+            ai_alliance_contacts.end(), [victim](const AIAllianceContact& entry) {
+                return entry.unit_id == victim->id;
+            }), ai_alliance_contacts.end());
 	if (panic_turn_restore_selection == victim)
 		panic_turn_restore_selection = nullptr;
 
@@ -14668,7 +16393,13 @@ void SpellMap::CleanupDeadUnits()
 			extracted->Kill(event_list);
 	}
 	if (!dead_list.empty())
+    {
 		SortUnits();
+        // Refresh derived leader/speed immediately after casualties, while
+        // leaving the active roster and persistent group IDs untouched.
+        if (enemy_turn_running)
+            RefreshEnemyAIGroupStats();
+    }
 }
 
 // returns true when tile is in the normally visible area of map, false for the dark map bevel
@@ -14990,7 +16721,6 @@ int SpellMap::Tick()
 					unit_view->ClearUnitsView(ViewRange::ClearMode::HIDE, true);
 					unit_view->AddUnitsView(UNIT_TYPE_ALIANCE, true);
 					unit_view->WaitIdle();
-					HideEnemiesOutsidePlayerView(this, unit_view);
 				}
 			}
 		}
@@ -15061,13 +16791,13 @@ int SpellMap::Tick()
 		if (!mover->is_enemy)
 		{
 			unit_view->AddUnitView(mover, ViewRange::ClearMode::NONE);
-			HideEnemiesOutsidePlayerView(this, unit_view);
 		}
 		else
 			UpdateEnemyVisibilityFromPlayerView(this, unit_view, mover, nullptr);
 		mover->PlayStop();
 		mover->move_nodes.clear();
 		mover->move_step = 0;
+		mover->move_presentation_phase = 0;
 		mover->move_state = MapUnit::MOVE_STATE::IDLE;
 		mover->in_animation = nullptr;
 		mover->frame = 0;
@@ -15130,9 +16860,13 @@ int SpellMap::Tick()
 					// update view of all but this unit:
 					unit_view->ClearUnitsView();
 					unit_view->AddUnitsView(UNIT_TYPE_ALIANCE, true, unit);
-					unit_view->StoreUnitsView(unit->is_enemy);
+					unit_view->StoreUnitsView(true);
 					if (!unit->is_enemy)
+					{
 						unit_view->AddUnitView(unit);
+						// Finish the departure observation BEFORE changing coordinates.
+						unit_view->WaitIdle();
+					}
 
 					// go directly to last step
 					unit->move_step = unit->move_nodes.size() - 1;
@@ -15163,6 +16897,8 @@ int SpellMap::Tick()
 						unit->PlayStop();
 
 						SortUnits();
+						if (unit->is_enemy)
+							UpdateEnemyVisibilityFromPlayerView(this, unit_view, unit, nullptr);
 						// A hidden departure may land in sight: show the arrival.
 						if (enemy_turn_running && unit->is_enemy && !departure_presented &&
 							movement_visible_to_player(unit))
@@ -15192,17 +16928,14 @@ int SpellMap::Tick()
 					if (!unit->is_enemy)
 					{
 						unit_view->AddUnitView(unit, ViewRange::ClearMode::NONE, &new_contact, &events);
-						HideEnemiesOutsidePlayerView(this, unit_view);
 					}
 					else
 					{
 						new_contact = 0;
 						UpdateEnemyVisibilityFromPlayerView(this, unit_view, unit, nullptr);
 					}
-					if (new_contact)
-					{
-						unit->PlayContact();
-					}
+					const bool contact_interrupt = spellcross_tactical::InterruptPlayerMovementOnContact(
+						isGameMode(), unit->is_enemy, panic_turn_running, new_contact != 0);
 					// append events
 					event_list.insert(event_list.end(), events.begin(), events.end());
 
@@ -15216,6 +16949,12 @@ int SpellMap::Tick()
 
 					// done
 					unit->PlayStop(); // also stop audio started on a visible arrival
+					if (contact_interrupt)
+					{
+						unit->PlayContact();
+						if (group_move_active)
+							StopGroupMoveCommand(false);
+					}
 					unit->in_animation = NULL;
 					unit->azimuth = 0x0A; // azimuth matching teleport animation which has only one azimumth
 					unit->move_nodes.clear();
@@ -15238,12 +16977,14 @@ int SpellMap::Tick()
 
 					unit->move_state = MapUnit::MOVE_STATE::MOVE;
 					unit->move_step = 0;
+					unit->move_presentation_phase = 0;
 				}
 				else
 				{
 					// no turret: skip step
 					unit->move_state = MapUnit::MOVE_STATE::MOVE;
 					unit->move_step = 0;
+					unit->move_presentation_phase = 0;
 				}
 
 			}
@@ -15259,8 +17000,34 @@ int SpellMap::Tick()
 				{
 					const bool presented_before_step = movement_visible_to_player(unit);
 					const size_t event_count_before_step = event_list.size();
+                    if (unit->move_step >= unit->move_nodes.size())
+                    {
+                        abort_blocked_movement(unit);
+                        break;
+                    }
+                    const auto next_pos = unit->move_nodes[unit->move_step];
+                    // Only interpolate between two currently visible enemy tiles.
+                    // Hidden crossings keep the existing fast logical path and
+                    // must not leak direction, destination or sound to the player.
+                    bool destination_visible = true;
+                    if (unit->is_enemy && isGameMode())
+                    {
+                        const int destination_index = ConvXY(next_pos.pos.x, next_pos.pos.y);
+                        unit_view->ResultLock(true);
+                        destination_visible = destination_index >= 0 &&
+                            static_cast<size_t>(destination_index) < unit_view->view.size() &&
+                            unit_view->view[destination_index] == 2;
+                        unit_view->ResultLock(false);
+                    }
+                    const auto mode = spellcross_tactical::movement::Current(unit->is_enemy);
+                    const bool interpolate = spellcross_tactical::movement::ShouldInterpolate(
+                        mode, isGameMode(), presented_before_step &&
+                        (!unit->is_enemy || (!unit->hide && unit->is_visible == 2)),
+                        destination_visible);
+                    if (interpolate && !tick_30ms)
+                        break;
 
-				if (unit->move_step == 0)
+				if (unit->move_step == 0 && unit->move_presentation_phase == 0)
 				{
 					// first step:
 
@@ -15273,9 +17040,13 @@ int SpellMap::Tick()
 					// update view of all but this unit:
 					unit_view->ClearUnitsView();
 					unit_view->AddUnitsView(UNIT_TYPE_ALIANCE, true, unit);
-					unit_view->StoreUnitsView(unit->is_enemy);
+					unit_view->StoreUnitsView(true);
 					if (!unit->is_enemy)
+					{
 						unit_view->AddUnitView(unit);
+						// Finish the departure observation BEFORE changing coordinates.
+						unit_view->WaitIdle();
+					}
 
 				}
 
@@ -15285,13 +17056,39 @@ int SpellMap::Tick()
 				if (unit->move_step)
 					ap_prev = unit->move_nodes[unit->move_step - 1].g_cost;
 
-				const auto next_pos = unit->move_nodes[unit->move_step];
 				if (!movement_tile_is_free(unit, next_pos.pos))
 				{
 					// Stop before spending AP or overwriting an occupied tile.
 					abort_blocked_movement(unit);
 					break;
 				}
+                // Presentation progresses independently of the real tile step.
+                // Recheck occupancy every substep; commit exactly once at arrival.
+                if (interpolate)
+                {
+                    unit->move_presentation_phase = spellcross_tactical::movement::Advance(
+                        unit->move_presentation_phase, mode);
+                    if (unit->move_presentation_phase < spellcross_tactical::movement::TilePhase)
+                    {
+                        const double direction = this_pos.Angle(next_pos.pos);
+                        auto* base = unit->unit->gr_base;
+                        if (base->anim.frames)
+                        {
+                            if (unit->in_animation != base)
+                            {
+                                unit->in_animation = base;
+                                unit->frame = -1;
+                            }
+                            unit->azimuth = base->GetAnimAzim(direction);
+                            unit->frame = (unit->frame + 1) % base->anim.frames;
+                        }
+                        else
+                            unit->azimuth = base->GetStaticAzim(direction);
+                        unit->azimuth_turret = unit->azimuth;
+                        break;
+                    }
+                }
+                unit->move_presentation_phase = 0;
 				++unit->move_step;
 
 				HaltUnitRanging(true);
@@ -15312,17 +17109,13 @@ int SpellMap::Tick()
 				if (!unit->is_enemy)
 				{
 					unit_view->AddUnitView(unit, ViewRange::ClearMode::NONE, &new_contact, &events);
-					HideEnemiesOutsidePlayerView(this, unit_view);
 				}
 				else
 				{
 					UpdateEnemyVisibilityFromPlayerView(this, unit_view, unit, nullptr);
 				}
-				if (new_contact)
-				{
-					// enemy contact event:
-					unit->PlayContact();
-				}
+				const bool contact_interrupt = spellcross_tactical::InterruptPlayerMovementOnContact(
+					isGameMode(), unit->is_enemy, panic_turn_running, new_contact != 0);
 				// append eventual events
 				event_list.insert(event_list.end(), events.begin(), events.end());
 
@@ -15336,7 +17129,8 @@ int SpellMap::Tick()
 					CheckReactionFire(unit, this_pos);
 
 				presented_after_step = movement_visible_to_player(unit);
-				const bool movement_finished = unit->move_step >= unit->move_nodes.size();
+				const bool movement_finished = contact_interrupt ||
+					unit->move_step >= unit->move_nodes.size();
 
 				// Sounds and animations exist only while the mover is seen.
 				if (unit->is_enemy && presented_after_step != presented_before_step)
@@ -15373,18 +17167,27 @@ int SpellMap::Tick()
 				}
 				unit->azimuth_turret = unit->azimuth;
 
-				//if (new_contact || !events.empty() || unit->move_step >= unit->move_nodes.size())
-
+				// Retail checks the contact stop flag after each real step (0x4caac).
+				// Reaction and script checks above still execute; no untraversed AP.
 				if (movement_finished)
 
 				{
 					// movement done:
 					unit->move_state = MapUnit::MOVE_STATE::IDLE;
 					unit->move_nodes.clear();
+					unit->move_step = 0;
+					unit->move_presentation_phase = 0;
 					unit->was_moved = true; // this will force range recalculation
 
 					// stop move sound (async - this is just flag to shut donw in next sound frame)
 					unit->PlayStop();
+					if (contact_interrupt)
+					{
+						unit->PlayContact();
+						// Group movement is a Reloaded extension. Stop the queue too.
+						if (group_move_active)
+							StopGroupMoveCommand(false);
+					}
 
 					// stop animation (switch to static)
 					unit->in_animation = NULL;
@@ -15866,7 +17669,6 @@ int SpellMap::Tick()
 						unit_view->ClearUnitsView(ViewRange::ClearMode::HIDE, true);
 						unit_view->AddUnitsView(UNIT_TYPE_ALIANCE, true);
 						unit_view->WaitIdle();
-						HideEnemiesOutsidePlayerView(this, unit_view);
 					}
 				}
 			}
@@ -15893,10 +17695,9 @@ int SpellMap::Tick()
 			// idle
 			unit->attack_state = MapUnit::ATTACK_STATE::IDLE;
 
-			// after an enemy attack (normal AI or defensive fire), re-hide the
-			// attacker if it is outside the player's current view.
+			// Only expire this shot's temporary reveal, not other contacts.
 			if (unit->is_enemy)
-				HideEnemiesOutsidePlayerView(this, unit_view);
+				FinishTemporaryEnemyReveal(this, unit_view, unit);
 
 			update = true;
 		}
@@ -16228,18 +18029,29 @@ int SpellMap::Tick()
 			unit->was_moved = true; // this will force range recalculation			
 			// resort units in map
 			//SortUnits();
-			// update this unit view
-			unit_view->RestoreUnitsView(unit->is_enemy);
+			// Form/radar changes have no fresh movement snapshot. Rebuild the
+			// other living allies instead of restoring stale view_mem.
 			SpellMapEventsList events;
 			int new_contact = 0;
 			if (!unit->is_enemy)
 			{
+				unit_view->WaitIdle();
+				unit_view->ClearUnitsView(ViewRange::ClearMode::HIDE, true);
+				unit_view->AddUnitsView(UNIT_TYPE_ALIANCE, false, unit);
+				unit_view->WaitIdle();
 				unit_view->AddUnitView(unit, ViewRange::ClearMode::NONE, &new_contact, &events);
-				HideEnemiesOutsidePlayerView(this, unit_view);
 			}
 			else
 			{
 				UpdateEnemyVisibilityFromPlayerView(this, unit_view, unit, nullptr);
+                // A form/radar change changes both movement and observation
+                // without changing coordinates. Refresh derived AI state.
+                if (enemy_turn_running)
+                {
+                    if (auto* group = FindEnemyAIGroupForUnit(unit))
+                        RefreshEnemyAIGroupStats(*group);
+                    ObserveAIContactsFrom(unit);
+                }
 			}
 			if (new_contact)
 			{
@@ -16275,7 +18087,6 @@ int SpellMap::Tick()
 			unit_view->ClearUnitsView(ViewRange::ClearMode::HIDE, true);
 			unit_view->AddUnitsView(UNIT_TYPE_ALIANCE, true);
 			unit_view->WaitIdle();
-			HideEnemiesOutsidePlayerView(this, unit_view);
 		}
 	}
 
@@ -16317,7 +18128,6 @@ int SpellMap::Tick()
 				unit_view->ClearUnitsView(ViewRange::ClearMode::HIDE, true);
 				unit_view->AddUnitsView(UNIT_TYPE_ALIANCE, true);
 				unit_view->WaitIdle();
-				HideEnemiesOutsidePlayerView(this, unit_view);
 			}
 		}
 	}
@@ -17296,6 +19106,7 @@ void SpellMap::SavedState::Clear()
 	units.clear();
 	units_view.clear();
 	enemy_ai_groups.clear();
+    ai_alliance_contacts.clear();
 	next_enemy_ai_group_id = 1;
 	enemy_ai_groups_initialized = false;
 	mission_losses = MissionLossStats{};
@@ -17412,6 +19223,22 @@ int SpellMap::Saves::Save(SpellMap::SavedState* slot)
 
 	// Other Side group/order state is part of the tactical position.
 	save->enemy_ai_groups = map->enemy_ai_groups;
+    save->ai_alliance_contacts = map->ai_alliance_contacts;
+    // v8 persists a representative, not the cohort vector. Reconcile the
+    // copied snapshot (never the live orders) so a surviving cohort can be
+    // reconstructed even if its old representative died before this save.
+    const auto alliance = map->BuildAllianceClusters();
+    for (auto& group : save->enemy_ai_groups)
+    {
+        if (spellcross_tactical::AIOrderTracksAllianceGroup(static_cast<unsigned>(group.order)) &&
+            !map->ReconcileAllianceTarget(group, alliance))
+        {
+            // No surviving cohort: do not serialize a stale anchor that
+            // could bind an unrelated current company on disk restore.
+            map->SetAllianceRepresentative(group, -1);
+            group.alliance_target_members.clear();
+        }
+    }
 	save->next_enemy_ai_group_id = map->next_enemy_ai_group_id;
 	save->enemy_ai_groups_initialized = map->enemy_ai_groups_initialized;
 	// The statistics page must reflect the restored tactical timeline.
@@ -17527,6 +19354,12 @@ int SpellMap::Saves::Load(SpellMap::SavedState* save)
 
 	// restore persistent Other Side tactical orders
 	map->enemy_ai_groups = save->enemy_ai_groups;
+    // In-memory tactical snapshots retain contact history; disk v8 has no
+    // such fields and starts with an empty ledger, refreshed by next sight.
+    map->ai_alliance_contacts = save->ai_alliance_contacts;
+    map->ai_scout_claimed_members.clear();
+    map->ai_last_observer_id = -1;
+    map->ai_last_observer_position.Clear();
 	map->next_enemy_ai_group_id = save->next_enemy_ai_group_id;
 	map->enemy_ai_groups_initialized = save->enemy_ai_groups_initialized;
 	map->m_mission_losses = save->mission_losses;
@@ -17536,6 +19369,11 @@ int SpellMap::Saves::Load(SpellMap::SavedState* save)
 		map->PruneEnemyAIGroups();
 		map->AttachUnassignedEnemyUnits();
 		map->RefreshEnemyAIGroupStats();
+        // Disk v8 has only the anchor. Bootstrap immediately after relinking
+        // all companies, before gameplay can destroy that representative.
+        const auto alliance = map->BuildAllianceClusters();
+        for (auto& group : map->enemy_ai_groups)
+            map->ReconcileAllianceTarget(group, alliance);
 	}
 	else
 	{

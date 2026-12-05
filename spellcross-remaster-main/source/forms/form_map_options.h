@@ -47,8 +47,11 @@ private:
     vector<string> m_labels;
 
     wxPoint m_click_pos;
-    int m_in_move;
-    int m_was_moved;
+    int m_in_move = false;
+    int m_was_moved = false;
+    bool m_movement_pressed = false;
+    bool m_movement_enemy = false;
+    int m_movement_mode = 2;
 
     FormMIDI *form_midi;
 

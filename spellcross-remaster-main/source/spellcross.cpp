@@ -479,12 +479,34 @@ std::string SpellData::GetOriginalText(const char* resource_stem, size_t index) 
 	return it->second[index]; // original CP895 bytes
 }
 
+static std::filesystem::path FindOriginalMusicDirectory()
+{
+	auto musicDir = std::filesystem::current_path() / "data" / "music";
+	std::error_code musicEc;
+	if (!std::filesystem::is_directory(musicDir, musicEc)) {
+		auto root = std::filesystem::current_path();
+		// Development builds may run from nested build directories.
+		for (int depth = 0; depth < 6; ++depth) {
+			auto candidate = root / "packaging" / "music";
+			musicEc.clear();
+			if (std::filesystem::is_directory(candidate, musicEc)) {
+				musicDir = candidate;
+				break;
+			}
+			auto parent = root.parent_path();
+			if (parent == root || parent.empty()) break;
+			root = parent;
+		}
+	}
+	return musicDir;
+}
+
 SpellData::SpellData(wstring &data_path,wstring& cd_data_path,wstring& spec_path,std::function<void(std::string)> status_list,std::function<void(std::string)> status_item)
 	: SpellData(BuildLegacySpellDataFiles(data_path, cd_data_path), spec_path, status_list, status_item)
 {
 }
 
-SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::function<void(std::string)> status_list,std::function<void(std::string)> status_item)
+SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::function<void(std::string)> status_list,std::function<void(std::string)> status_item,std::function<void(size_t,size_t)> status_progress)
 {
 	const std::wstring data_path = !files.data_root.empty() ? files.data_root : std::filesystem::path(files.common_fs).parent_path().wstring();
 	const std::wstring cd_data_path = !files.cd_root.empty() ? files.cd_root : std::filesystem::path(files.info_fs).parent_path().wstring();
@@ -546,7 +568,7 @@ SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::functio
 	if(status_list)
 		status_list("Loading sound samples...");
 	try{
-		sounds = new SpellSounds(common_fs,files.samples_fs,16,status_list,status_item);
+		sounds = new SpellSounds(common_fs,files.samples_fs,16,status_list,status_item,status_progress);
 	}catch(const runtime_error& error) {
 		Release();
 		if(status_list)
@@ -558,7 +580,8 @@ SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::functio
 	if(status_list)
 		status_list("Loading MIDI files...");
 	try {
-		midi = new SpellMIDI(files.music_fs,status_list,status_item);
+		midi = new SpellMIDI(files.music_fs,status_list,status_item,status_progress);
+		midi->ConfigureOriginalMusic(common_fs, FindOriginalMusicDirectory());
 	}
 	catch(const runtime_error& error) {
 		Release();
@@ -668,6 +691,8 @@ SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::functio
 		{"PUST.FS", files.terrain_pust_fs},
 		{"DEVAST.FS", files.terrain_devast_fs}
 	};
+	size_t terrainDone = 0;
+	if (status_progress) status_progress(0, terrain_list.size());
 	for(auto & terrain_src : terrain_list)
 	{
 		auto & name = terrain_src.first;
@@ -721,6 +746,7 @@ SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::functio
 
 		// store to list
 		terrain.push_back(new_terrain);
+		if (status_progress) status_progress(++terrainDone, terrain_list.size());
 	}
 
 		
@@ -729,7 +755,7 @@ SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::functio
 		status_list("Loading units graphics data (UNITS.FSU)...");
 	wstring fsu_path = files.units_fsu;
 	try{
-		units_fsu = new FSUarchive(fsu_path, status_item);
+		units_fsu = new FSUarchive(fsu_path, status_item, status_progress);
 	}catch(const runtime_error& error) {
 		Release();
 		if(status_list)
@@ -965,7 +991,8 @@ SpellData::SpellData(const SpellDataFiles& files,wstring& spec_path,std::functio
 
 // Native core bootstrapping. This path never opens retail FS/FSU files.
 SpellData::SpellData(const std::wstring& pak_directory,const std::wstring& spec_path,
-    std::function<void(std::string)> status_list,std::function<void(std::string)> status_item)
+    std::function<void(std::string)> status_list,std::function<void(std::string)> status_item,
+    std::function<void(size_t,size_t)> status_progress)
     : native_provider(std::make_unique<sc::native_pak::Provider>(std::filesystem::path(pak_directory)))
 {
     using namespace sc::native_pak;
@@ -975,7 +1002,12 @@ SpellData::SpellData(const std::wstring& pak_directory,const std::wstring& spec_
     data_path=spell_data_root=pak_directory;cd_data_path.clear();
     std::memset(map_pal,0,sizeof(map_pal));std::memset(strategy_pal,0,sizeof(strategy_pal));
     Assets assets(p);
-    auto step=[&](const char* name){if(status_list)status_list(name);};
+    auto step=[&](const char* name){
+        if(!status_list)return;
+        std::string message(name);
+        if(message.rfind("Loading ",0)==0)message+="...";
+        status_list(message);
+    };
     auto common=[&](const std::string& name)->const Resource&{return assets.resolve("COMMON.FS",name);};
     auto palette=[&](const char* name,uint8_t* dest,std::size_t count){
         auto bytes=p.payload(common(name).id,count);
@@ -988,8 +1020,26 @@ SpellData::SpellData(const std::wstring& pak_directory,const std::wstring& spec_
         palette("STRATEGY.PAL",&strategy_pal[0][0],256*3);
         palette("_SHARED1.PAL",&strategy_pal[0][0],128*3);
         palette("BIG_MAP.PAL",&strategy_pal[192][0],64*3);
-        step("Loading native sounds and music");
-        sounds=new SpellSounds(p,16,status_item);midi=new SpellMIDI(p,status_item);
+        step("Loading native sound samples");
+        sounds=new SpellSounds(p,16,status_item,status_progress);
+        step("Loading native MIDI files");
+        midi=new SpellMIDI(p,status_item,status_progress);
+        // Read the converted music definition, never an original archive.
+        std::string musicDefinition;
+        try{
+            const auto& music=common("MUSIC.DEF");
+            if(music.payload.ends_with("/script.json")){
+                for(const auto& record:decode_script(parse_bytes(p.payload(music.id))))
+                    musicDefinition+=record.source+"\n";
+            }else if(music.payload.ends_with("/text.txt")){
+                musicDefinition=assets.text(music.id);
+            }else{
+                fail("Unsupported native MUSIC.DEF representation");
+            }
+        }catch(const std::exception& error){
+            if(status_list)status_list(std::string(" - Native MUSIC.DEF unavailable: ")+error.what());
+        }
+        midi->ConfigureOriginalMusicDefinition(musicDefinition,FindOriginalMusicDirectory());
         step("Loading native object classes and bonuses");
         L2_classes=new SpellL2classes(p,sounds,SpellLanguageExtension(text_language));
         SpellDEF bonus_def(decode_script(parse_bytes(p.payload(common("BONUSES.DEF").id))));
@@ -997,16 +1047,19 @@ SpellData::SpellData(const std::wstring& pak_directory,const std::wstring& spec_
         step("Loading native tactical graphics");
         if(LoadNativeAuxGraphics(p,status_item))fail("Native auxiliary graphics failed");
         step("Loading native terrain");
+        size_t terrainDone=0;
+        if(status_progress)status_progress(0,3);
         for(const auto* archive:{"T11.FS","PUST.FS","DEVAST.FS"}){
             auto t=std::make_unique<Terrain>();
             if(t->LoadNative(p,archive,map_pal,&gres,L2_classes,status_item))fail("Native terrain failed");
             terrain.push_back(t.get());t.release();
+            if(status_progress)status_progress(++terrainDone,3);
         }
         step("Loading native unit sprites");
         std::optional<J> context;
         if(auto r=p.optional_leaf("UNITS.FSA"))
             context=assets.document(r->id,"spellcross-fsu-context");
-        units_fsu=new FSUarchive(p,context?&*context:nullptr,status_item);
+        units_fsu=new FSUarchive(p,context?&*context:nullptr,status_item,status_progress);
         if(!context){
             // Project-supplied auxiliary coordinates, not retail game data.
             auto path=(std::filesystem::path(spec_path)/"units.fsa").wstring();
@@ -1532,7 +1585,29 @@ int SpellData::FinishAuxGraphics()
 	gres.cur_move = gres.RenderCUR("DOJAZD.CUR");
 	gres.cur_attack_down = gres.RenderCUR("TARGT_D.CUR");
 	gres.cur_attack_up = gres.RenderCUR("TARGT_U.CUR");
-	gres.cur_attack_up_down = gres.RenderCUR("OTAZNIK.CUR");
+	gres.cur_attack_up_down = gres.RenderCUR("TARGT_UD.CUR");
+	gres.cur_info = gres.RenderCUR("UNT_INF.CUR");
+
+	// The printed retail manual also shows a plain crosshair. The English
+	// COMMON.FS has only the three layer-specific target cursors. Reconstruct
+	// the plain crosshair from their common original pixels: take the upper
+	// portion without the up-arrow from TARGT_D and the clean lower tip from
+	// TARGT_U. Do not bundle copyrighted assets or mutate the source sprites.
+	auto* down = gres.GetResource("TARGT_D.CUR");
+	auto* up = gres.GetResource("TARGT_U.CUR");
+	if (down && up && down->x_size == 20 && down->y_size == 24 &&
+		up->x_size == 20 && up->y_size == 21 &&
+		down->pixels.size() == 480 && up->pixels.size() == 420)
+	{
+		SpellGraphicItem generic = *down;
+		generic.y_size = 21;
+		generic.pixels.resize(420);
+		std::copy(up->pixels.begin() + 18 * 20, up->pixels.end(),
+			generic.pixels.begin() + 18 * 20);
+		gres.cur_attack = generic.RenderCUR(true);
+	}
+	else
+		gres.cur_attack = gres.RenderCUR("TARGT_D.CUR");
 
 	// unit cursor
 	gres.pnm_sipka = gres.GetPNM("SIPKA");

@@ -3,7 +3,7 @@
 // Bounded, thread-safe runtime breadcrumbs for player crash reports.
 // No wxWidgets dependency: the Windows SEH and std::terminate handlers can
 // record a fatal error even if the UI event loop or a worker is broken.
-// Files are next to Spellcross.exe's writable runtime root:
+// Files are in the debug/ subdirectory of the writable runtime root:
 //   debug.log + debug.1.log .. debug.3.log (maximum ~2 MiB combined).
 #ifdef _WIN32
 #include <windows.h>
@@ -36,6 +36,7 @@ struct State
     std::filesystem::path log_path;
     std::uint64_t bytes = 0;
     bool enabled = false;
+    std::atomic<bool> verbose{false};
 #ifdef _WIN32
     // Fixed paths computed during normal startup; fatal handlers must not
     // allocate memory or resolve filesystem paths after a crash.
@@ -56,6 +57,23 @@ inline State& Current() noexcept
     // Intentionally process-lifetime: fatal handlers may run during teardown.
     static State* state = new State;
     return *state;
+}
+
+inline void SetVerbose(bool enabled) noexcept
+{
+    Current().verbose.store(enabled, std::memory_order_relaxed);
+}
+
+inline bool ShouldRecord(Level level, const char* category) noexcept
+{
+    if (level != Level::Info || Current().verbose.load(std::memory_order_relaxed))
+        return true;
+    if (!category) return false;
+    // Keep sparse session/build markers even in quiet release mode.
+    return std::strcmp(category, "SESSION") == 0 ||
+           std::strcmp(category, "BUILD") == 0 ||
+           std::strcmp(category, "STARTUP") == 0 ||
+           std::strcmp(category, "MUSIC") == 0;
 }
 
 inline const char* LevelName(Level level) noexcept
@@ -130,6 +148,7 @@ inline void Record(Level level, const char* category, const char* message,
     bool emergency = false) noexcept
 {
 #ifdef _WIN32
+    if (!ShouldRecord(level, category)) return;
     SYSTEMTIME now{};
     GetLocalTime(&now);
     char safe[700]{};
@@ -157,6 +176,7 @@ inline void Record(Level level, const char* category, const char* message,
 template <typename... Args>
 inline void Log(Level level, const char* category, const char* format, Args... args) noexcept
 {
+    if (!ShouldRecord(level, category)) return;
     char message[700]{};
     if (format)
         std::snprintf(message, sizeof(message), format, args...);
@@ -473,16 +493,18 @@ inline void Initialize(const std::filesystem::path& runtime_root, const char* ve
         auto& state = Current();
         {
             std::lock_guard<std::mutex> lock(state.mutex);
-            state.log_path = runtime_root / "debug.log";
+            state.enabled = false;
+            const auto debug_root = runtime_root / "debug";
+            state.log_path = debug_root / "debug.log";
 #ifdef _WIN32
             auto copy_path = [](wchar_t* target, size_t length, const std::filesystem::path& path) {
                 const std::wstring value = path.wstring();
                 wcsncpy_s(target, length, value.c_str(), _TRUNCATE);
             };
-            copy_path(state.report_path, MAX_PATH, runtime_root / "crash-last.txt");
-            copy_path(state.previous_report_path, MAX_PATH, runtime_root / "crash-prev.txt");
-            copy_path(state.dump_path, MAX_PATH, runtime_root / "crash-last.dmp");
-            copy_path(state.previous_dump_path, MAX_PATH, runtime_root / "crash-prev.dmp");
+            copy_path(state.report_path, MAX_PATH, debug_root / "crash-last.txt");
+            copy_path(state.previous_report_path, MAX_PATH, debug_root / "crash-prev.txt");
+            copy_path(state.dump_path, MAX_PATH, debug_root / "crash-last.dmp");
+            copy_path(state.previous_dump_path, MAX_PATH, debug_root / "crash-prev.dmp");
             const std::wstring search = (runtime_root / "symbols").wstring() + L";" + runtime_root.wstring();
             WideCharToMultiByte(CP_ACP, 0, search.c_str(), -1,
                 state.symbol_path, static_cast<int>(sizeof(state.symbol_path)), nullptr, nullptr);
@@ -502,7 +524,7 @@ inline void Initialize(const std::filesystem::path& runtime_root, const char* ve
             }
 #endif
             std::error_code ec;
-            std::filesystem::create_directories(runtime_root, ec);
+            std::filesystem::create_directories(debug_root, ec);
             if (ec)
                 return;
             state.bytes = std::filesystem::exists(state.log_path, ec) && !ec ?

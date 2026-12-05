@@ -536,6 +536,8 @@ public:
 	// single-man vehicle/monster this is its 0..999 accumulated damage; for
 	// multi-man units it carries fractional casualty effect between shots.
 	int damage_remainder;
+	// Retail status 0x40: persists through the opposing phase until our AP refill.
+	bool healing = false;
 	// Difficulty experience normalization is applied once when an OS unit
 	// actually enters the battle.
 	bool difficulty_adjusted;
@@ -591,10 +593,14 @@ public:
 	int in_placement;
 	// unit moved flag (cleared when rendered)
 	int was_moved;
-	// unit was already seen?
+	// Historical discovery (research/events), distinct from retained contact.
 	int was_seen;
-	// unit visible level (this is used for in-game checking of the unit in view range)
+	// 0 unknown, 1 historically known, 2 retained tactical contact. Tile sight
+	// is stored separately in ViewRange::view; a dark tile can contain a contact.
 	int is_visible;
+	// Temporary enemy shot reveal is not a discovery. Idle saves already
+	// serialize was_seen/is_visible; this transient is not serialized.
+	int attack_contact_restore = -1;
 	// list of other units in view range
 	std::vector<int> units_in_view;
 
@@ -625,6 +631,8 @@ public:
 	vector<AStarNode> move_nodes;
 	MOVE_STATE move_state;
 	int move_step;
+	// Transient sprite-only interpolation. Never serialized as a tactical coordinate.
+	int move_presentation_phase = 0;
 	int isMoving() { return(move_state != MOVE_STATE::IDLE); };
 	FSU_resource* in_animation;
 	int azimuth;
@@ -721,6 +729,7 @@ public:
 	int GetAPperFire();
 	int CanSpecAction();
 	int HasWounded();
+	bool CanHeal();
 	int Heal();
 	int ResetHealth();
 	int UpdateDigLevel();

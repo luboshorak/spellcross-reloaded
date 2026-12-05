@@ -20,8 +20,10 @@ This is the entry point for developers and researchers working on the **current 
 
 ## Existing focused documentation (retained)
 
+- [Original tactical AI groups](original-tactical-ai-groups.md) — DOS evidence for group strength, speed and order selection, and the Reloaded compatibility boundaries.
 - [Tactical reaction fire and initiative (issue #188)](issue-188-tactical-reaction-fire.md) — movement-time trigger, initiative probability, candidate priority, and why artillery rarely reacts while Commando often fires first.
 - [Commander casualty information](commander-death-notifications.md) — original language tokens, queueing and save behavior.
+- [Original tactical healing (#250)](issue-250-tactical-healing.md) — executable evidence, phase lifetime, save compatibility and test boundaries.
 - [Health indicators, unit activity icons and slope firing](restoration-health-status-terrain.md) — measured native geometry and original executable evidence.
 - [Runtime crash diagnostics](runtime-crash-diagnostics.md) — bounded rotating `debug.log` and incident collection.
 - [Historical strategic regression plans](archive/README.md) — issues #51–#54, #57 and hidden enemy movement. Some plans record the status of an **older branch**; they are evidence/checklists, not present-tense main-branch status.

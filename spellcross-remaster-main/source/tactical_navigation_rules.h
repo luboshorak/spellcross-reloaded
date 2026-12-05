@@ -14,6 +14,46 @@
 // Render and editor access must continue to cover the full DTA grid.
 namespace spellcross_tactical
 {
+    // Retail keeps the company contact bit independently of the tile's
+    // current sight counter (EN EXE file offsets 0x898cc, 0x90cc4, 0x91c15).
+    // 0 = unknown, 1 = historically known, 2 = current/retained contact.
+    constexpr bool CanTargetVisibleOpponent(bool show_map, bool hidden,
+        int unit_visibility, int tile_visibility)
+    {
+        return !hidden && (show_map ||
+            (unit_visibility >= 2 && tile_visibility >= 1));
+    }
+
+    // Reconcile at faction phase boundaries or when an enemy changes tile.
+    // Ordinary allied movement recalculates tile sight, not retained contact.
+    constexpr int ReconciledEnemyContact(bool historically_seen, bool tile_in_sight)
+    {
+        return tile_in_sight ? 2 : (historically_seen ? 1 : 0);
+    }
+
+    constexpr bool IsNewEnemyContact(int contact_before_observation)
+    {
+        return contact_before_observation < 2;
+    }
+
+    constexpr bool InterruptPlayerMovementOnContact(bool game_mode, bool enemy,
+        bool panic, bool new_contact)
+    {
+        return game_mode && !enemy && !panic && new_contact;
+    }
+
+    // Static terrain eligibility only. Occupancy, slope/road AP costs and
+    // per-order movement restrictions are handled by their respective callers.
+    constexpr bool IsMovementTerrainPassable(int flags, bool hover,
+        bool ignoresGroundTerrain, bool walks)
+    {
+        if (hover)
+            return flags == 0 || flags == 0x70 || flags == 0x60;
+        if (ignoresGroundTerrain)
+            return true;
+        return flags == 0 || flags == 0x70 || (flags == 0x90 && walks);
+    }
+
     // All 75 classic EN tactical DTAs use MNN_NN or MNN_NNX names.
     // In particular, M06_06, M06_12, M06_13 and M09_13 have LESS THAN
     // 80% PLA00 tiles on their boundary rows. A grey-tile quota is not a
@@ -89,6 +129,58 @@ namespace spellcross_tactical
     // when form comparison returns 1; action 8 (air -> ground) when 2.
     // A legal landing tile and enough AP are checked separately.
     enum class MagotarDecision { None, Land, TakeOff };
+
+    // EN DOS file offsets (not LE object offsets): 0xbef01 (scout),
+    // 0xbf551 (random/10/11/14), 0xc3202 (7/8) call the action-7
+    // eligibility helper 0x5af23. The 2/3 and defence paths instead
+    // call 0xcb467 before committing a combat form.
+    enum class AIFlightPolicy { Disabled, Travel, Combat };
+
+    constexpr bool AIFlightMayEngageDuringTravel(unsigned order)
+    {
+        // The DOS random/10/11/14 shared branch can become order 3
+        // before selecting a flight action (0xbf47e..0xbf528).
+        return order == 1 || order == 10 || order == 11 || order == 14;
+    }
+
+    constexpr AIFlightPolicy AIFlightPolicyForOrder(unsigned order, bool engaged)
+    {
+        if (order == 13)
+            return AIFlightPolicy::Disabled;
+        if (order == 6 || order == 7 || order == 8)
+            return AIFlightPolicy::Travel;
+        if (AIFlightMayEngageDuringTravel(order))
+            return engaged ? AIFlightPolicy::Combat : AIFlightPolicy::Travel;
+        // Preserve the existing combat behavior for the unresolved 0/9
+        // paths and ordinary attack/defence. Do not invent new transitions.
+        return AIFlightPolicy::Combat;
+    }
+
+    // DOS uses action 7/8, not a hardcoded Magotar type ID. The caller
+    // must verify the reciprocal aircraft definition and action legality.
+    constexpr MagotarDecision AIFlightAction(unsigned action_id, AIFlightPolicy policy,
+        int current_preference = 0, int projected_preference = 0)
+    {
+        if (policy == AIFlightPolicy::Disabled)
+            return MagotarDecision::None;
+        if (policy == AIFlightPolicy::Travel)
+            return action_id == 7 ? MagotarDecision::TakeOff : MagotarDecision::None;
+        if (current_preference != projected_preference)
+            return MagotarDecision::None;
+        if (action_id == 7 && current_preference == 1)
+            return MagotarDecision::TakeOff;
+        if (action_id == 8 && current_preference == 2)
+            return MagotarDecision::Land;
+        return MagotarDecision::None;
+    }
+
+    // Do not let the generic offensive prepass interrupt joining or
+    // retreating. Other orders keep their existing special behavior
+    // until separately validated. Ordinary legal fire stays independent.
+    constexpr bool AIAllowOffensiveSpecial(unsigned order)
+    {
+        return order != 7 && order != 8 && order != 13;
+    }
     inline MagotarDecision OriginalMagotarAction(
         int typeId, int formPreference)
     {

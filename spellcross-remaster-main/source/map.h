@@ -30,6 +30,7 @@
 #include "spell_map_event.h"
 #include "tactical_box_selection.h"
 #include "tactical_reaction_fire_mode.h"
+#include "tactical_ai_group_rules.h"
 
 #include "wx/dcbuffer.h"
 
@@ -301,6 +302,30 @@ public:
 		size_t enemy_turn_idx = 0;
 		MapUnit* enemy_turn_prev_selection = nullptr;
 		int enemy_turn_prev_sel_mod = false;
+        // Transient endpoint history for the current company's objective.
+        // Never serialized; cleared on a new company, goal or enemy phase.
+        int ai_advance_unit_id = -1;
+        MapXY ai_advance_goal;
+        bool ai_advance_combat = false;
+        std::vector<MapXY> ai_advance_visited;
+
+        struct AIAllianceContact
+        {
+            int unit_id = -1;
+            spellcross_tactical::AIContactMemory memory;
+        };
+        // One side-wide contact record per Alliance company, not player fog.
+        std::vector<AIAllianceContact> ai_alliance_contacts;
+        // Temporary order-6 selection marks, reset each enemy phase.
+        std::vector<int> ai_scout_claimed_members;
+        int ai_last_observer_id = -1;
+        MapXY ai_last_observer_position;
+        const spellcross_tactical::AIContactMemory* FindAIAllianceContact(int id) const;
+        void ObserveAIAllianceContact(const MapUnit* target, bool direct_sight = true);
+        void ObserveAIContactsFrom(MapUnit* observer);
+        void RefreshAIAllianceContacts();
+        bool AIAllianceRecentlyKnown(int id) const;
+        MapXY AIAlliancePlanningPosition(const MapUnit* target) const;
 
 		// Original Spellcross tactical AI is group/order based.  The DEF behaviour
 		// value only chooses the group's initial order; subsequent orders are
@@ -333,14 +358,38 @@ public:
 			std::vector<int> unit_ids;
 			int target_group_id = -1;      // friendly group for JOIN/RETREAT
 			int target_unit_id = -1;       // representative Alliance target
+            // Runtime cohort identity; v8 disk saves bootstrap from the
+            // representative after loading, without changing their layout.
+            std::vector<int> alliance_target_members;
 			int target_point_index = -1;   // DTA L5 tactical point
 			MapXY target_pos;
 			int leader_unit_id = -1;
 			int strongest_unit_id = -1;
-			int speed = 0;
+			int speed = 0;                // derived base tiles/turn, recomputed after load
 			int strength = 0;
 			bool contacted = false;
+			// Per-enemy-phase route preparation, deliberately not serialized.
+			bool phase_waypoints_prepared = false;
+			MapXY phase_leader_goal;
+			MapXY phase_follower_goal;
+            bool phase_scout_checked = false;
+            MapXY phase_waypoint_objective;
+            unsigned phase_waypoint_revision = 0;
+            unsigned phase_motion_revision = 0;
 		};
+
+        struct AIDeferredGroupAdvance
+        {
+            int unit_id;
+            int group_id;
+            AIGroupOrder order;
+            int target_unit_id;
+            int target_group_id;
+            int target_point_index;
+            unsigned revision;
+        };
+        std::vector<AIDeferredGroupAdvance> ai_deferred_advances;
+        bool ai_group_retry_pass_started = false;
 
 		std::vector<AITacticalGroup> enemy_ai_groups;
 		int next_enemy_ai_group_id = 1;
@@ -348,23 +397,41 @@ public:
 
 		void EnsureEnemyAIGroups();
 		void BuildEnemyAIGroups();
+		bool CanFormInitialEnemyAIGroup(MapUnit* a, MapUnit* b, MapUnitType behavior);
 		void PruneEnemyAIGroups();
 		void AttachUnassignedEnemyUnits();
 		void RefreshEnemyAIGroupStats();
+        void RefreshEnemyAIGroupStats(AITacticalGroup& group);
 		void PlanEnemyAIGroups();
 		void ConsolidateIdleEnemyGroups();
+		bool CanEnemyAIGroupRendezvous(const AITacticalGroup& from, const AITacticalGroup& to);
+		bool UsesRoutedAIJoin(const AITacticalGroup& group);
+		std::vector<int> BuildEnemyAIJoinDistances(const AITacticalGroup& group);
+		int EnemyAIJoinApproachSteps(const std::vector<int>& distances, const AITacticalGroup& target);
+		bool CanRouteEnemyAIJoin(const AITacticalGroup& a, const AITacticalGroup& b);
 		AITacticalGroup* FindEnemyAIGroupForUnit(const MapUnit* unit);
 		AITacticalGroup* FindEnemyAIGroupById(int id);
 		MapUnit* FindNearestPlayerUnit(MapXY from, bool require_contact, const AITacticalGroup* observer_group = nullptr);
 		bool GroupHasDirectContact(AITacticalGroup& group, MapUnit** nearest_target = nullptr);
 		double EstimateAIGroupStrengthRatio(const AITacticalGroup& attackers, const std::vector<MapUnit*>& defenders) const;
 		MapXY GetAIGroupCenter(const AITacticalGroup& group) const;
+		MapXY GetAIGroupLeaderPosition(const AITacticalGroup& group);
 		MapXY GetAllianceClusterCenter(const std::vector<MapUnit*>& cluster) const;
 		std::vector<std::vector<MapUnit*>> BuildAllianceClusters() const;
+        bool ReconcileAllianceTarget(AITacticalGroup& group, const std::vector<std::vector<MapUnit*>>& clusters);
+        void SetAllianceRepresentative(AITacticalGroup& group, int target_id);
+        MapUnit* SelectAllianceMovementTarget(MapUnit* enemy, const AITacticalGroup& group);
 		MapUnit* SelectGroupAttackTarget(MapUnit* enemy, const AITacticalGroup& group);
-		bool MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_range);
+		bool MoveEnemyToward(MapUnit* enemy, MapXY goal, bool stop_in_attack_range, bool require_shot_this_turn = false);
+		bool MoveEnemyToRefuge(MapUnit* enemy, MapXY goal, int movement_ap_limit = -1);
+        std::vector<int> BuildEnemyRetreatThreat();
+        bool MoveEnemyToSafeRefuge(MapUnit* enemy, MapXY goal);
+		void PrepareEnemyGroupWaypoints(AITacticalGroup& group, MapXY goal);
+		bool MoveEnemyGroupFollower(MapUnit* enemy, const AITacticalGroup& group, MapXY goal);
+		bool EnemyCanFireFromPosition(MapUnit* enemy, const MapUnit* target);
 		bool MoveEnemyRandomly(MapUnit* enemy, const AITacticalGroup& group);
 		MapXY ResolveEnemyGroupGoal(AITacticalGroup& group);
+        MapXY PrepareEnemyScoutGoal(AITacticalGroup& group);
 		void SetGroupOrder(AITacticalGroup& group, AIGroupOrder order, int target_unit_id = -1, int target_group_id = -1, int target_point_index = -1);
 		// panic turn state (player units fleeing automatically)
 		bool panic_turn_running = false;
@@ -379,7 +446,10 @@ public:
 		void EndPanicTurn();
 		bool PanicTurnStep();
 		bool StartMove_NoRangeCheck(MapUnit* unit, MapXY target);
+        bool StartMoveOnPreparedPath(MapUnit* unit, const std::vector<AStarNode>& path);
 		bool StartAttack_NoHUD(MapUnit* attacker, MapUnit* target);
+        void RecordEnemyIncomingAttack(MapUnit* unit, MapUnit* target);
+        void StartKamikazeAttack(MapUnit* unit, MapUnit* target);
 		bool TryEnemyMoraleSpecialAction(MapUnit* unit);
         bool TryEnemyMagotarStance(MapUnit* unit, AITacticalGroup& group);
 		bool StartMoraleSpecialAction(MapUnit* unit);
@@ -744,8 +814,12 @@ public:
 			int CalcAttackRange(MapUnit *unit, bool immediate=false);
 			// Side-effect-free single-tile LOS query using the same terrain ray test.
 			bool HasDirectSight(MapUnit* unit, MapXY pos);
+            // Preview a conventional weapon from a hypothetical tile without
+            // moving its owner or writing the real attack/visibility maps.
+            bool HasFiringLineFrom(MapUnit* unit, MapXY from, MapXY pos);
 
 		private:
+            bool HasSightOrFireLineFrom(MapUnit* unit, MapXY ref_pos, MapXY pos, bool firing);
 
 			enum class Action
 			{
@@ -848,12 +922,21 @@ public:
 			bool IsRangePending(const MapUnit* unit);
 			bool IsPaused() const; // atomic worker state: used for safe player-preview recovery
 			vector<AStarNode> FindPath(MapUnit* unit,MapXY target);
-			// EN group move: route may extend beyond current AP; if the exact target is
-			// blocked/unreachable, returns a route to the reachable tile closest to it.
-			vector<AStarNode> FindPathToward(MapUnit* unit, MapXY target);
+			vector<AStarNode> FindPath(MapUnit* unit, MapXY target, int max_ap);
+			// EN group move: route is unlimited by default and can use an explicit
+			// budget for planning. If the target is blocked, return the closest
+			// reachable tile instead.
+			vector<AStarNode> FindPathToward(MapUnit* unit, MapXY target, int max_ap = -1);
+			// Exact approach to an occupied goal, not a best-effort partial path.
+			vector<AStarNode> FindPathToNeighbor(MapUnit* unit, MapXY target, int max_ap);
+            vector<AStarNode> FindSafePathToNeighbor(MapUnit* unit, MapXY target, int max_ap,
+                const std::vector<int>& threat);
+            std::vector<MapXY> FindScoutRange(MapUnit* unit);
 
 		private:
-			vector<AStarNode> FindPathInternal(MapUnit* unit, MapXY target, int max_ap, bool return_best);
+			vector<AStarNode> FindPathInternal(MapUnit* unit, MapXY target, int max_ap,
+				bool return_best, double goal_radius = 0.0, const std::vector<int>* threat = nullptr,
+                std::vector<MapXY>* reachable = nullptr);
 
 		public:
 			vector<AStarNode> range_nodes_buffer; // this is preinitialized buffer holding the nodes
@@ -919,6 +1002,7 @@ public:
 		 vector<int> units_view;
 			// persistent Other Side tactical-group state
 			vector<AITacticalGroup> enemy_ai_groups;
+            std::vector<AIAllianceContact> ai_alliance_contacts;
 			int next_enemy_ai_group_id = 1;
 			bool enemy_ai_groups_initialized = false;
 			// Snapshot of casualties already removed from the live map.

@@ -180,10 +180,13 @@ SpellSounds::~SpellSounds()
 }
 
 // load sound stuff; SAMPLES.FS may be omitted for silent mode
-SpellSounds::SpellSounds(FSarchive *common_fs, const std::wstring& samples_fs_path, int count,std::function<void(std::string)> status_list,std::function<void(std::string)> status_item)
+SpellSounds::SpellSounds(FSarchive *common_fs, const std::wstring& samples_fs_path, int count,std::function<void(std::string)> status_list,std::function<void(std::string)> status_item, std::function<void(size_t,size_t)> status_progress)
 {
     channels = NULL;
     aux_samples = {};
+    // Eight remaining operations: streaming channels and seven class tables.
+    size_t done = 0, total = 8;
+    auto advance = [&]() { if (status_progress) status_progress(++done, total); };
 
     if(!samples_fs_path.empty())
     {
@@ -200,6 +203,8 @@ SpellSounds::SpellSounds(FSarchive *common_fs, const std::wstring& samples_fs_pa
 
         // for each samples file:
         samples.reserve(samples_fs->Count());
+        total += samples_fs->Count();
+        if (status_progress) status_progress(0, total);
         for(int fid = 0; fid < samples_fs->Count(); fid++)
         {
             const char *name;
@@ -267,6 +272,7 @@ SpellSounds::SpellSounds(FSarchive *common_fs, const std::wstring& samples_fs_pa
                 for(int k = 0; k < smpl->samples; k++)
                     smpl->data[k] = (int16_t)(*ptr++ - (uint16_t)0x8000u);
             }
+            advance();
         }
         samples.shrink_to_fit();
         delete samples_fs;
@@ -276,12 +282,15 @@ SpellSounds::SpellSounds(FSarchive *common_fs, const std::wstring& samples_fs_pa
         status_list(" - SAMPLES.FS not configured; continuing without sound effects.");
     }
 
+    if (samples_fs_path.empty() && status_progress) status_progress(0, total);
+
     // Keep a valid channels object even in silent mode because the rest of the
     // game expects SpellSounds to exist. Zero channels makes playback a no-op.
     if(status_list)
         status_list(samples_fs_path.empty() ? " - Sound output disabled." : " - Creating sound streaming channels...");
     try{
         channels = new SoundChannels(samples_fs_path.empty() ? 0 : count);
+        advance();
     }catch(const runtime_error&) {
         if(status_list) status_list("   - failed!");
         throw runtime_error("Creating sound stream channels failed!");
@@ -305,31 +314,37 @@ SpellSounds::SpellSounds(FSarchive *common_fs, const std::wstring& samples_fs_pa
         status_list(" - Parsing attack sound classes...");
     text = common_fs->GetFile("A_SOUNDS.DEF");
     attack_sounds = ParseSoundClasses(text);
+    advance();
 
     if(status_list)
         status_list(" - Parsing move sound classes...");
     text = common_fs->GetFile("M_SOUNDS.DEF");
     move_sounds = ParseSoundClasses(text);
+    advance();
 
     if(status_list)
         status_list(" - Parsing report sound classes...");
     text = common_fs->GetFile("H_SOUNDS.DEF");
     report_sounds = ParseSoundClasses(text);
+    advance();
     
     if(status_list)
         status_list(" - Parsing object sound classes...");
     text = common_fs->GetFile("O_SOUNDS.DEF");
     object_sounds = ParseSoundClasses(text);
+    advance();
 
     if(status_list)
         status_list(" - Parsing special sound classes...");
     text = common_fs->GetFile("S_SOUNDS.DEF");
     spec_sounds = ParseSoundClasses(text);
+    advance();
 
     if(status_list)
         status_list(" - Parsing hit sound classes...");
     text = common_fs->GetFile("Z_SOUNDS.DEF");
     hit_sounds = ParseSoundClasses(text);
+    advance();
 
     if(status_list)
         status_list(" - Parsing special sound effect classes...");
@@ -350,12 +365,15 @@ SpellSounds::SpellSounds(FSarchive *common_fs, const std::wstring& samples_fs_pa
     LinkAuxSamples();
 }
 
-SpellSounds::SpellSounds(sc::native_pak::Provider& provider,int count,std::function<void(std::string)> status_item)
+SpellSounds::SpellSounds(sc::native_pak::Provider& provider,int count,std::function<void(std::string)> status_item,std::function<void(size_t,size_t)> status_progress)
     : channels(nullptr),aux_samples{}
 {
     using namespace sc::native_pak;
     Assets assets(provider);
     const auto records=provider.archive_resources("SAMPLES.FS");
+    size_t nativeTotal=0,nativeDone=0;
+    for(auto* r:records)if(r->payload.ends_with("/audio.wav"))++nativeTotal;
+    if(status_progress)status_progress(0,nativeTotal);
     samples.reserve(records.size());
     std::set<std::string> seen;
     for(auto* r:records){
@@ -371,6 +389,7 @@ SpellSounds::SpellSounds(sc::native_pak::Provider& provider,int count,std::funct
         sample.data=std::move(pcm.samples);
         samples.push_back(std::move(sample));
         if(status_item)status_item(name);
+        if(status_progress)status_progress(++nativeDone,nativeTotal);
     }
     auto classes=[&](const char* name,unsigned slots){
         auto rows=decode_class_table(assets.document(assets.resolve("COMMON.FS",name).id,"spellcross-class-table"),name);
@@ -465,6 +484,7 @@ void SpellSounds::LinkAuxSamples()
         }
     }
 
+    advance();
 }
 
 SpellSound* SpellSounds::GetSound(const char *name)

@@ -118,9 +118,9 @@ class FSUarchive{
 		int GetCount();
 		std::wstring GetAuxDataPath() {return(aux_data_path);};
 
-		FSUarchive(std::wstring &path,std::function<void(std::string)> status_item=NULL);
+		FSUarchive(std::wstring &path,std::function<void(std::string)> status_item=NULL,std::function<void(size_t,size_t)> status_progress=nullptr);
 		FSUarchive(sc::native_pak::Provider& provider,const sc::native_pak::J* context=nullptr,
-            std::function<void(std::string)> status_item=nullptr);
+            std::function<void(std::string)> status_item=nullptr,std::function<void(size_t,size_t)> status_progress=nullptr);
 		~FSUarchive();
 		FSU_resource* GetResource(const char* name);
 		int SaveAuxData(std::wstring path);

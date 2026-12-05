@@ -106,6 +106,12 @@ menu.box_selection_help=Toggle temporary group selection by dragging the left mo
 menu.confine_cursor=Keep &cursor inside game window
 menu.confine_cursor_help=Confine the mouse to the active tactical window; Alt+Tab automatically releases it
 menu.difficulty=Game &Difficulty
+movement.title=MOVEMENT
+movement.alliance=Alliance
+movement.other_side=Other Side
+movement.normal=Normal
+movement.fast=Fast
+movement.jump=Jump
 menu.reaction_fire=Defensive &fire
 menu.reaction_fire_help=Original: reaction on first shared contact. Enhanced: each shooter may react when a spotted enemy first enters its legal firing area.
 menu.reaction_original=&Original
@@ -455,6 +461,7 @@ screen.group.diagnostics=Diagnostics
 screen.filter.hint=Selected filter replaces sprite reconstruction.
 
 screen.gpu_acceleration=GPU acceleration (Direct3D 11)
+screen.gpu_acceleration.warning=WARNING: Disabling Direct3D 11 while graphics effects are enabled can severely reduce performance and will likely make the game unplayable.
 
 screen.advanced_rendering=Advanced lighting
 

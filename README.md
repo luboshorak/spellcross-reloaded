@@ -39,7 +39,7 @@ V **Nastavení → Obrazovka** lze zvolit původní grafiku nebo předvolby s da
 - **Terén a voda:** procedurální detaily povrchů a rozšířené vykreslování vody.
 - **Atmosféra:** mlha, prach, déšť a sníh jako volitelné vizuální efekty.
 - **Zpracování obrazu:** filtry zvětšení, omezení ditheringu, doostření, záře světel, kontrast, vinětace a filmové zrno.
-- **Nastavení pro váš monitor:** velikost rozhraní, jas, gama a teplota barev. K dispozici je také volitelná akcelerace Direct3D 11 s náhradní cestou přes CPU.
+- **Nastavení pro váš monitor:** velikost rozhraní, jas, gama a teplota barev. Ve Windows je akcelerace Direct3D 11 ve výchozím nastavení zapnutá, s náhradní cestou přes CPU. Vypnutí při zapnutých grafických efektech může hru učinit nehratelnou.
 
 Efekty lze vypínat a kombinovat; není nutné vzdát se původního vzhledu. Jejich náročnost závisí na nastavení a počítači.
 

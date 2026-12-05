@@ -31,7 +31,7 @@ SpellGraphics::~SpellGraphics()
 		delete pnm;
 	pnms.clear();
 
-	vector<wxCursor*> curs = {cur_pointer, cur_wait, cur_select, cur_question, cur_move, cur_attack_down, cur_attack_up, cur_attack_up_down};
+	vector<wxCursor*> curs = {cur_pointer, cur_wait, cur_select, cur_question, cur_move, cur_attack_down, cur_attack_up, cur_attack_up_down, cur_info, cur_attack};
 	for(auto & cur : curs)
 		if(cur)
 			delete cur;
@@ -527,7 +527,12 @@ wxCursor* SpellGraphicItem::RenderCUR(bool is_grayscale)
 		// grayscale mode (it works at least in Windows, dunno if in Linux/Mac...)
 
 		auto bmp = Render(true);
-		cursor = new wxCursor(bmp->ConvertToImage());
+		wxImage image = bmp->ConvertToImage();
+		// Retail CUR resources have dimensions and pixels, but no hotspot field.
+		// Arrow-bearing glyphs share the same top-left pointer anchor.
+		image.SetOption(wxIMAGE_OPTION_CUR_HOTSPOT_X, 0);
+		image.SetOption(wxIMAGE_OPTION_CUR_HOTSPOT_Y, 0);
+		cursor = new wxCursor(image);
 		delete bmp;
 
 	}

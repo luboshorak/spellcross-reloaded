@@ -22,6 +22,18 @@
 
 namespace spellcross_display
 {
+    // D3D11 is the preferred Windows backend; other platforms use CPU rendering.
+#ifdef _WIN32
+    inline constexpr bool DefaultGpuAcceleration = true;
+#else
+    inline constexpr bool DefaultGpuAcceleration = false;
+#endif
+
+    inline constexpr bool GpuAccelerationForConfig(bool migrated, bool enabled)
+    {
+        return DefaultGpuAcceleration && (!migrated || enabled);
+    }
+
     struct Settings
     {
         int scale_percent = 125;   // 100% original / 125% enlarged
@@ -37,7 +49,7 @@ namespace spellcross_display
         bool water_v2 = false; // Advanced mode; preserve legacy configs
         int water_intensity = 60;
         bool procedural_upscaling = false; // edge-aware tactical sprite reconstruction
-        bool gpu_acceleration = false; // opt-in D3D11 compute, CPU fallback
+        bool gpu_acceleration = DefaultGpuAcceleration; // D3D11 compute, CPU fallback
         int tactical_filter = spellcross_filters::Legacy;
         bool tactical_dedither = false;
         int tactical_sharpen = 0;
@@ -676,6 +688,13 @@ namespace spellcross_display
         gpu->Disable();
 #endif
         renderer->Add(gpu, 0, wxLEFT | wxRIGHT | wxBOTTOM | wxEXPAND, space);
+#ifdef _WIN32
+        auto* gpuWarning = new wxStaticText(renderer->GetStaticBox(), wxID_ANY,
+            spellcross_ui_locale::Tr("screen.gpu_acceleration.warning",
+                "WARNING: Disabling Direct3D 11 while graphics effects are enabled can severely reduce performance and will likely make the game unplayable."));
+        gpuWarning->SetFont(spellcross_menu::MenuFont().Bold());
+        renderer->Add(gpuWarning, 0, wxLEFT | wxRIGHT | wxBOTTOM | wxEXPAND, space);
+#endif
         auto* enhanced = new ScreenCheck(shadowGroup->GetStaticBox(), wxID_ANY,
             spellcross_ui_locale::Tr("screen.advanced_rendering", "Advanced rendering (experimental)"));
         enhanced->SetValue(original.advanced_rendering);
@@ -804,6 +823,11 @@ namespace spellcross_display
         root->Add(buttons, 0, wxEXPAND | wxALL, dialog.FromDIP(14));
         dialog.SetSizer(root);
         spellcross_strategic_ui::Apply(&dialog);
+#ifdef _WIN32
+        // The shared theme resets text colours, so apply the warning afterwards.
+        gpuWarning->SetForegroundColour(wxColour(255, 96, 96));
+        gpuWarning->Wrap(dialog.FromDIP(390));
+#endif
         const int displayIndex=wxDisplay::GetFromWindow(parent?parent:&dialog);
         const auto work=wxDisplay(displayIndex==wxNOT_FOUND?0:static_cast<unsigned>(displayIndex)).GetClientArea();
         int pageWidth=dialog.FromDIP(470),pageHeight=dialog.FromDIP(410);

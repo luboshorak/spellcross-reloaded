@@ -66,3 +66,9 @@ spellcross-remaster-main.7z
 /spellcross-legacy-tools/**/data_raw/
 /spellcross-legacy-tools/**/data_sorted/
 /spellcross-legacy-tools/**/*.exe
+
+# Local runtime diagnostics and MSBuild tracking files
+/debug/
+/spellcross-remaster-main/debug/
+/spellcross-remaster-main/source/debug/
+*.tlog/

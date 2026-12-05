@@ -90,7 +90,9 @@ class OriginalTacticalNavigationWiring(unittest.TestCase):
             "bool SpellMap::EnemyTurnStep()", 1
         )[0]
         self.assertIn("OriginalFormPreference(strength)", code)
-        self.assertIn("NonOscillatingMagotarAction(", code)
+        self.assertIn("AIFlightAction(", code)
+        self.assertIn("AIFlightPolicyForOrder(order, false)", code)
+        self.assertIn("current_preference != projected_preference", HEADER)
         self.assertIn("const auto projectedStrength = formEffect(nextType);", code)
         self.assertIn("OriginalFormPreference(projectedStrength)", code)
         self.assertIn("shooter == enemy ? projectedMagotar : shooter->unit", code)
@@ -99,10 +101,48 @@ class OriginalTacticalNavigationWiring(unittest.TestCase):
                         code.index("enemy->action_points -= enemy->unit->action_ap;"))
         self.assertIn("BuildAllianceClusters()", code)
         self.assertIn("path.back().g_cost", code)
-        self.assertIn("StartMove_NoRangeCheck(enemy, cheapestSite)", code)
+        self.assertIn("StartMoveOnPreparedPath(enemy, cheapestPath)", code)
+        self.assertIn("FindPath(enemy, candidate, apBudget)", code)
+        self.assertIn("AILandingMovementBudget(", code)
         self.assertIn("unit->action_ap", code.replace("enemy->", "unit->"))
         self.assertNotIn("groundTargetDistance <= 1.5", code)
         self.assertNotIn("goalDistance >= 4.5", code)
+
+    def test_player_attack_requires_current_shared_visibility(self):
+        target = CPP.split("int SpellMap::CanUnitAttack(MapUnit* target)", 1)[1].split(
+            "MapUnit* SpellMap::CanUnitAttackLand(", 1)[0]
+        self.assertIn("unit_view->ResultLock(true)", target)
+        self.assertIn("unit_view->view[pos]", target)
+        self.assertIn("unit_view->attack_map[pos]", target)
+        self.assertIn("CanTargetVisibleOpponent(show_map_cheat,", target)
+        self.assertIn("target->hide, target->is_visible, tile_visibility", target)
+        self.assertIn("!isGameMode() || attacker->is_enemy ||", target)
+        self.assertIn("if (!visible || !in_range)", target)
+        self.assertNotIn("HasDirectSight(attacker", target)
+        self.assertNotIn("was_seen", target)
+        self.assertLess(target.index("unit_view->ResultLock(false)"),
+                        target.index("if (!visible || !in_range)"))
+
+        # Both target layers share eligibility, both cursor and execution
+        # recheck those layers. The object-attack route remains independent.
+        for layer, end in (("Land", "MapUnit* SpellMap::CanUnitAttackAir("),
+                           ("Air", "int SpellMap::CanUnitAttackObject(")):
+            block = CPP.split("MapUnit* SpellMap::CanUnitAttack" + layer + "(", 1)[1].split(end, 1)[0]
+            self.assertIn("&& CanUnitAttack(unit)", block)
+        cursor = CPP.split("int SpellMap::GetUnitOptions(", 1)[1].split(
+            "const std::vector<int>* SpellMap::ActiveGroupUnits()", 1)[0]
+        self.assertIn("CanUnitAttackLand(select_pos)", cursor)
+        self.assertIn("CanUnitAttackAir(select_pos)", cursor)
+        attack = CPP.split("int SpellMap::Attack(MapXY pos", 1)[1].split(
+            "MapUnit* SpellMap::GetSelectableUnit(", 1)[0]
+        for layer in ("Land", "Air"):
+            self.assertIn("CanUnitAttack" + layer + "(pos)", attack)
+        self.assertIn("CanUnitAttackObject(pos)", attack)
+        self.assertLess(attack.index("CanUnitAttackLand(pos)"),
+                        attack.index("unit->attack_target = NULL;"))
+        obj = CPP.split("int SpellMap::CanUnitAttackObject(", 1)[1].split(
+            "int SpellMap::FinishUnits()", 1)[0]
+        self.assertNotIn("CanTargetVisibleOpponent", obj)
 
     def test_animation_and_ap_not_instant_morph(self):
         code = CPP.split("bool SpellMap::TryEnemyMagotarStance(", 1)[1].split(

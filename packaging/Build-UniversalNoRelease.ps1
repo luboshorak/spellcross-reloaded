@@ -274,14 +274,14 @@ if (-not $OutputDirectory) { $OutputDirectory = Join-Path $root 'dist' }
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $name = 'Spellcross-Reloaded-v' + $packageVersion + '-Win64-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
 $stage = Join-Path $OutputDirectory $name
-$stageEditor = Join-Path $stage 'Editor'
+$stageEditor = Join-Path $stage 'editor'
 $gameData = Join-Path $stage 'data'
 $editorData = Join-Path $stageEditor 'data'
 New-Item -ItemType Directory -Path $gameData, $editorData -Force | Out-Null
 Copy-Required $gameExe (Join-Path $stage 'Spellcross.exe')
 $stageSymbols = Join-Path $stage 'symbols'
 New-Item -ItemType Directory -Path $stageSymbols -Force | Out-Null
-Copy-Required $gamePdb (Join-Path $stageSymbols 'Spellcross.pdb')
+Copy-Required $gamePdb (Join-Path $stageSymbols 'spellcross.pdb')
 Copy-Required $editorExe (Join-Path $stageEditor 'spellcross_map_editor.exe')
 
 # Trace exactly which Git checkout and executable produced this package. A
@@ -296,7 +296,7 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
     if ($LASTEXITCODE -eq 0 -and $gitCommitCandidate) { $gitCommit = "$gitCommitCandidate".Trim() }
 }
 $gameHash = (Get-FileHash -LiteralPath (Join-Path $stage 'Spellcross.exe') -Algorithm SHA256).Hash
-$pdbHash = (Get-FileHash -LiteralPath (Join-Path $stageSymbols 'Spellcross.pdb') -Algorithm SHA256).Hash
+$pdbHash = (Get-FileHash -LiteralPath (Join-Path $stageSymbols 'spellcross.pdb') -Algorithm SHA256).Hash
 @"
 Git branch: $gitBranch
 Git base commit (no commit created): $gitCommit
@@ -309,7 +309,7 @@ Built executable: $gameExe
 Spellcross.exe SHA256: $gameHash
 Spellcross.pdb SHA256: $pdbHash
 Build UTC: $((Get-Date).ToUniversalTime().ToString('o'))
-"@ | Set-Content -LiteralPath (Join-Path $stage 'BUILD-INFO.txt') -Encoding UTF8
+"@ | Set-Content -LiteralPath (Join-Path $stageSymbols 'build-info.txt') -Encoding UTF8
 Write-Host "Package provenance: $gitBranch / $gitCommit / worktree: $gitWorktree / exe SHA256 $gameHash / PDB SHA256 $pdbHash" -ForegroundColor Cyan
 
 # Whitelist project-authored support files. NEVER package retail DATA archives.
@@ -322,6 +322,15 @@ foreach ($f in @('C_NAMES.DEF','DEVAST.fs','PUST.fs','T11.FS',
     }
 }
 Copy-Item -LiteralPath (Join-Path $gameAssets 'menu') -Destination $gameData -Recurse -Force
+
+# Retain the physical CD track numbers, not playlist order.
+$musicSource = Join-Path $root 'packaging\music'
+$musicTarget = Join-Path $gameData 'music'
+New-Item -ItemType Directory -Path $musicTarget -Force | Out-Null
+foreach ($track in 2..7) {
+    $trackFile = "Spellcross [$track].ogg"
+    Copy-Required (Join-Path $musicSource $trackFile) (Join-Path $musicTarget $trackFile)
+}
 # UI translations are project-authored files, independent of licensed retail assets.
 # Keep them editable beside Spellcross.exe so additional translations require no rebuild.
 $localeSource = Join-Path $game 'locales'
@@ -387,13 +396,15 @@ function Copy-DllImports([string]$InitialBinary, [string]$Destination) {
 Copy-DllImports (Join-Path $stage 'Spellcross.exe') $stage
 Copy-DllImports (Join-Path $stageEditor 'spellcross_map_editor.exe') $stageEditor
 
-Copy-Required (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE-Reloaded.txt')
-Copy-Required (Join-Path $editor 'LICENSE') (Join-Path $stage 'LICENSE-Map-Editor.txt')
+$licenseDir = Join-Path $stage 'licenses'
+New-Item -ItemType Directory -Path $licenseDir -Force | Out-Null
+Copy-Required (Join-Path $root 'LICENSE') (Join-Path $licenseDir 'license-reloaded.txt')
+Copy-Required (Join-Path $editor 'LICENSE') (Join-Path $licenseDir 'license-map-editor.txt')
 if ($SkipBuild) { Write-Warning 'Verify that existing binaries match the supplied corresponding source before distribution.' }
-& (Join-Path $packagingDir 'Add-DistributionLicenses.ps1') -Root $root -EditorRoot $editor -Stage $stage -WxRoot $WxRoot
+& (Join-Path $packagingDir 'Add-DistributionLicenses.ps1') -Root $root -EditorRoot $editor -Stage $stage -WxRoot $WxRoot -ReleaseTag $releaseTag
 $wxLicense = Join-Path $WxRoot 'share\wxwidgets\copyright'
 if (Test-Path -LiteralPath $wxLicense -PathType Leaf) {
-    $licenseDir = Join-Path $stage 'third-party-licenses'
+    $licenseDir = Join-Path $stage 'licenses'
     New-Item -ItemType Directory -Path $licenseDir -Force | Out-Null
     Copy-Item -LiteralPath $wxLicense -Destination (Join-Path $licenseDir 'wxwidgets.txt') -Force
 }
@@ -401,7 +412,7 @@ if (Test-Path -LiteralPath $wxLicense -PathType Leaf) {
 foreach ($sdkRoot in (@($WxRoot, $ffmpegRoot) | Select-Object -Unique)) {
     $info = Join-Path $sdkRoot 'vcpkg\info'
     if (Test-Path -LiteralPath $info -PathType Container) {
-        $licenseDir = Join-Path $stage 'third-party-licenses'
+        $licenseDir = Join-Path $stage 'licenses'
         New-Item -ItemType Directory -Path $licenseDir -Force | Out-Null
         foreach ($manifest in (Get-ChildItem -LiteralPath $info -Filter '*_x64-windows.list' -File)) {
             $providesDll = $false
@@ -436,43 +447,49 @@ if (Test-Path -LiteralPath $updaterPath -PathType Leaf) {
     Write-Warning 'Optional Install-Patch.ps1 is missing. Creating the full ZIP/SFX without the in-game patch updater.'
 }
 
-# Keep the shortcut icon and SFX source artwork under setup\ in releases.
-# The desktop shortcut icon is resolved relative to the user's chosen folder.
-if ($winrarExe) {
-    $stageSetup = Join-Path $stage 'setup'
-    New-Item -ItemType Directory -Path $stageSetup -Force | Out-Null
-    foreach ($asset in @($sfxIcon, $sfxLogo, $sfxLogoHd)) {
-        Copy-Required $asset (Join-Path $stageSetup (Split-Path -Leaf $asset))
-    }
-}
+# SFX artwork is embedded by WinRAR and must not enter the installed payload.
 @'
 SPELLCROSS RELOADED - WINDOWS X64 PORTABLE BUILD
 
 Game:       Spellcross.exe
-Map editor: Editor\spellcross_map_editor.exe
+Map editor: editor\spellcross_map_editor.exe
 
 1. ZIP: unpack the whole archive into a writable folder.
    SFX EXE: choose a writable installation folder in the installer.
 2. Launch Spellcross.exe first. Configure your own original Spellcross
    game archives, or download CZ/EN ISO, choose a local ISO, or use a CD.
 3. The game keeps new imported archives in game_data\imports\DATA-*.
-4. Launch Editor\spellcross_map_editor.exe. It locates that game-data folder.
+4. Launch editor\spellcross_map_editor.exe. It locates that game-data folder.
 5. Game and editor have SEPARATE config.ini files in their executable folders.
 Cinematics: decoded directly from the original retail archives.
 
 Original retail game archives are NOT included. Do not confuse editor's
-Editor\data\COMMON.fs with the original game's COMMON.FS archive.
+editor\data\common.fs with the original game's COMMON.FS archive.
 
 Requires Microsoft Visual C++ Redistributable x64 on systems without it:
 https://aka.ms/vc14/vc_redist.x64.exe
 
-Crash diagnostics: after a crash, send debug.log and crash-last.txt (plus
-crash-last.dmp if needed). The included symbols\\Spellcross.pdb allows the
+Crash diagnostics: after a crash, send debug\debug.log and debug\crash-last.txt (plus
+debug\crash-last.dmp if needed). The included symbols\spellcross.pdb allows the
 crash report to include source file/line information when available.
 Minidumps can contain private game/user data; review before sharing.
 
 Before publishing, verify the package on a clean Windows machine.
-'@ | Set-Content -LiteralPath (Join-Path $stage 'README-FIRST.txt') -Encoding UTF8
+'@ | Set-Content -LiteralPath (Join-Path $stage 'readme-first.txt') -Encoding UTF8
+# Normalize only our freshly staged Windows distribution, not the source tree
+# or any existing installation. Use a temporary name for case-only renames.
+$stageFullPath = (Resolve-Path -LiteralPath $stage).Path
+foreach ($item in (Get-ChildItem -LiteralPath $stageFullPath -Recurse -Force | Sort-Object { $_.FullName.Length } -Descending)) {
+    if ((Split-Path -Parent $item.FullName) -eq $stageFullPath -and $item.Name -ceq 'Spellcross.exe') { continue }
+    $lower = $item.Name.ToLowerInvariant()
+    if ($item.Name -ceq $lower) { continue }
+    $parent = Split-Path -Parent $item.FullName
+    $temporary = '.case-' + [guid]::NewGuid().ToString('N')
+    Rename-Item -LiteralPath $item.FullName -NewName $temporary -ErrorAction Stop
+    Rename-Item -LiteralPath (Join-Path $parent $temporary) -NewName $lower -ErrorAction Stop
+}
+if (-not (Get-ChildItem -LiteralPath $stageFullPath -File | Where-Object { $_.Name -ceq 'Spellcross.exe' })) { throw 'Incorrect game executable casing in staged package.' }
+
 # Optional delta assets from the *previous verified release staging folder*.
 # The new build always remains a complete, standalone portable distribution.
 if ([bool]$PreviousStageDirectory -ne [bool]$PreviousVersion) {
@@ -527,7 +544,21 @@ The game and the standalone map editor will be extracted together.
 Original commercial Spellcross game data is not included.
 }
 Overwrite=1
-Shortcut=D,Spellcross.exe,,Spellcross Reloaded,Spellcross Reloaded,setup\spellcross_reloaded.ico
+Delete=SOURCE-CODE.zip
+Delete=BUILD-INFO.txt
+Delete=AUTHORS.md
+Delete=CHANGES.md
+Delete=LICENSING.md
+Delete=NOTICE.md
+Delete=THIRD_PARTY_NOTICES.md
+Delete=SOURCE-AND-RELINKING.txt
+Delete=LICENSE-Reloaded.txt
+Delete=LICENSE-Map-Editor.txt
+Delete=README-FIRST.txt
+Delete=setup\spellcross_reloaded.ico
+Delete=setup\spellcross_sfx_logo.png
+Delete=setup\spellcross_sfx_logo_hd.png
+Shortcut=D,Spellcross.exe,,Spellcross Reloaded,Spellcross Reloaded
 "@
     try {
         # ASCII is intentional: SFX config commands and displayed text here

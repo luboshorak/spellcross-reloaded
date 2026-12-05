@@ -106,6 +106,12 @@ menu.box_selection_help=Zapíná nebo vypíná výběr dočasných skupin tažen
 menu.confine_cursor=Omezit &kurzor na okno hry
 menu.confine_cursor_help=Udržuje myš v aktivním taktickém okně; Alt+Tab omezení automaticky uvolní
 menu.difficulty=&Obtížnost hry
+movement.title=POHYB
+movement.alliance=Aliance
+movement.other_side=Druhá strana
+movement.normal=Normální
+movement.fast=Rychlý
+movement.jump=Skokový
 menu.reaction_fire=&Obranná palba
 menu.reaction_fire_help=Original: reakce při prvním společném kontaktu. Enhanced: jednotka může reagovat při prvním vstupu spatřeného nepřítele do legálního dostřelu.
 menu.reaction_original=&Originální
@@ -455,6 +461,7 @@ screen.group.diagnostics=Diagnostika
 screen.filter.hint=Zvolený filtr nahrazuje rekonstrukci spritů.
 
 screen.gpu_acceleration=GPU akcelerace (Direct3D 11)
+screen.gpu_acceleration.warning=UPOZORNĚNÍ: Vypnutí Direct3D 11 při zapnutých grafických efektech může výrazně snížit výkon a hra bude pravděpodobně nehratelná.
 
 screen.advanced_rendering=Pokročilé osvětlení
 

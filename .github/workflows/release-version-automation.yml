@@ -296,27 +296,39 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: Exercise source and license staging
+      - name: Exercise clean license staging and GitHub source references
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
+          $root = (Get-Location).Path
+          $editor = Join-Path $root 'external\map-editor'
           $stage = Join-Path $env:RUNNER_TEMP 'spellcross-license-fixture'
-          New-Item -ItemType Directory -Force -Path (Join-Path $stage 'data'),(Join-Path $stage 'locales'),(Join-Path $stage 'Editor\data') | Out-Null
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage 'data'),(Join-Path $stage 'locales'),(Join-Path $stage 'editor\data') | Out-Null
           Set-Content -LiteralPath (Join-Path $stage 'data\fixture.txt') -Value 'support data'
-          Set-Content -LiteralPath (Join-Path $stage 'locales\fixture.lang') -Value 'test=value'
-          Set-Content -LiteralPath (Join-Path $stage 'Editor\data\fixture.txt') -Value 'editor support data'
-          Set-Content -LiteralPath (Join-Path $stage 'BUILD-INFO.txt') -Value 'test build'
-          & .\packaging\Add-DistributionLicenses.ps1 -Root (Get-Location).Path -EditorRoot (Join-Path (Get-Location).Path 'external\map-editor') -Stage $stage -WxRoot $stage
-          foreach ($file in @('SOURCE-CODE.zip','SOURCE-AND-RELINKING.txt','NOTICE.md','AUTHORS.md','LICENSING.md','LICENSES\MIT-Maslan.txt','third-party-licenses\libsmacker-LGPL-2.1.txt','third-party-licenses\XMIDI-LGPL-2.0.txt','third-party-licenses\RtAudio.txt','third-party-licenses\SimpleIni.txt','third-party-licenses\cxxmidi.txt')) {
-            if (-not (Test-Path -LiteralPath (Join-Path $stage $file) -PathType Leaf)) { throw "Missing distribution item: $file" }
+          $header = Get-Content -Raw -LiteralPath 'spellcross-remaster-main\source\app_version.h'
+          $match = [regex]::Match($header, '(?m)^\s*#define\s+SPELLCROSS_RELEASE_TAG\s+"([^"]+)"')
+          if (-not $match.Success) { throw 'Missing release tag metadata.' }
+          $tag = $match.Groups[1].Value
+          & .\packaging\Add-DistributionLicenses.ps1 -Root $root -EditorRoot $editor -Stage $stage -WxRoot $stage -ReleaseTag $tag
+          $licenses = Join-Path $stage 'licenses'
+          foreach ($file in @('source-and-relinking.txt','notice.md','authors.md','licensing.md','third_party_notices.md','changes.md','cpal-1.0.txt','mit-maslan.txt','mit-legacy.txt','lgpl-2.0.txt','libsmacker-lgpl-2.1.txt','xmidi-lgpl-2.0.txt','rtaudio.txt','simpleini.txt','cxxmidi.txt','stb_vorbis.txt')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $licenses $file) -PathType Leaf)) { throw "Missing distribution notice: $file" }
           }
-          $source = Join-Path $stage 'extracted-source'
-          Expand-Archive -LiteralPath (Join-Path $stage 'SOURCE-CODE.zip') -DestinationPath $source
-          foreach ($file in @('LICENSE','README.cs.md','docs\legal\AUTHORS.md','docs\legal\NOTICE.md','docs\legal\LICENSING.md','docs\legal\THIRD_PARTY_NOTICES.md','docs\legal\CHANGES.md','docs\legal\LICENSES\CPAL-1.0.txt','docs\legal\LICENSES\MIT-Maslan.txt','docs\legal\LICENSES\LGPL-2.0.txt','docs\legal\LICENSES\MIT-legacy.txt','spellcross-remaster-main\source\project_attribution.h','spellcross-remaster-main\source\spellcross_map_editor.vcxproj','spellcross-remaster-main\source\cxxmidi\guts\cvt_xmi2mid.hpp','external\map-editor\source\spellcross_map_editor.vcxproj','external\map-editor\LICENSE','third_party\libsmacker\smacker.c','third_party\libsmacker\COPYING','packaging\Build-CombinedRelease.ps1','SOURCE-AND-RELINKING.txt')) {
-            if (-not (Test-Path -LiteralPath (Join-Path $source $file) -PathType Leaf)) { throw "Missing corresponding source: $file" }
+          $unexpected = @(Get-ChildItem -LiteralPath $stage -Force | Where-Object { $_.Name -cnotin @('data','locales','editor','licenses') })
+          if ($unexpected.Count) { throw "Unexpected root items: $($unexpected.Name -join ', ')" }
+          $uppercase = @(Get-ChildItem -LiteralPath $licenses -Recurse -Force | Where-Object { $_.Name -cne $_.Name.ToLowerInvariant() })
+          if ($uppercase.Count) { throw "Non-lowercase license names: $($uppercase.Name -join ', ')" }
+          if (@(Get-ChildItem -LiteralPath $stage -Recurse -File -Filter '*.zip').Count) { throw 'Unexpected source archive in player distribution.' }
+          $notice = Get-Content -Raw -LiteralPath (Join-Path $licenses 'source-and-relinking.txt')
+          $gameCommit = (& git -C $root rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0) { throw 'Missing game revision.' }
+          $editorCommit = (& git -C $editor rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0) { throw 'Missing editor revision.' }
+          foreach ($url in @("https://github.com/luboshorak/spellcross-reloaded/releases/tag/$tag","https://github.com/luboshorak/spellcross-reloaded/tree/$gameCommit","https://github.com/luboshorak/spellcross-reloaded-editor/archive/$editorCommit.zip")) {
+            if (-not $notice.Contains($url)) { throw "Missing corresponding source reference: $url" }
           }
-          if ((Get-Content -LiteralPath (Join-Path $stage 'BUILD-INFO.txt') -Raw) -notmatch 'Corresponding source ZIP SHA256: [0-9A-F]{64}') {
-            throw 'Missing corresponding source hash.'
+          # Check corresponding source inputs in the actual tagged repository and pinned editor, not in a generated archive.
+          foreach ($file in @('LICENSE','docs\legal\LICENSES\CPAL-1.0.txt','spellcross-remaster-main\source\spellcross_map_editor.vcxproj','spellcross-remaster-main\source\cxxmidi\guts\cvt_xmi2mid.hpp','external\map-editor\source\spellcross_map_editor.vcxproj','external\map-editor\LICENSE','third_party\libsmacker\smacker.c','third_party\libsmacker\COPYING','packaging\Build-CombinedRelease.ps1')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) { throw "Missing corresponding source input: $file" }
           }
-          if (Test-Path -LiteralPath (Join-Path $source 'spellcross-remaster-main\source\spellcross_ui_coordinate_catalog')) { throw 'Raw resource catalog was bundled.' }
           $global:LASTEXITCODE = 0
