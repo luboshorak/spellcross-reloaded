@@ -28,6 +28,20 @@ int main()
     static_assert(oddY.Extent()==541 && oddY.center==481);
     static_assert(oddX.Origin(123)+oddX.before==123);
     static_assert(oddY.Origin(45)+oddY.before==45);
+    // Main menu uses its full-width master, not the compact strategic crop.
+    constexpr auto menuX=HorizontalArtworkAxis(1280,true);
+    constexpr auto menuY=VerticalArtworkAxis(960,true);
+    static_assert(menuX.before==640 && menuX.after==640 && menuX.Extent()==2560);
+    static_assert(menuY.before==240 && menuY.after==240 && menuY.Extent()==1440);
+    // 1920x1080 client with a 1280x960 native anchor: artwork covers all edges.
+    static_assert(menuX.Origin(320)<=0 && menuX.Origin(320)+menuX.Extent()>=1920);
+    static_assert(menuY.Origin(60)<=0 && menuY.Origin(60)+menuY.Extent()>=1080);
+    // Narrower window with unchanged native scale crops rather than rescales.
+    static_assert(menuX.Origin(160)==-480 && menuY.Origin(20)==-220);
+    static_assert(HorizontalArtworkAxis(640,true).Extent()==1280);
+    static_assert(VerticalArtworkAxis(480,true).Extent()==720);
+    static_assert(HorizontalArtworkAxis(1600,true).Extent()==3200);
+    static_assert(VerticalArtworkAxis(1200,true).Extent()==1800);
     const Settings defaults = Current();
     assert(defaults.gpu_acceleration == DefaultGpuAcceleration);
     assert(!defaults.extended_ui_backgrounds);

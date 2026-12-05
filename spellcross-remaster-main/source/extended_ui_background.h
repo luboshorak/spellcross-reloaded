@@ -228,8 +228,8 @@ namespace spellcross_extended_ui
             if (!m_art.IsOk() && m_screen == Screen::MainMenu)
                 m_art=BuildOriginalExtension(native);
             if (!m_art.IsOk()) return;
-            const auto horizontal=HorizontalArtworkAxis(anchor.x);
-            const auto vertical=VerticalArtworkAxis(anchor.y);
+            const auto horizontal=HorizontalArtworkAxis(anchor.x,m_screen == Screen::MainMenu);
+            const auto vertical=VerticalArtworkAxis(anchor.y,m_screen == Screen::MainMenu);
             wxBitmap canvas(horizontal.Extent(),vertical.Extent());
             if(!canvas.IsOk()) return;
             wxMemoryDC layer;
@@ -241,11 +241,10 @@ namespace spellcross_extended_ui
             // its width and two thirds of its height. At 4K: 1920x1440.
             const int sx[]={0,w/4,3*w/4,w};
             const int sy[]={0,h/6,5*h/6,h};
-            // Restore the authored presentation proportions from the
-            // normalized PNG storage tiles. In particular, its expanded
-            // top/bottom strips must not be shown at their raw aspect ratio.
-            // These fixed sizes depend only on native UI scale, never on
-            // the available window margins.
+            // Main menu: show the complete registered master, so normal
+            // widescreen clients are covered even at integer native scales.
+            // Strategic pages retain their compact, approved composition.
+            // Neither depends on the available window margins.
             const int tx[]={0,horizontal.before,horizontal.before+horizontal.center,horizontal.Extent()};
             const int ty[]={0,vertical.before,vertical.before+vertical.center,vertical.Extent()};
             for(int row=0;row<3;++row)
@@ -291,8 +290,8 @@ namespace spellcross_extended_ui
                 // Negative origins are intentional: the paint DC clips to
                 // the client area. Beyond the master the caller's black
                 // background remains visible instead of stretching it.
-                const auto horizontal=HorizontalArtworkAxis(anchor.x);
-                const auto vertical=VerticalArtworkAxis(anchor.y);
+                const auto horizontal=HorizontalArtworkAxis(anchor.x,m_screen == Screen::MainMenu);
+                const auto vertical=VerticalArtworkAxis(anchor.y,m_screen == Screen::MainMenu);
                 dc.DrawBitmap(m_cache,horizontal.Origin(rect.x),
                     vertical.Origin(rect.y),false);
             }

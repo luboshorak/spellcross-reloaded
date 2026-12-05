@@ -4,7 +4,8 @@
 // and two thirds of the height. Those storage margins were expanded during
 // asset preparation; using their raw aspect ratio exaggerates the top/bottom
 // strips. Restore the approved 1920x1080 composition with a 1280x960 anchor.
-// Scale that fixed composition with the native UI, then clip to the window.
+// That compact presentation is for strategic pages. The main menu uses
+// the complete, wider 16:9 master. Both scale with the native UI and crop.
 namespace spellcross_extended_ui
 {
     struct ArtworkAxis
@@ -14,14 +15,24 @@ namespace spellcross_extended_ui
         constexpr int Origin(int anchorPosition) const { return anchorPosition-before; }
     };
 
-    constexpr ArtworkAxis HorizontalArtworkAxis(int anchorWidth)
+    constexpr ArtworkAxis HorizontalArtworkAxis(int anchorWidth, bool mainMenu = false)
     {
+        if (mainMenu)
+        {
+            const int before=anchorWidth/2;
+            return {before,anchorWidth,anchorWidth-before};
+        }
         const int before=(anchorWidth+2)/4;
         return {before,anchorWidth,(anchorWidth+1)/2-before};
     }
 
-    constexpr ArtworkAxis VerticalArtworkAxis(int anchorHeight)
+    constexpr ArtworkAxis VerticalArtworkAxis(int anchorHeight, bool mainMenu = false)
     {
+        if (mainMenu)
+        {
+            const int before=(anchorHeight+2)/4;
+            return {before,anchorHeight,(anchorHeight+1)/2-before};
+        }
         const int before=(anchorHeight+8)/16;
         return {before,anchorHeight,(anchorHeight+4)/8-before};
     }
