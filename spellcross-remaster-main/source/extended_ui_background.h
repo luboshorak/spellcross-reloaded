@@ -241,8 +241,11 @@ namespace spellcross_extended_ui
             // its width and two thirds of its height. At 4K: 1920x1440.
             const int sx[]={0,w/4,3*w/4,w};
             const int sy[]={0,h/6,5*h/6,h};
-            // All eight tiles have fixed proportions relative to the native
-            // screen. Never stretch a tile to fill the available margin.
+            // Restore the authored presentation proportions from the
+            // normalized PNG storage tiles. In particular, its expanded
+            // top/bottom strips must not be shown at their raw aspect ratio.
+            // These fixed sizes depend only on native UI scale, never on
+            // the available window margins.
             const int tx[]={0,horizontal.before,horizontal.before+horizontal.center,horizontal.Extent()};
             const int ty[]={0,vertical.before,vertical.before+vertical.center,vertical.Extent()};
             for(int row=0;row<3;++row)
