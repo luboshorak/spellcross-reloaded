@@ -8,11 +8,15 @@
 
 namespace spellcross_extended_ui
 {
-    enum class Screen { MainMenu };
+    enum class Screen { MainMenu, StrategicMap };
 
     inline wxString AssetName(Screen screen, bool czech = false)
     {
-        switch(screen) { case Screen::MainMenu: return czech ? "main_menu_cs.png" : "main_menu.png"; }
+        switch(screen)
+        {
+        case Screen::MainMenu: return czech ? "main_menu_cs.png" : "main_menu.png";
+        case Screen::StrategicMap: return "strategic_map.png";
+        }
         return {};
     }
 
@@ -73,8 +77,8 @@ namespace spellcross_extended_ui
                 }
                 return false;
             };
-            if (czech && tryAsset(true)) return;
-            if (tryAsset(false)) m_matchNativeEdges = czech;
+            if (screen == Screen::MainMenu && czech && tryAsset(true)) return;
+            if (tryAsset(false)) m_matchNativeEdges = screen == Screen::MainMenu && czech;
         }
 
         // Build a registered 16:9 master using only the actual retail menu
@@ -221,7 +225,7 @@ namespace spellcross_extended_ui
                 MatchNativeEdges(m_art, native);
                 m_matchNativeEdges = false;
             }
-            if (!m_art.IsOk())
+            if (!m_art.IsOk() && m_screen == Screen::MainMenu)
                 m_art=BuildOriginalExtension(native);
             if (!m_art.IsOk()) return;
             wxBitmap canvas(size.x,size.y);
@@ -264,6 +268,8 @@ namespace spellcross_extended_ui
                 Load(screen,czech);
                 m_cache=wxBitmap();
             }
+            // Strategic artwork is optional: missing PNG leaves a black margin.
+            if (screen != Screen::MainMenu && !m_art.IsOk()) return;
             const auto revision=spellcross_display::Revision();
             if(!m_cache.IsOk()||m_size!=size||m_rect!=rect||m_revision!=revision)
             {
