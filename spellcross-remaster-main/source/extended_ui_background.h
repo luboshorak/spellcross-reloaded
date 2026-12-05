@@ -10,9 +10,9 @@ namespace spellcross_extended_ui
 {
     enum class Screen { MainMenu };
 
-    inline wxString AssetName(Screen screen)
+    inline wxString AssetName(Screen screen, bool czech = false)
     {
-        switch(screen) { case Screen::MainMenu: return "main_menu.png"; }
+        switch(screen) { case Screen::MainMenu: return czech ? "main_menu_cs.png" : "main_menu.png"; }
         return {};
     }
 
@@ -25,11 +25,15 @@ namespace spellcross_extended_ui
         std::uint64_t m_revision = 0;
         bool m_loaded = false;
         Screen m_screen = Screen::MainMenu;
+        bool m_czech = false;
+        bool m_matchNativeEdges = false;
 
-        void Load(Screen screen)
+        void Load(Screen screen, bool czech)
         {
             m_loaded = true;
             m_screen = screen;
+            m_czech = czech;
+            m_matchNativeEdges = false;
             m_art = wxImage();
             namespace fs = std::filesystem;
             std::error_code ec;
@@ -46,22 +50,31 @@ namespace spellcross_extended_ui
                 roots.push_back(parent);
                 dir = parent;
             }
-            for (const auto& root : roots)
-            {
-                const auto path = root / "data" / "ui" / "extended_backgrounds" / AssetName(screen).ToStdWstring();
-                ec.clear();
-                if (!fs::is_regular_file(path, ec)) continue;
-                wxImage candidate;
-                if (candidate.LoadFile(wxString(path.wstring()), wxBITMAP_TYPE_PNG) &&
-                    candidate.GetWidth() >= 1920 && candidate.GetHeight() >= 1080 &&
-                    candidate.GetWidth() % 8 == 0 && candidate.GetHeight() % 6 == 0 &&
-                    static_cast<long long>(candidate.GetWidth())*9 ==
-                    static_cast<long long>(candidate.GetHeight())*16)
+            // Prefer a separately authored Czech asset if installed. Otherwise
+            // reuse the finished English master OUTSIDE the native rectangle
+            // only, and register its inner seams to the actual Czech bitmap.
+            const auto tryAsset = [&](bool localized) {
+                for (const auto& root : roots)
                 {
-                    m_art = candidate;
-                    break;
+                    const auto path = root / "data" / "ui" / "extended_backgrounds" /
+                        AssetName(screen, localized).ToStdWstring();
+                    ec.clear();
+                    if (!fs::is_regular_file(path, ec)) continue;
+                    wxImage candidate;
+                    if (candidate.LoadFile(wxString(path.wstring()), wxBITMAP_TYPE_PNG) &&
+                        candidate.GetWidth() >= 1920 && candidate.GetHeight() >= 1080 &&
+                        candidate.GetWidth() % 8 == 0 && candidate.GetHeight() % 6 == 0 &&
+                        static_cast<long long>(candidate.GetWidth())*9 ==
+                        static_cast<long long>(candidate.GetHeight())*16)
+                    {
+                        m_art = candidate;
+                        return true;
+                    }
                 }
-            }
+                return false;
+            };
+            if (czech && tryAsset(true)) return;
+            if (tryAsset(false)) m_matchNativeEdges = czech;
         }
 
         // Build a registered 16:9 master using only the actual retail menu
@@ -162,9 +175,52 @@ namespace spellcross_extended_ui
             return image.Scale(3840,2160,wxIMAGE_QUALITY_NEAREST);
         }
 
+        // Adapt only the shared master's inner edge band. Its high-resolution
+        // details outside the band are untouched. The Czech logo, native panel
+        // and buttons are always drawn separately by FormMainMenu.
+        static void MatchNativeEdges(wxImage& art, const wxBitmap& native)
+        {
+            if (!art.IsOk() || !native.IsOk()) return;
+            const wxImage source = native.ConvertToImage();
+            if (!source.IsOk() || source.GetWidth()!=640 || source.GetHeight()!=480)
+                return;
+            const int w=art.GetWidth(), h=art.GetHeight();
+            const int ox=w/4, oy=h/6, aw=w/2, ah=2*h/3;
+            const double scale=aw/640.0;
+            auto* dst=art.GetData();
+            const auto* src=source.GetData();
+            for (int y=0;y<h;++y)
+            for (int x=0;x<w;++x)
+            {
+                const int dx=std::max({ox-x,x-(ox+aw-1),0});
+                const int dy=std::max({oy-y,y-(oy+ah-1),0});
+                if (!dx&&!dy) continue;
+                const double dist=std::hypot(double(dx),double(dy));
+                const double alpha=1-Smooth((dist-1)/(48.0*scale));
+                if (alpha<=0) continue;
+                // Reflect a narrow native strip at each edge, rather than
+                // copying the logo or stretching a single pixel into a ray.
+                const int rx=std::min(23,static_cast<int>(std::max(0,dx-1)/scale));
+                const int ry=std::min(23,static_cast<int>(std::max(0,dy-1)/scale));
+                const int sx=x<ox?rx:x>=ox+aw?639-rx:
+                    std::clamp(static_cast<int>((x-ox)*640LL/aw),0,639);
+                const int sy=y<oy?ry:y>=oy+ah?479-ry:
+                    std::clamp(static_cast<int>((y-oy)*480LL/ah),0,479);
+                const auto* p=src+3*(static_cast<size_t>(sy)*640+sx);
+                auto* q=dst+3*(static_cast<size_t>(y)*w+x);
+                for (int c=0;c<3;++c)
+                    q[c]=static_cast<unsigned char>(std::lround(q[c]*(1-alpha)+p[c]*alpha));
+            }
+        }
+
         void Rebuild(const wxSize& size, const wxRect& rect, const wxBitmap& native)
         {
             m_cache = wxBitmap();
+            if (m_matchNativeEdges && native.IsOk())
+            {
+                MatchNativeEdges(m_art, native);
+                m_matchNativeEdges = false;
+            }
             if (!m_art.IsOk())
                 m_art=BuildOriginalExtension(native);
             if (!m_art.IsOk()) return;
@@ -202,9 +258,10 @@ namespace spellcross_extended_ui
                 size.x<=0||size.y<=0||rect.width<=0||rect.height<=0||
                 rect.x<0||rect.y<0||rect.x+rect.width>size.x||rect.y+rect.height>size.y||
                 (rect.x==0&&rect.y==0&&rect.width==size.x&&rect.height==size.y)) return;
-            if(!m_loaded||m_screen!=screen)
+            const bool czech = spellcross_ui_locale::GetLanguage() == "cs";
+            if(!m_loaded||m_screen!=screen||m_czech!=czech)
             {
-                Load(screen);
+                Load(screen,czech);
                 m_cache=wxBitmap();
             }
             const auto revision=spellcross_display::Revision();
