@@ -9,14 +9,17 @@ Enable under Screen / Enhanced UI Backgrounds (Czech: Doplňková grafika). The 
 ## Czech retail edition
 The original Czech MAINMENU bitmap (including the original Spellcross – Poslední bitva logo) remains the native center. The renderer selects the edition from the game's UI language, prefers an optional main_menu_cs.png with the same registration as the English master, or adapts the inner edge band of main_menu.png to the actual Czech retail bitmap at runtime. All outer high-resolution details are retained outside that band. No separate Czech retail image is distributed. English rendering is unchanged. The existing build and release copy rules include both filenames automatically.
 
-## Strategic map artwork
+## Shared strategic artwork
 
-The strategic map uses the shared artwork renderer and the optional PNG
+All nine original strategic pages (map, hierarchy, units, buy, research,
+info, resources, statistics and options) use the shared artwork renderer
+and the optional PNG
 `strategic_map.png` (3840 × 2160 master). Only the eight exterior regions
 are drawn; the central x=960, y=360, width=1920, height=1440 rectangle is
 reserved for the live original UI. Do not put a rendered map, labels,
 buttons or other game content in the margins. The same artwork is used
 for Czech and English. If the PNG is missing, the margins stay black.
 The previous procedural cable prototype is no longer used.
-Other strategic pages are unchanged. Existing build and release copy
-rules include the PNG automatically. Restart the game after replacing it.
+One shared asset and cache are used across page transitions; the original
+page contents are still rendered independently. Existing build and release
+copy rules include the PNG automatically. Restart the game after replacing it.

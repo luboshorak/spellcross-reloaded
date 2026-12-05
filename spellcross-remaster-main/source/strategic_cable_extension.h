@@ -1,5 +1,5 @@
 #pragma once
-// Original strategic map: use authored exterior artwork, not procedural wires.
+// All original strategic screens share authored exterior artwork, not procedural wires.
 // The shared renderer draws only the margins around the unchanged native UI.
 #include "extended_ui_background.h"
 
