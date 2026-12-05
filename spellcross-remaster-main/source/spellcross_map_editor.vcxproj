@@ -435,12 +435,15 @@
     <ItemGroup>
       <BundledRuntimeData Include="$(ProjectDir)..\data\C_NAMES.DEF;$(ProjectDir)..\data\DEVAST.fs;$(ProjectDir)..\data\PUST.fs;$(ProjectDir)..\data\T11.FS;$(ProjectDir)..\data\font_spellcross_7pix.fnt;$(ProjectDir)..\data\font_spellcross_14pix.fnt;$(ProjectDir)..\data\units.fsa;$(ProjectDir)..\data\units.json" />
       <BundledRuntimeMenuData Include="$(ProjectDir)..\data\menu\*.png" />
+      <BundledExtendedUIData Include="$(ProjectDir)..\data\ui\extended_backgrounds\*.png" />
       <!-- A source-only archive may omit the original audio recordings. -->
       <BundledCdMusic Include="$(ProjectDir)..\..\packaging\music\Spellcross [2].ogg;$(ProjectDir)..\..\packaging\music\Spellcross [3].ogg;$(ProjectDir)..\..\packaging\music\Spellcross [4].ogg;$(ProjectDir)..\..\packaging\music\Spellcross [5].ogg;$(ProjectDir)..\..\packaging\music\Spellcross [6].ogg;$(ProjectDir)..\..\packaging\music\Spellcross [7].ogg" Condition="Exists('$(ProjectDir)..\..\packaging\music')" />
     </ItemGroup>
     <MakeDir Directories="$(OutDir)data;$(OutDir)data\menu" />
     <Copy SourceFiles="@(BundledRuntimeData)" DestinationFolder="$(OutDir)data" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(BundledRuntimeMenuData)" DestinationFolder="$(OutDir)data\menu" SkipUnchangedFiles="true" />
+    <MakeDir Directories="$(OutDir)data\ui\extended_backgrounds" Condition="'@(BundledExtendedUIData)' != ''" />
+    <Copy SourceFiles="@(BundledExtendedUIData)" DestinationFolder="$(OutDir)data\ui\extended_backgrounds" SkipUnchangedFiles="true" Condition="'@(BundledExtendedUIData)' != ''" />
     <MakeDir Directories="$(OutDir)data\music" Condition="'@(BundledCdMusic)' != ''" />
     <Copy SourceFiles="@(BundledCdMusic)" DestinationFolder="$(OutDir)data\music" SkipUnchangedFiles="true" Condition="'@(BundledCdMusic)' != ''" />
     <!-- Clean only the two obsolete tracker directories from the former shared

@@ -322,6 +322,15 @@ foreach ($f in @('C_NAMES.DEF','DEVAST.fs','PUST.fs','T11.FS',
     }
 }
 Copy-Item -LiteralPath (Join-Path $gameAssets 'menu') -Destination $gameData -Recurse -Force
+# Optional authored widescreen backgrounds, separate from retail archives.
+$extendedSource = Join-Path $gameAssets 'ui\extended_backgrounds'
+if (Test-Path -LiteralPath $extendedSource -PathType Container) {
+    $extendedTarget = Join-Path $gameData 'ui\extended_backgrounds'
+    New-Item -ItemType Directory -Path $extendedTarget -Force | Out-Null
+    Get-ChildItem -LiteralPath $extendedSource -File -Filter '*.png' | ForEach-Object {
+        Copy-Item -LiteralPath $_.FullName -Destination $extendedTarget -Force
+    }
+}
 
 # Retain the physical CD track numbers, not playlist order.
 $musicSource = Join-Path $root 'packaging\music'

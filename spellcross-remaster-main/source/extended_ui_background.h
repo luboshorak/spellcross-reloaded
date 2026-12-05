@@ -4,6 +4,7 @@
 #include <wx/dcmemory.h>
 #include <wx/stdpaths.h>
 #include <filesystem>
+#include <vector>
 
 namespace spellcross_extended_ui
 {
@@ -34,7 +35,17 @@ namespace spellcross_extended_ui
             std::error_code ec;
             const auto exe = fs::path(wxStandardPaths::Get().GetExecutablePath().ToStdWstring()).parent_path();
             const auto cwd = fs::current_path(ec);
-            const fs::path roots[] = {exe, cwd, cwd / "spellcross-remaster-main"};
+            // The runtime root can be the build output rather than the checkout.
+            // Look up its ancestors as well, so development builds can find
+            // the authored asset even before a sidecar copy has been made.
+            std::vector<fs::path> roots{exe, cwd, cwd / "spellcross-remaster-main"};
+            for (auto dir = exe; !dir.empty(); )
+            {
+                const auto parent = dir.parent_path();
+                if (parent.empty() || parent == dir) break;
+                roots.push_back(parent);
+                dir = parent;
+            }
             for (const auto& root : roots)
             {
                 const auto path = root / "data" / "ui" / "extended_backgrounds" / AssetName(screen).ToStdWstring();
