@@ -13,6 +13,7 @@ external/asset-converter/        Independent pinned Git submodule for asset conv
 packaging/                       Release scripts, notes and provenance
 spellcross-remaster-main/
   source/                        C++23/wxWidgets Spellcross.exe project and resource files
+    save/                        Runtime player saves (local, ignored; not tracked)
   data/                          Ancillary game assets and fallback-video manifest
   locales/                       CZ/EN UI text
   tests/                         C++/Python regression tests
@@ -44,7 +45,7 @@ That is **55 generated files / 28,509,045 bytes** removed from the *current Git 
 
 ## Player saves and regression fixtures
 
-The ten previously tracked strategic save JSON files have been removed from the current Git tree. Both root `save/` and `spellcross-remaster-main/save/` are local runtime directories ignored by Git; the engine's save/load paths and formats remain unchanged. Back up existing player saves before updating a checkout that previously tracked these files. Historical commits still contain the former samples; this is ordinary source-control cleanup, not a history rewrite.
+All eleven previously tracked strategic save JSON files have been removed from the current Git tree, including the old autosave under `spellcross-remaster-main/source/save/`. Root `save/`, `spellcross-remaster-main/save/`, and `spellcross-remaster-main/source/save/` are local runtime directories ignored by Git; the engine's save/load paths and formats remain unchanged. Back up existing player saves before updating a checkout that previously tracked these files. Historical commits still contain the former samples; this is ordinary source-control cleanup, not a history rewrite.
 
 Reviewed synthetic regression fixtures may be versioned separately from runtime save directories, subject to the [fixture policy](regression-strategy.md). Keep private incident saves, original retail assets and local Golden Replay reports outside the public repository unless explicitly reviewed for publication.
 

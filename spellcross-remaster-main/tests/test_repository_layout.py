@@ -72,7 +72,7 @@ class RepositoryLayoutTest(unittest.TestCase):
 
     def test_runtime_player_saves_are_untracked_and_ignored(self):
         files = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
-        for prefix in ("save/", GAME + "/save/"):
+        for prefix in ("save/", GAME + "/save/", GAME + "/source/save/"):
             with self.subTest(prefix=prefix):
                 self.assertFalse([p for p in files if p.startswith(prefix)])
                 for relative in ("strategic/slot_01.json", "strategic/level_02/autosave.json", "battle.scsave"):
