@@ -35,9 +35,7 @@ class MissionSessionResetTests(unittest.TestCase):
         cls.hud = HUD.split("// Render the original enemy-turn HUD", 1)[1].split(
             "// render side fillings", 1
         )[0]
-        cls.mission = MAP.split("int SpellMap::MissionStartEvent()", 1)[1].split(
-            "// execute list of given events", 1
-        )[0]
+        cls.mission = definition("int SpellMap::MissionStartEvent()")
 
     def test_new_map_resets_inherited_phase(self):
         for name in (

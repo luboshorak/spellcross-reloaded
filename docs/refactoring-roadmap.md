@@ -116,3 +116,8 @@ Stage IX/X native compilation found unqualified shared attack-range invalidation
 ## Twelfth extraction (map file lifecycle)
 
 `tactical/map_io.cpp` owns 7 text-identical definitions: load/create/close, map validity/path, DTA and DEF export. Worker locking and file format untouched. Both native manifests and the attribution allowlist register the new module. Four affected test files follow the original definitions. Counts: map.cpp 5121 -> 3445; map_io.cpp 1773. Stage XI.D guard correction `7220e35` restores the original final-territory message assertion to its actual owner. Native compilation and regression checks pending.
+
+
+### XII.B — mission objectives and event execution
+
+Seven unchanged definitions for objectives, mission completion and scripted event execution join the existing `tactical/map_mission.cpp`. Source guards resolve the owning definitions; no changes to event ordering, spawn rules or mission accounting. Counts: map.cpp 3445 -> 2884; map_mission.cpp 768. The tactical core is now below 3000 lines. Native compilation and regression checks pending.

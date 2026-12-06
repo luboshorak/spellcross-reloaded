@@ -71,14 +71,10 @@ class OriginalTacticalNavigationWiring(unittest.TestCase):
         )[0]
         self.assertIn("PlaceUnit(unit, isGameMode())", creator)
 
-        mission_start = CPP.split("int SpellMap::MissionStartEvent()", 1)[1].split(
-            "// execute list of given events", 1
-        )[0]
+        mission_start = definition("int SpellMap::MissionStartEvent()")
         self.assertIn("PlaceUnit(new_unit, true)", mission_start)
 
-        scripted_events = CPP.split("int SpellMap::ProcEventsList(", 1)[1].split(
-            "// get first event at cursor", 1
-        )[0]
+        scripted_events = definition("int SpellMap::ProcEventsList(")
         self.assertIn("PlaceUnit(new_unit, true)", scripted_events)
         self.assertIn("Scripted event spawn FAILED", scripted_events)
 

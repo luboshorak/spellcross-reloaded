@@ -18,6 +18,7 @@ The matcher itself is compiled and executed by test_autodeploy_rules.cpp.
 """
 from pathlib import Path
 import unittest
+from source_scope import definition
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN = (ROOT / "source/main.cpp").read_text(encoding="utf-8")
@@ -73,8 +74,7 @@ class AutodeployAndAlldoneRegression(unittest.TestCase):
         self.assertIn("m_deployment_camera_pending || m_autoDeploymentCameraPending", paint)
 
     def test_alldone_executes_pending_event_actions(self):
-        cheat = MAP.split("bool SpellMap::CompleteAllMissionObjectivesForCheat()", 1)[1].split(
-            "void SpellMap::CheckObjectiveNotifications()", 1)[0]
+        cheat = definition("bool SpellMap::CompleteAllMissionObjectivesForCheat()")
         for marker in ("evt->is_done = true", "message.is_done = true",
                        "evt->HasPendingActions()", "ProcEventsList(pending)",
                        "CheckAndTriggerMissionEnd()"):
