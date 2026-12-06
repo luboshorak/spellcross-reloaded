@@ -1,6 +1,6 @@
 # Modular engine and executable regression roadmap
 
-Status: physical extraction of the two target monoliths complete on draft PR #260; native and live-runtime acceptance remain open. Current measured split-line counts: map.cpp 2,884; form_level.cpp 2,995. Historical stage notes below retain status at the time of each extraction. Baseline main: `a4b24ef338181b1d092a4bb539704a8728e94bd1` (2026-12-06).
+Status (2026-12-06): physical extraction of all four targeted implementation files completed in merged PRs #260 and #262; the batch replay tool merged in PR #263. At main `e51cf9a2706645300aea6149e210d41d6a01e013`, measured physical line counts (excluding a trailing empty split element) are map.cpp 2,883; forms/form_level.cpp 2,994; main.cpp 2,935; forms/strategic/level_save.cpp 2,380. Full native link passed on the earlier main commit `42a747d`; the owner subsequently reported a successful live Original-mode equivalence comparison, not an independently approved golden. Historical stage notes below retain status at the time of each extraction. Initial refactoring baseline main: `a4b24ef338181b1d092a4bb539704a8728e94bd1`.
 The current game remains the reference for behavior-preserving refactoring. EN retail and CZ 1.06 remain evidence for deliberate mechanical corrections; CZ 1.07 is historical only. Do not mix balance, RNG probability, save-format or UI changes with structural moves.
 
 ## Phase 0 — establish trustworthy gates
@@ -12,7 +12,8 @@ The current game remains the reference for behavior-preserving refactoring. EN r
 - [x] Obtain successful full native CI compile/link of the PR #260 final code on main (see post-merge evidence below). All four other PR checks passed on `cbe6264`; the project owner reports successful local gameplay and authorizes merging without waiting for the slow dependency install. This is a documented acceptance decision, not a passed full CI link or retail replay.
 - [ ] Recover and sanitize incident fixtures, record provenance and hashes, obtain legally usable retail assets for local integration runs.
 - [x] Add module-aware source lookup and migrate affected tactical and strategic wiring tests; include nested-brace regression coverage. Keep each assertion and its intended scope; never concatenate arbitrary files to make a check pass.
-- [ ] Make a deterministic headless tactical integration runner using actual production code and validated fixtures. Experimental native replay entry point added; compile/link, live fixture execution and deterministic golden comparison still pending. See regression strategy.
+- [x] Add an experimental native tactical replay entry point using production code; compile/link and missing-fixture rejection verified, and the owner reports a successful four-run live equivalence scenario.
+- [ ] Establish broader deterministic coverage and independently reviewed golden fixtures, including non-vacuous positive and negative reaction scenarios. See regression strategy.
 
 ## Migration order
 
@@ -128,9 +129,9 @@ Seven unchanged definitions for objectives, mission completion and scripted even
 
 Seven existing member definitions moved unchanged to `forms/strategic/level_legacy_map.cpp` (territory selection, map mouse input, paint, activation and icons). Both native manifests register the module. form_level.cpp 3875 -> 2995; module 966. Both original monoliths now meet the 3000-line target (map.cpp 2884, form_level.cpp 2995). No intentional gameplay change. Native compile/link and actual retail replay remain gates.
 
-## Current structural outcome
+## Structural outcome at stage XII.C (historical)
 
-The two targeted monoliths total 5,879 lines, down from 44,248 (38,369 fewer lines, 86.7%). Counts measure relocation, not removed functionality. Stage XII.C completes the agreed size target; main.cpp and large header decoupling remain potential future work, not claimed complete. The final source-regression run on b06a6a9 passed; full native link and retail replay remain acceptance gates. See [architecture](architecture.md) for actual module ownership.
+The two original targeted monoliths total 5,879 lines in the historical split-line convention, down from 44,248 (38,369 fewer lines, 86.7%). Counts measure relocation, not removed functionality. Stage XII.C completed their size target. The final source-regression run on b06a6a9 passed; full native link and retail replay were still acceptance gates at that stage. Subsequent application and persistence work is recorded below. See [architecture](architecture.md) for actual module ownership.
 
 ### Merge acceptance and ongoing CI policy (2026-12-06)
 
@@ -142,7 +143,7 @@ Merged as `ebfcaaf0003216cd4afafbd4ffb676a2f022abad`. All four ordinary main wor
 
 The next PR is restricted to tests/documentation: audit relocated negative source assertions, include future project-registered strategic modules, demonstrate detection of a relocated forbidden call. No production changes. Keep this verification branch separate from further extraction so the merged production source remains a stable replay candidate.
 
-Remaining architecture work: main.cpp (approximately 9.3k lines), cohesive level_save.cpp (3,111 lines), and dependency/interface decomposition of map.h and form_level.h. Do not split serialized save contracts solely to meet a numeric limit. Review source guards before further physical extraction. The full native link and at least one approved, non-vacuous engine replay remain open; the missing-fixture smoke and owner gameplay do not substitute for golden comparison.
+At this historical checkpoint, application and strategic persistence extraction and header dependency/interface decomposition were still outstanding. See the follow-up below for the current remaining architecture work and acceptance gates.
 
 ## Follow-up native verification and application modularization (PR #262)
 
@@ -154,4 +155,20 @@ Remaining architecture work: main.cpp (approximately 9.3k lines), cohesive level
 - `a4c5e0e`: mission flow, timer, debrief and cutscenes; main.cpp 4,853 -> 3,606. Three existing mission-identity helpers share declarations; cutscene flag has one storage owner.
 - `7aff815`: tactical campaign save context/Continue, tutorial, deployment camera; main.cpp 3,606 -> 2,935. Existing context marker and version are preserved. Four targeted files now under 3,000 physical lines (excluding trailing empty split element). Existing definition bodies moved intact except linkage/qualification and include adaptations. No gameplay intent.
 
-New application translation units are registered in both MSVC manifests, inherited attribution allowlist and Windows compile-only discovery. Source guards follow registered modules. Full CI on the new PR and actual licensed-asset replay remain open. No model/UI decoupling or header split claimed.
+New application translation units are registered in both MSVC manifests, inherited attribution allowlist and Windows compile-only discovery. Source guards follow registered modules. PR #262 was merged as `e68042a898ca04c1f05298d8becb55995f0cd7aa`. No model/UI decoupling or header split claimed.
+
+## Remaining architecture work (current)
+
+Measured at `e51cf9a2706645300aea6149e210d41d6a01e013` using physical lines (no trailing empty split element):
+
+| Implementation file | Lines | 3,000-line target |
+| --- | ---: | --- |
+| `map.cpp` | 2,883 | Met |
+| `forms/form_level.cpp` | 2,994 | Met |
+| `main.cpp` | 2,935 | Met |
+| `forms/strategic/level_save.cpp` | 2,380 | Met |
+
+- Dependency/interface decomposition of `map.h` (1,413 lines) and `forms/form_level.h` (1,099 lines): reduce coupling, move non-template implementations out of headers where useful, and measure build impact. Header line count alone is not a reason to split.
+- Gradually separate model/state ownership from wxWidgets presentation and clarify application, tactical and strategic boundaries. Review source guards before further moves; preserve save contracts, ordering, RNG and gameplay. Do not split cohesive persistence solely for a numeric limit.
+- Continue executable verification and fixture coverage. The owner reported four matching Original-mode replay traces (`EQUIVALENCE_MATCH_NOT_GOLDEN`) for the pre-extraction baseline `0fdc431` and candidate `e68042a`. The earlier Enhanced attempt requiring reaction fire stopped because no reaction attack started. These are owner-reported results; the full manifests have not been independently reviewed. A reviewed, non-vacuous golden oracle, broader scenario coverage and control of residual nondeterminism remain open.
+- The batch tool merged in PR #263 (`e51cf9a`) supports multiple saves, persistent reports and isolated builds; validate the batch workflow on Windows and retain exact input/trace hashes. Full native link evidence on the earlier `42a747d` does not automatically certify every later commit.
