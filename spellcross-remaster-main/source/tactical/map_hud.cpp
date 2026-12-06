@@ -30,6 +30,7 @@
 #include "../other.h"
 #include "../spellcross.h"
 #include "../runtime_diagnostics.h"
+#include "../night_palette.h"
 #include "../unit_health_display.h"
 #include "../destructible_health.h"
 #include "../tactical_range_input.h"
