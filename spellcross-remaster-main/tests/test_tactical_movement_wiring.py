@@ -15,6 +15,7 @@
 """The three presentation modes must share exactly one logical tile commit."""
 from pathlib import Path
 import unittest
+from source_scope import definition
 
 ROOT = Path(__file__).resolve().parents[1]
 def read(path):
@@ -22,7 +23,7 @@ def read(path):
 
 class MovementPresentation(unittest.TestCase):
     def test_move_commit_after_interpolation(self):
-        code = read("source/map.cpp").split("// Fast-forward only hidden enemies.", 1)[1]
+        code = definition("int SpellMap::Tick()").split("// Fast-forward only hidden enemies.", 1)[1]
         code = code.split("// === UNIT ATTACK ===", 1)[0]
         self.assertIn("Current(unit->is_enemy)", code)
         self.assertIn("destination_visible", code)

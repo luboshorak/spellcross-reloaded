@@ -61,8 +61,10 @@ private:
     SpellMap* spell_map = nullptr;
     SpellData* spell_data = nullptr;
     std::wstring config_path;
+    bool m_tactical_replay = false;
 public:
     virtual bool OnInit();
+    int OnRun() override;
     virtual int OnExit();
 };
 

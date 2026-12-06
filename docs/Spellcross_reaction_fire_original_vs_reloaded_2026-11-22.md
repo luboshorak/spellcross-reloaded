@@ -3,6 +3,8 @@
 **Datum analýzy:** 22. 11. 2026  
 **Závěr (doplněný po následné kontrole):** Hlavní princip mechaniky Reloaded odpovídá původní hře. Dodatečný rozbor odhalil **jednu konkrétní chybu v podmínce kontaktu**: remake dříve vyžadoval vlastní přímý dohled každého střelce, zatímco originál používá **sdílenou viditelnost obráncovy strany** a následně samostatně ověřuje dostřel zbraně. Tento bod byl cíleně opraven; ostatní rozdíly v pořadí střelců a RNG zůstávají zdokumentovanými odlišnostmi.
 
+**Konvence adres:** kódové adresy v této datované analýze jsou LE-VA (báze kódového objektu `0x10000`), nikoli fyzické offsety FO. Viz [konvence reverzní analýzy](reverse-engineering-addresses.md). Aktuální režimy Original/Enhanced jsou popsány v [enhanced-reaction-fire.md](enhanced-reaction-fire.md).
+
 ## Dodatek: původní podmínka viditelnosti a oprava Reloaded
 
 Původní závěr v sekci 2, že konkrétní obránce musí mít na novém poli **vlastní přímý dohled**, byl nesprávný. Následná kontrola EN binárky ukázala:

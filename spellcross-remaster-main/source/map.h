@@ -260,6 +260,10 @@ typedef struct{
 class SpellMap
 {
     friend struct SpellMapRestorationTestAccess;
+    friend struct TacticalReplayAccess;
+    // Diagnostic-only state, never serialized and disabled in normal play.
+    bool m_headless_replay = false;
+    unsigned m_replay_reaction_started = 0;
 public:
 	enum class GameDifficulty : int
 	{

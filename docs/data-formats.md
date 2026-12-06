@@ -25,7 +25,7 @@ flowchart TD
 | `*.LZ`, `*.LZ0` | `LZWexpand::Decode` in `source/LZ_spell.cpp`, called through `FSarchive` for selected options. |
 | `UNITS.FSU` and `units.fsa` | `FSUarchive::FSUarchive/LoadResource/LoadAuxData` in `source/fsu_archive.cpp`, instantiated by `SpellData`. |
 | `JEDNOTKY.DEF` | `SpellUnits::SpellUnits` and `SpellUnitRec` in `source/spell_units.cpp/.h`; record layout also distinguishes retail CZ/EN editions. |
-| Tactical `*.DTA` | `SpellMap::Load/SaveDTA` in `source/map.cpp`; grid, terrain and layers. |
+| Tactical `*.DTA` | `SpellMap::Load/SaveDTA` in `source/tactical/map_io.cpp`; grid, terrain and layers. |
 | Tactical `*.DEF` | `SpellDEF` in `source/spellcross.cpp` and `SpellMapEvents::AddMissionObjective/AddSpecialEvent` in `spell_map_event.cpp`; mission directives and triggers. `SpellMap::SaveDEF` is the writer. |
 | `LEVEL_XX.DEF` | `LevelLoader::LoadLevelDef` in `source/level.cpp`; `LevelData` / `LevelMission` / `LevelEvent` in `level.h`. Unrecognized commands are recorded in `unknown_lines`. |
 | `LEVEL_XX.LZ`, `HMLA__XX.LZ`, `LEVEL_XX.CLK`, `*.PAL` | `StrategicOriginalRenderer::RenderStrategicMap/DecodeClk/BuildPalette` in `strategic_original_renderer.cpp`. |
@@ -39,11 +39,11 @@ flowchart TD
 
 `StrategicLevelFrame` (`source/forms/form_level.h/.cpp`) owns persistent territory ownership, missions, economy, research, commanders, formations, unit cooldowns and statistics. `LevelData::PlayerUnitAdd` carries a company's `strategic_uid`, temporary flag, experience and formation/commander-host metadata to `SpellMap`. A tactical `MapUnit::id`, a unit type `type_id` and a persistent strategic `uid` are **not interchangeable**.
 
-Campaign saving uses `StrategicLevelFrame::SaveStrategicGameToPath`, `SaveStrategicState` and `SaveStrategicStateFile` in `forms/form_level.cpp`. Player `slot_YY.json` files are in global `save/strategic/`. Internal per-chapter `level_XX/autosave.json` files remain for transfer; `GetStrategicSaveSlotPath` non-destructively migrates old chapter-specific slots. The retail `BIG_MAP.SAV` importer (`LoadOriginalBigMapSaveFromPath`) is a different binary compatibility path.
+Campaign saving uses `StrategicLevelFrame::SaveStrategicGameToPath`, `SaveStrategicState` and `SaveStrategicStateFile` in `forms/strategic/level_save.cpp`. Player `slot_YY.json` files are in global `save/strategic/`. Internal per-chapter `level_XX/autosave.json` files remain for transfer; `GetStrategicSaveSlotPath` non-destructively migrates old chapter-specific slots. The retail `BIG_MAP.SAV` importer (`LoadOriginalBigMapSaveFromPath`) is a different binary compatibility path.
 
 ## Tactical .scsave is not JSON
 
-`SpellMap::SaveGameStateToFile` in `map.cpp` writes a JSON-like header and then `--PAYLOAD--` followed by versioned binary state. Currently the header declares `"format": "spellcross_map_editor_save"` and `"version": 9`; the binary magic is `0x56435353` (`SSCV`) and payload version is 9. Version 9 adds one healing-state byte after freeze turns in each live/event unit; older versions default to not healing. Numbered-group fields retain their v8 layout. `SpellMap::LoadGameStateFromFile` reads both parts and can resolve legacy absolute map paths by basename.
+`SpellMap::SaveGameStateToFile` in `tactical/map_save.cpp` writes a JSON-like header and then `--PAYLOAD--` followed by versioned binary state. Currently the header declares `"format": "spellcross_map_editor_save"` and `"version": 9`; the binary magic is `0x56435353` (`SSCV`) and payload version is 9. Version 9 adds one healing-state byte after freeze turns in each live/event unit; older versions default to not healing. Numbered-group fields retain their v8 layout. `SpellMap::LoadGameStateFromFile` reads both parts and can resolve legacy absolute map paths by basename.
 
 `MainFrame::SaveTacticalGameWithCampaignContext` appends a campaign snapshot (level definition, current territory/mission, strategic JSON, loss accounting and company UIDs). `LoadTacticalGameWithCampaignContext` restores it, preventing a resumed battle from binding to the wrong campaign. `MainFrame::SaveContinueGame` writes a temporary file then atomically replaces the Continue snapshot using `MoveFileExW`; `LoadContinueGame` chooses strategic versus tactical load from the header.
 

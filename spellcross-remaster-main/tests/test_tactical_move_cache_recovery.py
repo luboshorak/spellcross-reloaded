@@ -17,9 +17,11 @@ range. Regression for intermittent 'MOVEMENT MODE but Hummer won't move'.
 """
 from pathlib import Path
 import unittest
+from source_scope import definition
 
 SOURCE = Path(__file__).resolve().parents[1] / "source"
 MAP = (SOURCE / "map.cpp").read_text(encoding="utf-8")
+RENDER = (SOURCE / "tactical/map_render.cpp").read_text(encoding="utf-8")
 HEADER = (SOURCE / "map.h").read_text(encoding="utf-8")
 MAIN = (SOURCE / "main.cpp").read_text(encoding="utf-8")
 GRAPHICS = (SOURCE / "spellcross.cpp").read_text(encoding="utf-8")
@@ -27,29 +29,25 @@ GRAPHICS = (SOURCE / "spellcross.cpp").read_text(encoding="utf-8")
 
 class TacticalMoveCacheRecovery(unittest.TestCase):
     def test_result_owner_is_published_atomically_with_range(self):
-        worker = MAP.split("void SpellMap::MoveRange::Worker()", 1)[1].split(
-            "// set default", 1
-        )[0]
+        worker = definition("void SpellMap::MoveRange::Worker()")
         self.assertGreaterEqual(worker.count("completed_range_unit = unit;"), 2)
         self.assertIn("MapUnit* completed_range_unit = nullptr", HEADER)
-        cache = MAP.split("int SpellMap::MoveRange::GetCachedMoveAP(", 1)[1].split(
-            "AStarNode::AStarNode()", 1
-        )[0]
+        cache = definition("int SpellMap::MoveRange::GetCachedMoveAP(")
         self.assertIn("std::lock_guard<std::mutex> guard(result_lock)", cache)
         self.assertIn("completed_range_unit != unit", cache)
 
     def test_action_points_and_position_invalidate_previous_move_range(self):
-        worker = MAP.split("void SpellMap::MoveRange::Worker()", 1)[1].split(
-            "// set default", 1
-        )[0]
+        worker = definition("void SpellMap::MoveRange::Worker()")
         self.assertIn("const int range_ap = unit->action_points;", worker)
         self.assertIn("const MapXY range_pos = unit->coor;", worker)
         self.assertEqual(worker.count("completed_range_ap = range_ap;"), 2)
         self.assertEqual(worker.count("completed_range_pos = range_pos;"), 2)
-        self.assertIn("completed_range_ap == unit->action_points", MAP)
-        self.assertIn("completed_range_pos.x == unit->coor.x", MAP)
-        self.assertIn("completed_range_pos.y == unit->coor.y", MAP)
-        self.assertIn("return HasCachedMoveRangeLocked(unit);", MAP)
+        valid = definition("bool SpellMap::MoveRange::HasCachedMoveRangeLocked(")
+        self.assertIn("completed_range_ap == unit->action_points", valid)
+        self.assertIn("completed_range_pos.x == unit->coor.x", valid)
+        self.assertIn("completed_range_pos.y == unit->coor.y", valid)
+        self.assertIn("return HasCachedMoveRangeLocked(unit);",
+                      definition("bool SpellMap::MoveRange::HasCachedMoveRange("))
 
     def test_rmb_and_space_rebuild_stale_range_for_visual_preview(self):
         temporary = MAP.split("int SpellMap::BeginTemporaryUnitRangeViewMode(", 1)[1].split(
@@ -71,13 +69,11 @@ class TacticalMoveCacheRecovery(unittest.TestCase):
         self.assertIn("bool RefreshSelectedMovePreview();", HEADER)
 
     def test_move_overlay_does_not_show_other_unit_range(self):
-        render = MAP.split("int SpellMap::Render(", 1)[1].split(
+        render = RENDER.split("int SpellMap::Render(", 1)[1].split(
             "// render unit", 1
         )[0]
         self.assertIn("m_render_move_range_current = unit_range->HasCachedMoveRangeLocked(unit_selection)", render)
-        palette = MAP.split("uint8_t* SpellMap::GetUnitRangeFilter(", 1)[1].split(
-            "// set map view mode", 1
-        )[0]
+        palette = RENDER.split("uint8_t* SpellMap::GetUnitRangeFilter(", 1)[1].split("\n}", 1)[0]
         self.assertIn("viewingUnitMoveRange() && m_render_move_range_current", palette)
 
     def test_preview_cursor_requires_current_range_owner(self):
@@ -102,8 +98,10 @@ class TacticalMoveCacheRecovery(unittest.TestCase):
         )[0]
         self.assertIn("bool IsRangePending(const MapUnit* unit);", HEADER)
         self.assertIn("MapUnit* requested_range_unit = nullptr", HEADER)
-        self.assertIn("requested_range_unit = unit;", MAP)
-        self.assertIn("requested_range_unit == unit", MAP)
+        self.assertIn("requested_range_unit = unit;",
+                      definition("void SpellMap::MoveRange::FindRange("))
+        self.assertIn("requested_range_unit == unit",
+                      definition("bool SpellMap::MoveRange::IsRangePending("))
         self.assertIn("!unit_range->IsRangePending(unit_selection)", options)
         self.assertIn("g_move_range_dirty_for == unit_selection", options)
         self.assertLess(options.index("!unit_range->IsRangePending(unit_selection)"),
@@ -131,7 +129,7 @@ class TacticalMoveCacheRecovery(unittest.TestCase):
         # A previous enemy/panic/reaction calculation can replace the only
         # MoveRange result without changing the selected unit. Refresh before
         # taking Render's map and result locks, never under them.
-        render = MAP.split("int SpellMap::Render(wxBitmap", 1)[1].split(
+        render = RENDER.split("int SpellMap::Render(wxBitmap", 1)[1].split(
             "// find selection tiles", 1
         )[0]
         self.assertIn("viewingUnitMoveRange()", render)
@@ -139,7 +137,7 @@ class TacticalMoveCacheRecovery(unittest.TestCase):
         self.assertIn("!enemy_turn_running", render)
         self.assertLess(render.index("RefreshSelectedMovePreview();"),
                         render.index("LockMap();") if "LockMap();" in render else 999999)
-        rendered = MAP.split("int SpellMap::Render(wxBitmap", 1)[1].split(
+        rendered = RENDER.split("int SpellMap::Render(wxBitmap", 1)[1].split(
             "// The shared worker can last have published", 1
         )[0]
         self.assertLess(rendered.index("RefreshSelectedMovePreview();"),

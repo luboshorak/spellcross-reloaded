@@ -20,6 +20,7 @@ No commercial game files or third-party packages are needed.
 from pathlib import Path
 import re
 import unittest
+from source_scope import strategic_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCALES = ROOT / "locales"
@@ -27,7 +28,7 @@ SOURCES = [
     ROOT / "source" / "game_controls.h",
     ROOT / "source" / "main.cpp",
     ROOT / "source" / "forms" / "form_about.cpp",
-    ROOT / "source" / "forms" / "form_level.cpp",
+    *strategic_sources(ROOT / "source"),
     ROOT / "source" / "forms" / "form_mmenu.cpp",
 ]
 CALL = re.compile(r'spellcross_ui_locale::Tr\(\s*"([^"]+)"')
@@ -82,7 +83,8 @@ class LocalizationCatalogTests(unittest.TestCase):
             self.assertIn("Divac1", entries["about.special_thanks_divac1"])
 
     def test_native_buy_screen_uses_translations(self):
-        source = (ROOT / "source" / "forms" / "form_level.cpp").read_text(encoding="utf-8")
+        sources = [(ROOT / "source" / "forms" / name).read_text(encoding="utf-8")
+                   for name in ("form_level.cpp", "strategic/level_buy.cpp", "strategic/level_original_render.cpp")]
         for key in (
             "buy.category.infantry",
             "buy.category.tanks",
@@ -96,13 +98,16 @@ class LocalizationCatalogTests(unittest.TestCase):
             "buy.stats.defense",
             "buy.stats.sight",
         ):
-            self.assertIn(f'spellcross_ui_locale::Tr("{key}"', source)
-        self.assertIn("LocalizedOriginalRankAbbrev(m_spellData, commander.rank)", source)
-        self.assertNotIn('L"Koupit"', source)
-        self.assertNotIn(r'L"P\u011Bchota"', source)
+            self.assertTrue(any(f'spellcross_ui_locale::Tr("{key}"' in source for source in sources), key)
+        self.assertTrue(any("LocalizedOriginalRankAbbrev(m_spellData, commander.rank)" in source
+                            for source in sources))
+        for source in sources:
+            self.assertNotIn('L"Koupit"', source)
+            self.assertNotIn(r'L"P\u011Bchota"', source)
 
     def test_generated_strategy_dialogs_follow_selected_language(self):
-        source = (ROOT / "source" / "forms" / "form_level.cpp").read_text(encoding="utf-8")
+        sources = [path.read_text(encoding="utf-8-sig")
+                   for path in strategic_sources(ROOT / "source")]
         for key in (
             "strategic.research_without_project.allocated",
             "strategic.research_without_project.lost",
@@ -122,11 +127,13 @@ class LocalizationCatalogTests(unittest.TestCase):
             "strategic.commander_arrived.message",
             "strategic.commander_arrived.title",
         ):
-            self.assertIn(f'spellcross_ui_locale::Tr("{key}"', source)
-        self.assertNotIn('L"Máte přidělené body do výzkumu', source)
-        self.assertNotIn('L"Zrušit úpravy objednané', source)
-        self.assertNotIn('ShowThemedMessage("No units selected for mission.', source)
-        self.assertNotIn('ShowThemedMessage(L"Nov\\u00FD d\\u016Fstojn\\u00EDk', source)
+            self.assertTrue(any(f'spellcross_ui_locale::Tr("{key}"' in source
+                                for source in sources), key)
+        for source in sources:
+            self.assertNotIn('L"Máte přidělené body do výzkumu', source)
+            self.assertNotIn('L"Zrušit úpravy objednané', source)
+            self.assertNotIn('ShowThemedMessage("No units selected for mission.', source)
+            self.assertNotIn('ShowThemedMessage(L"Nov\\u00FD d\\u016Fstojn\\u00EDk', source)
 
     def test_menu_fallbacks_use_real_cpp_tab_escapes(self):
         source = (ROOT / "source" / "main.cpp").read_text(encoding="utf-8")
@@ -191,8 +198,9 @@ class LocalizationCatalogTests(unittest.TestCase):
         self.assertEqual(source.count('english ? "Briefing" : "Instrukce", false, false'), 4)
         self.assertEqual(source.count('english ? "Counter-Attack Briefing" : "Instrukce k obraně", false, false'), 4)
         self.assertNotIn('info << (english ? "*** COUNTER-ATTACK', source)
-        self.assertIn('text.Replace("\\r\\n", "\\n");', source)
-        self.assertIn('text.Replace("\\r", "\\n");', source)
+        graphics = (ROOT / "source" / "forms" / "strategic" / "level_original_graphics.cpp").read_text(encoding="utf-8")
+        self.assertIn('text.Replace("\\r\\n", "\\n");', graphics)
+        self.assertIn('text.Replace("\\r", "\\n");', graphics)
 
     def test_retail_name_origin_is_reported_not_guessed(self):
         loader = (ROOT / "source" / "forms" / "form_loader.cpp").read_text(encoding="utf-8")
@@ -268,22 +276,26 @@ class LocalizationCatalogTests(unittest.TestCase):
     def test_original_rank_names_are_full_and_short_pairs(self):
         source = (ROOT / "source" / "forms" / "form_level.cpp").read_text(encoding="utf-8")
         self.assertIn('RetailOriginalText(data, "HODNOSTI", static_cast<size_t>(rank * 2 + 1)', source)
-        self.assertIn('RetailOriginalText(m_spellData, "HODNOSTI",', source)
-        self.assertIn("static_cast<size_t>(rank * 2)", source)
-        self.assertIn("return LocalizedOriginalRankAbbrev(m_spellData, rank)", source)
+        render = (ROOT / "source" / "forms" / "strategic" / "level_original_render.cpp").read_text(encoding="utf-8")
+        self.assertIn('RetailOriginalText(m_spellData, "HODNOSTI",', render)
+        self.assertIn("static_cast<size_t>(rank * 2)", render)
+        buy = (ROOT / "source" / "forms" / "strategic" / "level_buy.cpp").read_text(encoding="utf-8")
+        self.assertIn("return LocalizedOriginalRankAbbrev(m_spellData, rank)", buy)
 
     def test_research_upgrades_and_objects_do_not_prefer_stale_czech_sources(self):
         engine = (ROOT / "source" / "spellcross.cpp").read_text(encoding="utf-8")
-        ui = (ROOT / "source" / "forms" / "form_level.cpp").read_text(encoding="utf-8")
+        sources = [path.read_text(encoding="utf-8-sig")
+                   for path in strategic_sources(ROOT / "source")]
         for group in ("MURY", "MOSTY", "SPECOBJ"):
             self.assertIn('applyObjectNames("' + group + '"', engine)
-        self.assertIn('GetOriginalText("RESEARCH"', ui)
-        self.assertIn('GetOriginalText("UPGRADES"', ui)
-        self.assertNotIn('for (const char* name : { "RESEARCH.CZ", "RESEARCH.ENG" })', ui)
-        self.assertNotIn('for (const char* titleFile : { "UPGRADES.CZ", "UPGRADES.ENG" })', ui)
+        for group in ("RESEARCH", "UPGRADES"):
+            self.assertTrue(any(f'GetOriginalText("{group}"' in ui for ui in sources), group)
+        for ui in sources:
+            self.assertNotIn('for (const char* name : { "RESEARCH.CZ", "RESEARCH.ENG" })', ui)
+            self.assertNotIn('for (const char* titleFile : { "UPGRADES.CZ", "UPGRADES.ENG" })', ui)
 
     def test_original_strategic_screen_uses_retail_labels(self):
-        ui = (ROOT / "source" / "forms" / "form_level.cpp").read_text(encoding="utf-8")
+        ui = (ROOT / "source" / "forms" / "strategic" / "level_original_render.cpp").read_text(encoding="utf-8")
         for group in ("BIG_MAP", "BUTTONS", "OTHER", "INFOTEXT"):
             self.assertIn('RetailOriginalText(m_spellData, "' + group + '"', ui)
 

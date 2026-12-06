@@ -18,6 +18,7 @@ These regressions check wiring, not Windows runtime graphics and save loading.
 """
 from pathlib import Path
 import unittest
+from source_scope import definition, strategic_sources
 
 ROOT = Path(__file__).resolve().parents[1] / "source"
 MAIN = (ROOT / "main.cpp").read_text(encoding="utf-8")
@@ -27,12 +28,14 @@ LEVEL = (ROOT / "forms/form_level.cpp").read_text(encoding="utf-8")
 
 class ReportedIssues161164Tests(unittest.TestCase):
     def test_161_off_selection_takeoff_runs_and_group_waits(self):
-        self.assertIn("spellcross_tactical::PendingUnitAnimation pending{", MAP)
-        self.assertIn("spellcross_tactical::ShouldAdvanceBackgroundAnimation(pending)", MAP)
-        self.assertIn("spellcross_tactical::WaitForGroupMemberActions(", MAP)
+        tick = definition("int SpellMap::Tick()")
+        self.assertIn("spellcross_tactical::PendingUnitAnimation pending{", tick)
+        self.assertIn("spellcross_tactical::ShouldAdvanceBackgroundAnimation(pending)", tick)
+        self.assertIn("spellcross_tactical::WaitForGroupMemberActions(",
+                      definition("bool SpellMap::StartNextGroupMove("))
         self.assertLess(
-            MAP.index("spellcross_tactical::ShouldAdvanceBackgroundAnimation(pending)"),
-            MAP.index("if (!unit)", MAP.index("// Tactical actions belong to their original owner")),
+            tick.index("spellcross_tactical::ShouldAdvanceBackgroundAnimation(pending)"),
+            tick.index("if (!unit)", tick.index("// Tactical actions belong to their original owner")),
         )
 
     def test_162_video_blocks_tactical_tick(self):
@@ -55,7 +58,7 @@ class ReportedIssues161164Tests(unittest.TestCase):
         self.assertIn("spell_map->start = spell_map->counter_attack_post_player;", generated)
 
     def test_164_projectile_stays_owned_after_selection_change(self):
-        tick = MAP.split("int SpellMap::Tick()", 1)[1]
+        tick = definition("int SpellMap::Tick()")
         self.assertIn("owner->attack_target != nullptr", tick)
         self.assertIn("owner->attack_target_obj.IsSelected()", tick)
         self.assertIn("unit = owner;", tick)
@@ -64,29 +67,21 @@ class ReportedIssues161164Tests(unittest.TestCase):
     def test_164_rapid_fire_never_replaces_an_inflight_projectile(self):
         # Repeated clicks while SHOT/FLIGHT/HIT is active must not reset
         # the pending attack's target, animation, or already-spent AP.
-        player_attack = MAP.split("int SpellMap::Attack(MapXY pos, int prefer_air)", 1)[1].split(
-            "// Find the live, controllable Alliance unit", 1
-        )[0]
+        player_attack = definition("int SpellMap::Attack(")
         self.assertLess(
             player_attack.index("IsUnitBusy(GetSelectedUnit())"),
             player_attack.index("unit->attack_target = NULL;"),
         )
 
-        ai_attack = MAP.split("bool SpellMap::StartAttack_NoHUD(", 1)[1].split(
-            "// DOS helper used by morale shock routines", 1
-        )[0]
+        ai_attack = definition("bool SpellMap::StartAttack_NoHUD(")
         self.assertLess(
             ai_attack.index("IsUnitBusy(attacker)"),
             ai_attack.index("attacker->attack_target = NULL;"),
         )
 
         # Keep the cursor and actual command in agreement while busy.
-        target_checks = MAP.split("int SpellMap::CanUnitAttack(MapUnit* target)", 1)[1].split(
-            "// can selected unit attack land unit", 1
-        )[0]
-        object_checks = MAP.split("int SpellMap::CanUnitAttackObject(MapXY pos)", 1)[1].split(
-            "\n}\n", 1
-        )[0]
+        target_checks = definition("int SpellMap::CanUnitAttack(")
+        object_checks = definition("int SpellMap::CanUnitAttackObject(")
         self.assertIn("IsUnitBusy(attacker)", target_checks)
         self.assertIn("IsUnitBusy(unit)", object_checks)
 
@@ -104,11 +99,13 @@ class ReportedIssues161164Tests(unittest.TestCase):
 
 
     def test_156_duplicate_officers_are_normalized_before_hierarchy_restore(self):
-        self.assertIn("void StrategicLevelFrame::NormalizeCommanderIdentities()", LEVEL)
-        self.assertIn("spellcross_strategy::EnsureUniqueCommanderUids(", LEVEL)
-        self.assertIn("std::unordered_set<uint32_t> restoredCommanderIds;", LEVEL)
-        self.assertIn("restoredCommanderIds.insert(c->uid).second", LEVEL)
-        self.assertGreaterEqual(LEVEL.count("NormalizeCommanderIdentities();"), 5)
+        normalize = definition("void StrategicLevelFrame::NormalizeCommanderIdentities()", strategic_sources())
+        self.assertIn("spellcross_strategy::EnsureUniqueCommanderUids(", normalize)
+        restore = definition("void StrategicLevelFrame::RestoreHierarchyAssignments(", strategic_sources())
+        self.assertIn("std::unordered_set<uint32_t> restoredCommanderIds;", restore)
+        self.assertIn("restoredCommanderIds.insert(c->uid).second", restore)
+        self.assertGreaterEqual(sum(path.read_text(encoding="utf-8-sig").count("NormalizeCommanderIdentities();")
+                                    for path in strategic_sources()), 5)
 
 
 if __name__ == "__main__":

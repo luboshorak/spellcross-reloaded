@@ -20,9 +20,13 @@ with real CS/EN game data and a reproducible tactical save.
 """
 from pathlib import Path
 import unittest
+from source_scope import definition, strategic_sources
 
 ROOT = Path(__file__).resolve().parents[1] / "source"
 STRATEGY = (ROOT / "forms/form_level.cpp").read_text(encoding="utf-8")
+RENDER = (ROOT / "forms/strategic/level_original_render.cpp").read_text(encoding="utf-8")
+INPUT = (ROOT / "forms/strategic/level_original_input.cpp").read_text(encoding="utf-8")
+SAVE = (ROOT / "forms/strategic/level_save.cpp").read_text(encoding="utf-8")
 HEADER = (ROOT / "forms/form_level.h").read_text(encoding="utf-8")
 MAP = (ROOT / "map.cpp").read_text(encoding="utf-8")
 TEXT = (ROOT / "spell_texts.cpp").read_text(encoding="utf-8")
@@ -37,13 +41,13 @@ class ReportedIssuesRegression(unittest.TestCase):
         self.assertIn("for (const auto& path : archive_candidates)", VIDEO)
 
     def test_151_long_mission_briefing_has_independent_scroll_state(self):
-        render = STRATEGY.split(
+        render = RENDER.split(
             "// Territory briefing text in the original lower frame.", 1
         )[1].split("const int unitRowsY", 1)[0]
         self.assertIn("OriginalWrapText(font, briefing, 356, 4096)", render)
         self.assertIn("m_originalBriefingScroll", render)
         self.assertIn("firstLine + row", render)
-        wheel = STRATEGY.split("void StrategicLevelFrame::OnOriginalStrategicMouseWheel(", 1)[1].split(
+        wheel = INPUT.split("void StrategicLevelFrame::OnOriginalStrategicMouseWheel(", 1)[1].split(
             "void StrategicLevelFrame::OnOriginalStrategicMouseMove(", 1
         )[0]
         self.assertIn("m_originalBriefingScroll - steps * 3", wheel)
@@ -54,11 +58,9 @@ class ReportedIssuesRegression(unittest.TestCase):
 
     def test_148_commander_battles_are_persistent_and_rank_uses_retail_thresholds(self):
         self.assertIn("int battles_fought = 0;", HEADER)
-        self.assertIn('ParseJsonIntField(obj, "battles_fought", c.battles_fought)', STRATEGY)
-        self.assertGreaterEqual(STRATEGY.count('<< c.battles_fought << "}";'), 2)
-        battle = STRATEGY.split(
-            "StrategicLevelFrame::LossBlock StrategicLevelFrame::CollectAndApplyBattleResults(", 1
-        )[1].split("// Mission-created allied units", 1)[0]
+        self.assertIn('ParseJsonIntField(obj, "battles_fought", c.battles_fought)', SAVE)
+        self.assertGreaterEqual(SAVE.count('<< c.battles_fought << "}";'), 2)
+        battle = definition("StrategicLevelFrame::LossBlock StrategicLevelFrame::CollectAndApplyBattleResults(", strategic_sources()).split("// Mission-created allied units", 1)[0]
         self.assertIn("RemoveCommandersHostedByDeadUnits(deadStrategicUids);", battle)
         self.assertIn("deployedStrategicUids.count(slot.assigned_unit_uid)", battle)
         self.assertIn("returnedStrategicUids.count(slot.assigned_unit_uid)", battle)
@@ -67,19 +69,12 @@ class ReportedIssuesRegression(unittest.TestCase):
         self.assertIn("commander->battles_fought", battle)
         # Retail thresholds are cumulative. Promotions moved to a shared
         # calculator and happen after John's EndOK strategic XP is applied.
-        promotion = STRATEGY.split(
-            "void StrategicLevelFrame::ApplyCommanderRankPromotions()", 1
-        )[1].split(
-            "const StrategicLevelFrame::CommanderRankRec* StrategicLevelFrame::FindRankRec", 1
-        )[0]
+        promotion = definition("void StrategicLevelFrame::ApplyCommanderRankPromotions(",
+                               strategic_sources())
         rules = (ROOT / "strategic_commander_experience_rules.h").read_text(
             encoding="utf-8"
         )
-        result_handler = STRATEGY.split(
-            "void StrategicLevelFrame::HandleMissionResult(", 1
-        )[1].split(
-            "StrategicLevelFrame::LossBlock StrategicLevelFrame::CollectAndApplyBattleResults", 1
-        )[0]
+        result_handler = definition("void StrategicLevelFrame::HandleMissionResult(", strategic_sources())
         self.assertIn("spellcross_strategy::CommanderRankForBattles(", promotion)
         self.assertIn("commander.battles_fought, m_player.rank, m_ranks", promotion)
         self.assertIn("record.actions_required", rules)

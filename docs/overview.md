@@ -10,7 +10,7 @@
 
 | Location | Role | Principal entry |
 | --- | --- | --- |
-| `spellcross-remaster-main/source/` | C++17 wxWidgets Windows game, shared asset/model/renderer code | `wxIMPLEMENT_APP(MyApp)`, `MyApp::OnInit` in `main.cpp` |
+| `spellcross-remaster-main/source/` | C++23 wxWidgets Windows game, shared asset/model/renderer code | `wxIMPLEMENT_APP(MyApp)`, `MyApp::OnInit` in `main.cpp` |
 | `spellcross-remaster-main/data/` | Source-bundled auxiliary assets, units metadata, menu images, fallback-video manifest | `SpellData` and `packaging/Build-CombinedRelease.ps1` |
 | `spellcross-remaster-main/locales/` | Reloaded-authored UI translations only | `spellcross_ui_locale::Tr` in `source/spell_ui_locale.h` |
 | `spellcross-remaster-main/tests/` | Python source-level checks and C++ isolated/integration tests | `.github/workflows/*.yml` |
@@ -29,7 +29,7 @@ The source-root folder name is historical; it must not be mistaken for the stand
 | --- | --- |
 | **Strategic chapter / level** | A `LEVEL_XX.DEF` campaign description parsed by `LevelLoader::LoadLevelDef` (`source/level.cpp`). |
 | **Territory** | A chapter sector represented by `LevelTerritory` (`source/level.h`); may have missions, revenue, timers and ownership. |
-| **Tactical map** | A tile battlefield loaded by `SpellMap::Load` (`source/map.cpp`), with `.DTA` terrain and `.DEF` mission directives. |
+| **Tactical map** | A tile battlefield loaded by `SpellMap::Load` (`source/tactical/map_io.cpp`), with `.DTA` terrain and `.DEF` mission directives. |
 | **Company / unit instance** | A deployed unit with mutable health, AP, identity and combat state (`MapUnit` in `source/spell_units.h`). |
 | **Unit type** | Static prototype parsed from `JEDNOTKY.DEF` by `SpellUnits` (`source/spell_units.cpp`); see `SpellUnitRec`. |
 | **Strategic UID** | Stable identity passed in `LevelData::PlayerUnitAdd::strategic_uid` from persistent roster to tactical context; distinct from local tactical `MapUnit::id`. |

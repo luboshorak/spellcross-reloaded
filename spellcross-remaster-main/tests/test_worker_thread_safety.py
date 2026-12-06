@@ -16,10 +16,12 @@
 from pathlib import Path
 import re
 import unittest
+from source_scope import definition
 
 ROOT = Path(__file__).resolve().parents[1] / "source"
 HEADER = (ROOT / "map.h").read_text(encoding="utf-8")
 CODE = (ROOT / "map.cpp").read_text(encoding="utf-8")
+SAVE = (ROOT / "tactical/map_save.cpp").read_text(encoding="utf-8")
 EVENTS = (ROOT / "spell_map_event.cpp").read_text(encoding="utf-8")
 EVENT_HEADER = (ROOT / "spell_map_event.h").read_text(encoding="utf-8")
 
@@ -33,9 +35,7 @@ class WorkerSafetyContract(unittest.TestCase):
     def test_control_fields_initialized_before_threads_start(self):
         for klass in ("MoveRange", "ViewRange"):
             with self.subTest(klass=klass):
-                start = CODE.index(f"SpellMap::{klass}::{klass}(SpellMap* map)")
-                end = CODE.index(f"SpellMap::{klass}::~{klass}()", start)
-                ctor = CODE[start:end]
+                ctor = definition(f"SpellMap::{klass}::{klass}(SpellMap* map)")
                 self.assertRegex(ctor, re.compile(
                     rf"is_halted\s*=\s*true;\s*was_halted\s*=\s*1;\s*"
                     rf"thread\s*=\s*new std::thread\(&SpellMap::{klass}::Worker", re.S))
@@ -45,12 +45,8 @@ class WorkerSafetyContract(unittest.TestCase):
         # Create() already resumes them; the ordinary Load() path must too.
         # Without this, a fresh battle keeps MOVE previews empty for ALL
         # companies, while restoring a .scsave may appear to fix the problem.
-        create = CODE.split("int SpellMap::Create(", 1)[1].split(
-            "// Load MAP from file", 1
-        )[0]
-        load = CODE.split("int SpellMap::Load(wstring& path", 1)[1].split(
-            "void SpellMap::RelinkUnit(", 1
-        )[0]
+        create = definition("int SpellMap::Create(")
+        load = definition("int SpellMap::Load(")
         for name, body in (("Create", create), ("Load", load)):
             with self.subTest(name=name):
                 self.assertIn("unit_view = new ViewRange(this);", body)
@@ -65,13 +61,11 @@ class WorkerSafetyContract(unittest.TestCase):
         # SetGameMode(1), SortUnits() and Saves::SaveInitial() use paired
         # Halt()/Resume(false). None of them can unpause an already halted
         # constructor; only Load()'s explicit Resume(true) can do that.
-        load = CODE.split("int SpellMap::Load(wstring& path", 1)[1].split(
-            "void SpellMap::RelinkUnit(", 1
-        )[0]
+        load = definition("int SpellMap::Load(")
         game = CODE.split("int SpellMap::SetGameMode(", 1)[1].split(
             "// game mode", 1
         )[0]
-        save = CODE.split("int SpellMap::Saves::Save(", 1)[1].split(
+        save = SAVE.split("int SpellMap::Saves::Save(", 1)[1].split(
             "// load save position", 1
         )[0]
         self.assertIn("ResumeUnitRanging(true);", load)
@@ -79,17 +73,21 @@ class WorkerSafetyContract(unittest.TestCase):
         self.assertIn("map->ResumeUnitRanging(false);", save)
 
     def test_nested_halts_do_not_collapse_to_a_boolean(self):
-        self.assertNotIn("was_halted = is_halted;", CODE)
-        self.assertGreaterEqual(CODE.count("is_halted = was_halted > 0;"), 2)
+        for klass, signature in (("MoveRange", "void"), ("ViewRange", "bool")):
+            with self.subTest(klass=klass):
+                halt = definition(f"{signature} SpellMap::{klass}::Halt(")
+                resume = definition(f"void SpellMap::{klass}::Resume(")
+                self.assertNotIn("was_halted = is_halted;", halt)
+                self.assertNotIn("was_halted = is_halted;", resume)
+                self.assertGreaterEqual(halt.count("is_halted = was_halted > 0;") +
+                                        resume.count("is_halted = was_halted > 0;"), 1)
 
     def test_paused_worker_recovers_during_safe_player_preview(self):
         # A worker can also be left paused by an interrupted runtime path
         # after many turns; detect that rather than silently showing dark
         # MOVEMENT MODE for every company.
         self.assertIn("bool IsPaused() const;", HEADER)
-        paused = CODE.split("bool SpellMap::MoveRange::IsPaused() const", 1)[1].split(
-            "AStarNode::AStarNode()", 1
-        )[0]
+        paused = definition("bool SpellMap::MoveRange::IsPaused() const")
         self.assertIn("is_halted.load(std::memory_order_acquire)", paused)
         preview = CODE.split("bool SpellMap::RefreshSelectedMovePreview()", 1)[1].split(
             "// check if unit can move", 1
@@ -108,13 +106,11 @@ class WorkerSafetyContract(unittest.TestCase):
         self.assertIn("RefreshSelectedMovePreview();", options)
 
     def test_queue_inspection_uses_control_lock(self):
-        start = CODE.index("int SpellMap::ViewRange::isIdle()")
-        end = CODE.index("int SpellMap::ViewRange::WaitIdle()", start)
-        self.assertIn("std::lock_guard<std::mutex> guard(ctrl_lock)", CODE[start:end])
+        self.assertIn("std::lock_guard<std::mutex> guard(ctrl_lock)",
+                      definition("int SpellMap::ViewRange::isIdle()"))
 
-        start = CODE.index("void SpellMap::MoveRange::WaitIdle()")
-        end = CODE.index("void SpellMap::MoveRange::ResultLock(", start)
-        self.assertIn("std::lock_guard<std::mutex> guard(ctrl_lock)", CODE[start:end])
+        self.assertIn("std::lock_guard<std::mutex> guard(ctrl_lock)",
+                      definition("void SpellMap::MoveRange::WaitIdle()"))
 
     def test_deployment_unit_addition_uses_safe_range_worker_lock_order(self):
         # Deployment calls AddUnit() repeatedly on the UI thread while the
@@ -136,7 +132,7 @@ class WorkerSafetyContract(unittest.TestCase):
                 self.assertLess(add.index(previous), add.index(following))
 
     def test_tactical_save_restoration_does_not_recursively_lock_map(self):
-        restore = CODE.split("int SpellMap::Saves::Load(", 1)[1].split(
+        restore = SAVE.split("int SpellMap::Saves::Load(", 1)[1].split(
             "// save initial state", 1
         )[0]
         self.assertLess(restore.index("map->HaltUnitRanging(true);"),
@@ -148,7 +144,7 @@ class WorkerSafetyContract(unittest.TestCase):
         self.assertIn("map->RecalculateTacticalFormations();", restore)
 
     def test_initial_snapshot_does_not_reenter_map_lock_via_events(self):
-        save = CODE.split("int SpellMap::Saves::Save(", 1)[1].split(
+        save = SAVE.split("int SpellMap::Saves::Save(", 1)[1].split(
             "// load save position", 1
         )[0]
         self.assertLess(save.index("map->HaltUnitRanging(true);"),
@@ -159,7 +155,7 @@ class WorkerSafetyContract(unittest.TestCase):
                         save.index("map->ResumeUnitRanging(false);"))
 
     def test_restore_events_do_not_reenter_map_lock(self):
-        restore = CODE.split("int SpellMap::Saves::Load(", 1)[1].split(
+        restore = SAVE.split("int SpellMap::Saves::Load(", 1)[1].split(
             "// save initial state", 1
         )[0]
         for safe, unsafe in (
@@ -200,8 +196,8 @@ class WorkerSafetyContract(unittest.TestCase):
         self.assertIn("map->events->RelinkUnitsAlreadyLocked();", unit_add)
 
     def test_tactical_load_logs_stage_boundaries(self):
-        body = CODE.split("int SpellMap::LoadGameStateFromFile(", 1)[1].split(
-            "SpellMap::~SpellMap()", 1
+        body = SAVE.split("int SpellMap::LoadGameStateFromFile(", 1)[1].split(
+            "// Map State Save", 1
         )[0]
         for stage in (
             "Tactical load stage: reloading base map",

@@ -20,26 +20,27 @@ not replace a Windows build or retail CZ/EN playthrough.
 from pathlib import Path
 import re
 import unittest
+from source_scope import definition, strategic_sources
 
 ROOT = Path(__file__).resolve().parents[1] / "source"
-STRATEGY = (ROOT / "forms" / "form_level.cpp").read_text(encoding="utf-8")
+STRATEGY = (ROOT / "forms" / "strategic" / "level_battle.cpp").read_text(encoding="utf-8")
 TACTICAL = (ROOT / "spell_units.cpp").read_text(encoding="utf-8")
 AFTERMATH = (ROOT / "strategic_battle_recovery_rules.h").read_text(encoding="utf-8")
 
 
 class ReportedIssues155157Tests(unittest.TestCase):
     def test_155_recovery_applies_to_both_existing_and_new_units(self):
-        self.assertIn('#include "../strategic_battle_recovery_rules.h"', STRATEGY)
-        results = STRATEGY.split("StrategicLevelFrame::LossBlock StrategicLevelFrame::CollectAndApplyBattleResults(", 1)[1]
+        self.assertIn('#include "../../strategic_battle_recovery_rules.h"', STRATEGY)
+        results = definition("StrategicLevelFrame::LossBlock StrategicLevelFrame::CollectAndApplyBattleResults(", strategic_sources())
         self.assertEqual(results.count("spellcross_strategy::RecoveredStrategicHealth("), 2)
         self.assertIn("survivor->wounded", results)
         self.assertIn("s->wounded", results)
         self.assertRegex(AFTERMATH, r"victory\s*\?\s*std::clamp\(wounded")
 
     def test_156_commander_label_cannot_resize_tree_nodes(self):
-        self.assertIn("wxST_ELLIPSIZE_END | wxST_NO_AUTORESIZE", STRATEGY)
-        label_method = STRATEGY.split("void StrategicLevelFrame::UpdateCommanderHierarchyLabel(", 1)[1].split(
-            "void StrategicLevelFrame::OnHierarchyTogglePage(", 1)[0]
+        self.assertIn("wxST_ELLIPSIZE_END | wxST_NO_AUTORESIZE",
+                      definition("wxPanel* StrategicLevelFrame::BuildHierarchySlot(", strategic_sources()))
+        label_method = definition("void StrategicLevelFrame::UpdateCommanderHierarchyLabel(", strategic_sources())
         self.assertNotIn('base += wxString::Format(" → %s"', label_method)
         self.assertIn("host.unit_uid = cs.assigned_unit_uid;", label_method)
         self.assertIn("cs.label->SetLabel(base);", label_method)

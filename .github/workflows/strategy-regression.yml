@@ -4,61 +4,13 @@ on:
     branches: [main]
   pull_request:
     paths:
-      - 'spellcross-remaster-main/source/startup_log.h'
-      - 'spellcross-remaster-main/source/spell_language.h'
-      - 'spellcross-remaster-main/source/spellcross.cpp'
-      - 'spellcross-remaster-main/source/spell_video.cpp'
-      - 'spellcross-remaster-main/source/spell_video.h'
-      - 'spellcross-remaster-main/source/can_video_decoder.h'
-      - 'spellcross-remaster-main/source/menu_video_names.h'
-      - 'spellcross-remaster-main/source/smacker_video_decoder.cpp'
-      - 'spellcross-remaster-main/source/smacker_video_decoder.h'
-      - 'spellcross-remaster-main/source/spellcross_map_editor.vcxproj'
+      # All current and future translation units and test fixtures.
+      - 'spellcross-remaster-main/source/**'
+      - 'spellcross-remaster-main/tests/**'
       - 'third_party/libsmacker/**'
-      - 'spellcross-remaster-main/source/forms/form_loader.cpp'
-      - 'spellcross-remaster-main/source/forms/form_video_box.cpp'
       - 'spellcross-remaster-main/locales/**'
-      - 'spellcross-remaster-main/source/level.cpp'
-      - 'spellcross-remaster-main/source/level.h'
-      - 'spellcross-remaster-main/source/strategic_countdown_rules.h'
-      - 'spellcross-remaster-main/source/strategic_unit_timer_rules.h'
-      - 'spellcross-remaster-main/source/unit_health_display.h'
-      - 'spellcross-remaster-main/source/tactical_healing_rules.h'
-      - 'spellcross-remaster-main/source/tactical_ai_target_rules.h'
-      - 'spellcross-remaster-main/source/tactical_movement_presentation.h'
-      - 'spellcross-remaster-main/source/forms/form_map_options.cpp'
-      - 'spellcross-remaster-main/source/forms/form_map_options.h'
-      - 'spellcross-remaster-main/source/map.cpp'
-      - 'spellcross-remaster-main/source/map.h'
-      - 'spellcross-remaster-main/source/spell_units.cpp'
-      - 'spellcross-remaster-main/source/strategic_campaign_unlock_rules.h'
-      - 'spellcross-remaster-main/source/strategic_mission_flow.h'
-      - 'spellcross-remaster-main/source/strategic_hierarchy_layout.h'
-      - 'spellcross-remaster-main/source/strategic_random_attack_rules.h'
-      - 'spellcross-remaster-main/source/strategic_battle_recovery_rules.h'
-      - 'spellcross-remaster-main/source/strategic_commander_uid_rules.h'
-      - 'spellcross-remaster-main/source/strategic_commander_experience_rules.h'
-      - 'spellcross-remaster-main/source/tactical_background_action_rules.h'
-      - 'spellcross-remaster-main/source/tactical_cursor_rules.h'
-      - 'spellcross-remaster-main/source/tactical_ai_group_rules.h'
-      - 'spellcross-remaster-main/source/tactical_navigation_rules.h'
-      - 'spellcross-remaster-main/source/spell_graphics.cpp'
-      - 'spellcross-remaster-main/source/spell_graphics.h'
-      - 'spellcross-remaster-main/source/tactical_reaction_fire_rules.h'
-      - 'spellcross-remaster-main/source/tactical_reaction_fire_mode.h'
-      - 'spellcross-remaster-main/source/strategic_generated_spawn_rules.h'
-      - 'spellcross-remaster-main/source/app_version.h'
-      - 'spellcross-remaster-main/source/app_identity.h'
-      - 'spellcross-remaster-main/source/resources.rc'
-      - 'spellcross-remaster-main/source/release_version_compare.h'
-      - 'spellcross-remaster-main/source/forms/form_about.cpp'
-      - 'spellcross-remaster-main/source/main.cpp'
-      - 'spellcross-remaster-main/source/game_autodeploy.h'
       - 'packaging/Build-CombinedRelease.ps1'
       - 'packaging/releases/**'
-      - 'spellcross-remaster-main/source/forms/form_level.cpp'
-      - 'spellcross-remaster-main/source/forms/form_level.h'
-      - 'spellcross-remaster-main/tests/**'
       - '.github/workflows/strategy-regression.yml'
   workflow_dispatch:
 
@@ -69,6 +21,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate source and localization invariants
         run: python3 -m unittest discover -s spellcross-remaster-main/tests -p 'test_*.py' -v
+      - name: Compile and exercise the production tactical RNG adapter
+        run: |
+          c++ -std=c++23 -O0 -g -Wall -Wextra -pedantic \
+            spellcross-remaster-main/tests/test_tactical_rng.cpp \
+            spellcross-remaster-main/source/tactical_rng.cpp \
+            -o /tmp/spellcross-tactical-rng-test
+          /tmp/spellcross-tactical-rng-test
       - name: Compile and test tactical movement presentation (#251)
         run: |
           c++ -std=c++23 -O0 -g -Wall -Wextra -pedantic \

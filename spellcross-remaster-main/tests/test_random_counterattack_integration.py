@@ -18,7 +18,8 @@ import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1] / "source"
-CPP = (ROOT / "forms" / "form_level.cpp").read_text(encoding="utf-8")
+CPP = (ROOT / "forms" / "strategic" / "level_campaign.cpp").read_text(encoding="utf-8")
+SAVE = (ROOT / "forms" / "strategic" / "level_save.cpp").read_text(encoding="utf-8")
 HEADER = (ROOT / "forms" / "form_level.h").read_text(encoding="utf-8")
 
 
@@ -38,10 +39,10 @@ class TestRandomCounterattackIntegration(unittest.TestCase):
         self.assertIn("FindCounterAttackFrontier(", scheduler)
 
     def test_old_saves_migrate_and_cooldown_round_trips(self):
-        self.assertIn('"last_enemy_attack_turn"', CPP)
-        self.assertIn("lastEnemyAttackTurn = turn;", CPP)
-        self.assertEqual(CPP.count("mfsv.lastEnemyAttackTurn = &m_lastEnemyAttackTurn;"), 2)
-        self.assertEqual(CPP.count("mflv.lastEnemyAttackTurn = &m_lastEnemyAttackTurn;"), 2)
+        self.assertIn('"last_enemy_attack_turn"', SAVE)
+        self.assertIn("lastEnemyAttackTurn = turn;", SAVE)
+        self.assertEqual(SAVE.count("mfsv.lastEnemyAttackTurn = &m_lastEnemyAttackTurn;"), 2)
+        self.assertEqual(SAVE.count("mflv.lastEnemyAttackTurn = &m_lastEnemyAttackTurn;"), 2)
         self.assertIn("m_lastEnemyAttackTurn = m_turn;", CPP)
         self.assertIn("int m_lastEnemyAttackTurn = 1;", HEADER)
 

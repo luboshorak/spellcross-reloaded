@@ -1096,5 +1096,4 @@ public:
 };
 // void StrategicLevelFrame::TryLoadBackground()
 
-static std::filesystem::path GetStrategicStatePath(const LevelData& level);
 

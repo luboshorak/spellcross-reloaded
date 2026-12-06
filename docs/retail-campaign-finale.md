@@ -1,5 +1,7 @@
 # Retail campaign ending (CZ and EN)
 
+Executable addresses in this dated note are **LE-VA**, not physical offsets. The CZ and EN locations refer to their respective executable mappings; the precise CZ patch/hash is not recorded here and must be recovered before assigning a version-specific address. See [address conventions](reverse-engineering-addresses.md).
+
 Original CZ executable (LE code object mapped at 0x10000):
 - 0x10CCE: terminal territory success sets state 7; 0x10F25..0x10F35: chapter 10 changes state to 5.
 - 0x110C1..0x11113: state 5 plays TITAN1.CAN, TITAN2.CAN, S_10.DP2 (+ S_10 audio), LOGO.CAN, CREDITS.DPK in this order.

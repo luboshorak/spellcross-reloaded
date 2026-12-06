@@ -21,15 +21,17 @@ assets or a running wxWidgets GUI.
 """
 from pathlib import Path
 import unittest
+from source_scope import definition
 
 BASE = Path(__file__).resolve().parents[1]
 CPP = (BASE / "source/map.cpp").read_text(encoding="utf-8")
+TURN = (BASE / "source/tactical/map_ai_turn.cpp").read_text(encoding="utf-8")
 HEADER = (BASE / "source/tactical_navigation_rules.h").read_text(encoding="utf-8")
 
 
 class OriginalTacticalNavigationWiring(unittest.TestCase):
     def test_retail_map_detection_not_grey_tile_percentage(self):
-        load = CPP.split("int SpellMap::Load(", 1)[1].split(
+        load = definition("int SpellMap::Load(").split(
             "//////////////\n\t///// L2", 1
         )[0]
         self.assertIn("IsOriginalMissionMapStem(", load)
@@ -37,11 +39,11 @@ class OriginalTacticalNavigationWiring(unittest.TestCase):
         self.assertNotIn("filler * 10", load)
 
     def test_both_path_search_and_move_preview_reject_outside(self):
-        self.assertGreaterEqual(CPP.count(
-            "map->IsTacticalMovementTile("), 3)
-        boundary = CPP.split(
-            "bool SpellMap::IsTacticalMovementTile(", 1
-        )[1].split("// init move range finder", 1)[0]
+        worker = definition("void SpellMap::MoveRange::Worker()")
+        path = definition("vector<AStarNode> SpellMap::MoveRange::FindPathInternal(")
+        self.assertGreaterEqual(worker.count("map->IsTacticalMovementTile(") +
+                                path.count("map->IsTacticalMovementTile("), 3)
+        boundary = definition("bool SpellMap::IsTacticalMovementTile(")
         self.assertIn("IsWithinRetailNavigationEnvelope(", boundary)
         for name in ("start", "escape", "target"):
             self.assertIn("explicitSquare(" + name + ")", boundary)
@@ -59,9 +61,7 @@ class OriginalTacticalNavigationWiring(unittest.TestCase):
             "// store new unit", 1
         )[0]
         self.assertIn("require_tactical_tile && !IsTacticalMovementTile(cand, true)", place)
-        mask = CPP.split("bool SpellMap::IsTacticalMovementTile(", 1)[1].split(
-            "// init move range finder", 1
-        )[0]
+        mask = definition("bool SpellMap::IsTacticalMovementTile(")
         self.assertIn("!game_mode && !enforce_combat_bounds", mask)
         self.assertIn("IsWithinRetailNavigationEnvelope(", mask)
 
@@ -71,14 +71,10 @@ class OriginalTacticalNavigationWiring(unittest.TestCase):
         )[0]
         self.assertIn("PlaceUnit(unit, isGameMode())", creator)
 
-        mission_start = CPP.split("int SpellMap::MissionStartEvent()", 1)[1].split(
-            "// execute list of given events", 1
-        )[0]
+        mission_start = definition("int SpellMap::MissionStartEvent()")
         self.assertIn("PlaceUnit(new_unit, true)", mission_start)
 
-        scripted_events = CPP.split("int SpellMap::ProcEventsList(", 1)[1].split(
-            "// get first event at cursor", 1
-        )[0]
+        scripted_events = definition("int SpellMap::ProcEventsList(")
         self.assertIn("PlaceUnit(new_unit, true)", scripted_events)
         self.assertIn("Scripted event spawn FAILED", scripted_events)
 
@@ -100,7 +96,7 @@ class OriginalTacticalNavigationWiring(unittest.TestCase):
         self.assertIn("y >= 8 && y < height - 14", HEADER)
 
     def test_original_magotar_decision_replaces_distance_constants(self):
-        code = CPP.split("bool SpellMap::TryEnemyMagotarStance(", 1)[1].split(
+        code = TURN.split("bool SpellMap::TryEnemyMagotarStance(", 1)[1].split(
             "bool SpellMap::EnemyTurnStep()", 1
         )[0]
         self.assertIn("OriginalFormPreference(strength)", code)
@@ -123,8 +119,7 @@ class OriginalTacticalNavigationWiring(unittest.TestCase):
         self.assertNotIn("goalDistance >= 4.5", code)
 
     def test_player_attack_requires_current_shared_visibility(self):
-        target = CPP.split("int SpellMap::CanUnitAttack(MapUnit* target)", 1)[1].split(
-            "MapUnit* SpellMap::CanUnitAttackLand(", 1)[0]
+        target = definition("int SpellMap::CanUnitAttack(")
         self.assertIn("unit_view->ResultLock(true)", target)
         self.assertIn("unit_view->view[pos]", target)
         self.assertIn("unit_view->attack_map[pos]", target)
@@ -139,27 +134,23 @@ class OriginalTacticalNavigationWiring(unittest.TestCase):
 
         # Both target layers share eligibility, both cursor and execution
         # recheck those layers. The object-attack route remains independent.
-        for layer, end in (("Land", "MapUnit* SpellMap::CanUnitAttackAir("),
-                           ("Air", "int SpellMap::CanUnitAttackObject(")):
-            block = CPP.split("MapUnit* SpellMap::CanUnitAttack" + layer + "(", 1)[1].split(end, 1)[0]
+        for layer in ("Land", "Air"):
+            block = definition("MapUnit* SpellMap::CanUnitAttack" + layer + "(")
             self.assertIn("&& CanUnitAttack(unit)", block)
-        cursor = CPP.split("int SpellMap::GetUnitOptions(", 1)[1].split(
-            "const std::vector<int>* SpellMap::ActiveGroupUnits()", 1)[0]
+        cursor = definition("int SpellMap::GetUnitOptions(")
         self.assertIn("CanUnitAttackLand(select_pos)", cursor)
         self.assertIn("CanUnitAttackAir(select_pos)", cursor)
-        attack = CPP.split("int SpellMap::Attack(MapXY pos", 1)[1].split(
-            "MapUnit* SpellMap::GetSelectableUnit(", 1)[0]
+        attack = definition("int SpellMap::Attack(")
         for layer in ("Land", "Air"):
             self.assertIn("CanUnitAttack" + layer + "(pos)", attack)
         self.assertIn("CanUnitAttackObject(pos)", attack)
         self.assertLess(attack.index("CanUnitAttackLand(pos)"),
                         attack.index("unit->attack_target = NULL;"))
-        obj = CPP.split("int SpellMap::CanUnitAttackObject(", 1)[1].split(
-            "int SpellMap::FinishUnits()", 1)[0]
+        obj = definition("int SpellMap::CanUnitAttackObject(")
         self.assertNotIn("CanTargetVisibleOpponent", obj)
 
     def test_animation_and_ap_not_instant_morph(self):
-        code = CPP.split("bool SpellMap::TryEnemyMagotarStance(", 1)[1].split(
+        code = TURN.split("bool SpellMap::TryEnemyMagotarStance(", 1)[1].split(
             "bool SpellMap::EnemyTurnStep()", 1
         )[0]
         self.assertIn("enemy->CanSpecAction()", code)
@@ -167,7 +158,7 @@ class OriginalTacticalNavigationWiring(unittest.TestCase):
         self.assertIn("MapUnit::ACTION_STATE::AIR_LAND", code)
         self.assertIn("MapUnit::ACTION_STATE::AIR_TAKEOFF", code)
         self.assertIn("enemy->PlayAction()", code)
-        enemy = CPP.split("bool SpellMap::EnemyTurnStep()", 1)[1]
+        enemy = TURN.split("bool SpellMap::EnemyTurnStep()", 1)[1]
         self.assertLess(enemy.index("TryEnemyMagotarStance(enemy, *group)"),
                         enemy.index("SelectGroupAttackTarget(enemy, *group)"))
 

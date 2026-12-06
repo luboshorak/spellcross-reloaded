@@ -6,7 +6,7 @@ Status: implementation candidate, not a completed retail runtime comparison.
 
 English retail SPELCROS.EXE from the project owner's original archive. SHA-256:
 `ff6b6554a2a8c532a2a2ed2c6d437ce63b7fc6b480efb29e9f7e14f441837623`.
-Offsets are physical file offsets, not relocated DOS virtual addresses.
+Instruction locations are physical file offsets (**FO**), not relocated DOS virtual addresses. Encoded operands and record offsets are separate; see [address conventions](reverse-engineering-addresses.md).
 
 | Offset | Relevant instruction / interpretation |
 |---|---|
