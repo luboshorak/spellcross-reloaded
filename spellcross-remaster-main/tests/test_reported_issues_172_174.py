@@ -44,7 +44,7 @@ class OriginalIssues172174(unittest.TestCase):
         self.assertGreaterEqual(STRATEGY.count(gate) + CAMPAIGN.count(gate) + BATTLE.count(gate), 2)
         section = definition("bool StrategicLevelFrame::CanLaunchTerritoryBattle(", strategic_sources())
         self.assertLess(section.index(gate), section.index("if (!owned)"))
-        self.assertIn("Toto území zatím není přístupné.", BATTLE)
+        self.assertIn("Toto území zatím není přístupné.", STRATEGY)
 
     def test_174_scripted_noncombat_sector_cannot_launch_or_be_attacked(self):
         # LEVEL_09 retail marks territory 4 with SetSpecialTerritory(4).
