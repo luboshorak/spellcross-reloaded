@@ -16,6 +16,7 @@
 from pathlib import Path
 import re
 import unittest
+from source_scope import definition
 
 
 SOURCE = Path(__file__).resolve().parents[1] / "source"
@@ -347,13 +348,14 @@ class TacticalAIGroupWiring(unittest.TestCase):
             "bool SpellMap::CanEnemyAIGroupRendezvous", 1)[0]
         self.assertNotIn("AIUnknownCompanyAverage", evaluator)
         self.assertNotIn("FindAIAllianceContact", evaluator)
-        scout_range = MAP.split("std::vector<MapXY> SpellMap::MoveRange::FindScoutRange(", 1)[1].split(
-            "// set default (idle) filter", 1)[0]
+        scout_range = definition("std::vector<MapXY> SpellMap::MoveRange::FindScoutRange(")
+        search = definition("vector<AStarNode> SpellMap::MoveRange::FindPathInternal(")
         self.assertIn("FindPathInternal(unit, unit->coor, unit->action_points, false, 0.0, nullptr, &reachable)", scout_range)
-        self.assertIn("reachable->push_back(current_node->pos);", scout_range)
-        self.assertIn("int next_h = reachable ? 0", scout_range)
-        self.assertIn("next_g > max_ap", scout_range)
+        self.assertIn("reachable->push_back(current_node->pos);", search)
+        self.assertIn("int next_h = reachable ? 0", search)
+        self.assertIn("next_g > max_ap", search)
         self.assertNotRegex(scout_range, r"action_points\s*=(?!=)")
+        self.assertNotRegex(search, r"action_points\s*=(?!=)")
         turn = MAP.split("void SpellMap::StartEnemyTurn()", 1)[1].split(
             "void SpellMap::EndEnemyTurn()", 1)[0]
         self.assertIn("ai_scout_claimed_members.clear();", turn)
@@ -703,8 +705,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("return index < retreat_threat.size() ? retreat_threat[index] : -1;", plan)
 
     def test_retreat_executes_the_same_approach_using_live_ap(self):
-        approach = MAP.split("vector<AStarNode> SpellMap::MoveRange::FindPathToNeighbor", 1)[1].split(
-            "vector<AStarNode> SpellMap::MoveRange::FindPathInternal", 1)[0]
+        approach = definition("vector<AStarNode> SpellMap::MoveRange::FindPathToNeighbor(")
         self.assertIn("FindPathInternal(unit, target, max_ap, false, spellcross_tactical::kAIGroupApproachRadius)",
                       approach)
         move = MAP.split("bool SpellMap::MoveEnemyToRefuge(", 1)[1].split(
@@ -715,8 +716,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("? MoveEnemyToSafeRefuge(enemy, goal) : MoveEnemyToward(enemy, goal, false)", MAP)
 
     def test_retreat_search_filters_exposure_and_executes_exact_safe_prefix(self):
-        search = MAP.split("vector<AStarNode> SpellMap::MoveRange::FindPathInternal(", 1)[1].split(
-            "// set default (idle) filter", 1)[0]
+        search = definition("vector<AStarNode> SpellMap::MoveRange::FindPathInternal(")
         self.assertIn("threat->size() != map->tiles.size()", search)
         self.assertIn("AIThreatTileClear(*threat, map->ConvXY(unit->coor))", search)
         self.assertIn("AIThreatTileClear(*threat, n_idx)", search)

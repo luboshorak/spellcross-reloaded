@@ -17,6 +17,7 @@ range. Regression for intermittent 'MOVEMENT MODE but Hummer won't move'.
 """
 from pathlib import Path
 import unittest
+from source_scope import definition
 
 SOURCE = Path(__file__).resolve().parents[1] / "source"
 MAP = (SOURCE / "map.cpp").read_text(encoding="utf-8")
@@ -27,29 +28,25 @@ GRAPHICS = (SOURCE / "spellcross.cpp").read_text(encoding="utf-8")
 
 class TacticalMoveCacheRecovery(unittest.TestCase):
     def test_result_owner_is_published_atomically_with_range(self):
-        worker = MAP.split("void SpellMap::MoveRange::Worker()", 1)[1].split(
-            "// set default", 1
-        )[0]
+        worker = definition("void SpellMap::MoveRange::Worker()")
         self.assertGreaterEqual(worker.count("completed_range_unit = unit;"), 2)
         self.assertIn("MapUnit* completed_range_unit = nullptr", HEADER)
-        cache = MAP.split("int SpellMap::MoveRange::GetCachedMoveAP(", 1)[1].split(
-            "AStarNode::AStarNode()", 1
-        )[0]
+        cache = definition("int SpellMap::MoveRange::GetCachedMoveAP(")
         self.assertIn("std::lock_guard<std::mutex> guard(result_lock)", cache)
         self.assertIn("completed_range_unit != unit", cache)
 
     def test_action_points_and_position_invalidate_previous_move_range(self):
-        worker = MAP.split("void SpellMap::MoveRange::Worker()", 1)[1].split(
-            "// set default", 1
-        )[0]
+        worker = definition("void SpellMap::MoveRange::Worker()")
         self.assertIn("const int range_ap = unit->action_points;", worker)
         self.assertIn("const MapXY range_pos = unit->coor;", worker)
         self.assertEqual(worker.count("completed_range_ap = range_ap;"), 2)
         self.assertEqual(worker.count("completed_range_pos = range_pos;"), 2)
-        self.assertIn("completed_range_ap == unit->action_points", MAP)
-        self.assertIn("completed_range_pos.x == unit->coor.x", MAP)
-        self.assertIn("completed_range_pos.y == unit->coor.y", MAP)
-        self.assertIn("return HasCachedMoveRangeLocked(unit);", MAP)
+        valid = definition("bool SpellMap::MoveRange::HasCachedMoveRangeLocked(")
+        self.assertIn("completed_range_ap == unit->action_points", valid)
+        self.assertIn("completed_range_pos.x == unit->coor.x", valid)
+        self.assertIn("completed_range_pos.y == unit->coor.y", valid)
+        self.assertIn("return HasCachedMoveRangeLocked(unit);",
+                      definition("bool SpellMap::MoveRange::HasCachedMoveRange("))
 
     def test_rmb_and_space_rebuild_stale_range_for_visual_preview(self):
         temporary = MAP.split("int SpellMap::BeginTemporaryUnitRangeViewMode(", 1)[1].split(

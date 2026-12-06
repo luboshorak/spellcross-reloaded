@@ -75,3 +75,5 @@ The scratch directory must not exist; its parent must exist. Each invocation lau
 After linking, a new asset-free smoke check launches the real executable with a deliberately missing tactical fixture, requires exit code 1 and the expected diagnostic report, and rejects a timeout or false successful result. This checks the native replay entry and failure path only; it is not a successful tactical simulation.
 
 The first extraction also makes strategic source guards module-aware. Rank-promotion assertions and tactical cursor assertions resolve individual project-registered definitions rather than widening their scope when neighboring methods move. New checks require unique definitions in registered modules. These are L0 safeguards, not replacement runtime evidence.
+
+The second extraction scopes movement worker/cache/navigation and AI path-search guards to their registered definitions; the resource module also has unique-definition checks. Native build and missing-fixture startup smoke passed at 0fdc431 before extraction. No successful retail replay is implied.

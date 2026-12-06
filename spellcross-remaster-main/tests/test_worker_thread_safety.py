@@ -16,6 +16,7 @@
 from pathlib import Path
 import re
 import unittest
+from source_scope import definition
 
 ROOT = Path(__file__).resolve().parents[1] / "source"
 HEADER = (ROOT / "map.h").read_text(encoding="utf-8")
@@ -33,9 +34,7 @@ class WorkerSafetyContract(unittest.TestCase):
     def test_control_fields_initialized_before_threads_start(self):
         for klass in ("MoveRange", "ViewRange"):
             with self.subTest(klass=klass):
-                start = CODE.index(f"SpellMap::{klass}::{klass}(SpellMap* map)")
-                end = CODE.index(f"SpellMap::{klass}::~{klass}()", start)
-                ctor = CODE[start:end]
+                ctor = definition(f"SpellMap::{klass}::{klass}(SpellMap* map)")
                 self.assertRegex(ctor, re.compile(
                     rf"is_halted\s*=\s*true;\s*was_halted\s*=\s*1;\s*"
                     rf"thread\s*=\s*new std::thread\(&SpellMap::{klass}::Worker", re.S))
@@ -79,17 +78,21 @@ class WorkerSafetyContract(unittest.TestCase):
         self.assertIn("map->ResumeUnitRanging(false);", save)
 
     def test_nested_halts_do_not_collapse_to_a_boolean(self):
-        self.assertNotIn("was_halted = is_halted;", CODE)
-        self.assertGreaterEqual(CODE.count("is_halted = was_halted > 0;"), 2)
+        for klass, signature in (("MoveRange", "void"), ("ViewRange", "bool")):
+            with self.subTest(klass=klass):
+                halt = definition(f"{signature} SpellMap::{klass}::Halt(")
+                resume = definition(f"void SpellMap::{klass}::Resume(")
+                self.assertNotIn("was_halted = is_halted;", halt)
+                self.assertNotIn("was_halted = is_halted;", resume)
+                self.assertGreaterEqual(halt.count("is_halted = was_halted > 0;") +
+                                        resume.count("is_halted = was_halted > 0;"), 1)
 
     def test_paused_worker_recovers_during_safe_player_preview(self):
         # A worker can also be left paused by an interrupted runtime path
         # after many turns; detect that rather than silently showing dark
         # MOVEMENT MODE for every company.
         self.assertIn("bool IsPaused() const;", HEADER)
-        paused = CODE.split("bool SpellMap::MoveRange::IsPaused() const", 1)[1].split(
-            "AStarNode::AStarNode()", 1
-        )[0]
+        paused = definition("bool SpellMap::MoveRange::IsPaused() const")
         self.assertIn("is_halted.load(std::memory_order_acquire)", paused)
         preview = CODE.split("bool SpellMap::RefreshSelectedMovePreview()", 1)[1].split(
             "// check if unit can move", 1
@@ -112,9 +115,8 @@ class WorkerSafetyContract(unittest.TestCase):
         end = CODE.index("int SpellMap::ViewRange::WaitIdle()", start)
         self.assertIn("std::lock_guard<std::mutex> guard(ctrl_lock)", CODE[start:end])
 
-        start = CODE.index("void SpellMap::MoveRange::WaitIdle()")
-        end = CODE.index("void SpellMap::MoveRange::ResultLock(", start)
-        self.assertIn("std::lock_guard<std::mutex> guard(ctrl_lock)", CODE[start:end])
+        self.assertIn("std::lock_guard<std::mutex> guard(ctrl_lock)",
+                      definition("void SpellMap::MoveRange::WaitIdle()"))
 
     def test_deployment_unit_addition_uses_safe_range_worker_lock_order(self):
         # Deployment calls AddUnit() repeatedly on the UI thread while the

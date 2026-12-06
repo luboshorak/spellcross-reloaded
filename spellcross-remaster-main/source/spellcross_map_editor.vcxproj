@@ -44,6 +44,8 @@
     <ClCompile Include="LZ_spell.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="map.cpp" />
+    <ClCompile Include="forms\strategic\level_resources.cpp" />
+    <ClCompile Include="tactical\map_move_range.cpp" />
     <ClCompile Include="tactical\map_selection.cpp" />
     <ClCompile Include="tactical\map_mission.cpp" />
     <ClCompile Include="forms\strategic\level_stats.cpp" />

@@ -16,9 +16,13 @@
 
 #pragma once
 #include <string>
+#include <wx/colour.h>
+class wxListCtrl;
 
 namespace spellcross_level_detail
 {
     inline constexpr int kCleanUiMargin = 10;
+    inline constexpr int kResourcesMetaTerritoryId = 0;
+    void BindListGridOverlay(wxListCtrl* list, const wxColour& gridColor = wxColour(0x40, 0x60, 0x38));
     bool ParseJsonIntField(const std::string& obj, const char* key, int& outValue);
 }

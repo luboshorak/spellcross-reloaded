@@ -38,11 +38,11 @@ class OriginalTacticalNavigationWiring(unittest.TestCase):
         self.assertNotIn("filler * 10", load)
 
     def test_both_path_search_and_move_preview_reject_outside(self):
-        self.assertGreaterEqual(CPP.count(
-            "map->IsTacticalMovementTile("), 3)
-        boundary = CPP.split(
-            "bool SpellMap::IsTacticalMovementTile(", 1
-        )[1].split("// init move range finder", 1)[0]
+        worker = definition("void SpellMap::MoveRange::Worker()")
+        path = definition("vector<AStarNode> SpellMap::MoveRange::FindPathInternal(")
+        self.assertGreaterEqual(worker.count("map->IsTacticalMovementTile(") +
+                                path.count("map->IsTacticalMovementTile("), 3)
+        boundary = definition("bool SpellMap::IsTacticalMovementTile(")
         self.assertIn("IsWithinRetailNavigationEnvelope(", boundary)
         for name in ("start", "escape", "target"):
             self.assertIn("explicitSquare(" + name + ")", boundary)
@@ -60,9 +60,7 @@ class OriginalTacticalNavigationWiring(unittest.TestCase):
             "// store new unit", 1
         )[0]
         self.assertIn("require_tactical_tile && !IsTacticalMovementTile(cand, true)", place)
-        mask = CPP.split("bool SpellMap::IsTacticalMovementTile(", 1)[1].split(
-            "// init move range finder", 1
-        )[0]
+        mask = definition("bool SpellMap::IsTacticalMovementTile(")
         self.assertIn("!game_mode && !enforce_combat_bounds", mask)
         self.assertIn("IsWithinRetailNavigationEnvelope(", mask)
 

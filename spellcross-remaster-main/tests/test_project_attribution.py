@@ -104,6 +104,7 @@ class AttributionTest(unittest.TestCase):
             "main.h",
             "map.cpp",
             "tactical/map_selection.cpp",
+            "tactical/map_move_range.cpp",
             "tactical/map_mission.cpp",
             "map.h",
             "map_types.h",

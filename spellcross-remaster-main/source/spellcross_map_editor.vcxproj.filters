@@ -51,6 +51,12 @@
     <ClCompile Include="map.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="forms\strategic\level_resources.cpp">
+      <Filter>Source Files\forms</Filter>
+    </ClCompile>
+    <ClCompile Include="tactical\map_move_range.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="tactical\map_selection.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

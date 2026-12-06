@@ -54,12 +54,15 @@ class SourceScopeTests(unittest.TestCase):
     def test_extracted_definitions_are_unique_and_registered(self):
         for signature in ("void SpellMap::SetActiveGroup(",
                           "bool SpellMap::StartNextGroupMove(",
+                          "void SpellMap::MoveRange::Worker()",
+                          "vector<AStarNode> SpellMap::MoveRange::FindPathInternal(",
                           "void SpellMap::RecordMissionLoss(",
                           "SpellMap::MissionLossStats SpellMap::GetMissionLossStats("):
             with self.subTest(signature=signature):
                 self.assertIn(signature, definition(signature))
         for signature in ("void StrategicLevelFrame::BuildStatsPage(",
                           "void StrategicLevelFrame::LoadRanksTable(",
+                          "void StrategicLevelFrame::ApplyResourceTickEndTurn(",
                           "void StrategicLevelFrame::ApplyCommanderRankPromotions(",
                           "void StrategicLevelFrame::SaveMissionStats("):
             with self.subTest(signature=signature):
