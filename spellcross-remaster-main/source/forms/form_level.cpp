@@ -5452,6 +5452,11 @@ void StrategicLevelFrame::OnOriginalStrategicPaint(wxPaintEvent&)
     const int drawY = (client.y - drawH) / 2;
     m_originalStrategicDrawRect = wxRect(drawX, drawY, drawW, drawH);
 
+    // All nine original strategic pages share the same exterior artwork.
+    // The native screen rectangle and hit testing remain unchanged.
+    m_strategicCableExtension.Draw(dc, client, m_originalStrategicDrawRect,
+        m_originalStrategicBitmap);
+
     wxBitmap drawBmp = spellcross_display::AdjustBitmap(m_originalStrategicBitmap);
     if (drawW != StrategicOriginalRenderer::kScreenW || drawH != StrategicOriginalRenderer::kScreenH)
         drawBmp = wxBitmap(drawBmp.ConvertToImage().Scale(

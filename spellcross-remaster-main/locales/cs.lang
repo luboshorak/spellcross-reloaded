@@ -303,6 +303,7 @@ menu.controls=&Ovládání
 
 # Display preferences (same dialog in main menu, tactical and strategic windows)
 screen.title=Obrazovka
+screen.extended_ui_backgrounds=Doplňková grafika
 screen.dpi=Měřítko hry (DPI)
 screen.scale.original=100 % – původní velikost
 screen.scale.enlarged=125 % – zvětšené, ostré

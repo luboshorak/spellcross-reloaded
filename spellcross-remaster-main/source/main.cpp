@@ -2892,6 +2892,7 @@ bool MyApp::OnInit()
         spellcross_display::Settings settings;
         settings.scale_percent = static_cast<int>(ini.GetLongValue("STATE", "display_scale", 125));
         settings.smooth_scaling = ini.GetBoolValue("STATE", "display_smoothing", true);
+        settings.extended_ui_backgrounds = ini.GetBoolValue("STATE", "extended_ui_backgrounds", false);
         settings.brightness = static_cast<int>(ini.GetLongValue("STATE", "display_brightness", 100));
         settings.gamma = ini.GetDoubleValue("STATE", "display_gamma", 1.3);
         settings.temperature = static_cast<int>(ini.GetLongValue("STATE", "display_temperature", 6500));
@@ -3147,6 +3148,7 @@ int MyApp::OnExit()
     const auto& screen = spellcross_display::Current();
     ini.SetLongValue("STATE", "display_scale", screen.scale_percent);
     ini.SetBoolValue("STATE", "display_smoothing", screen.smooth_scaling);
+    ini.SetBoolValue("STATE", "extended_ui_backgrounds", screen.extended_ui_backgrounds);
     ini.SetLongValue("STATE", "display_brightness", screen.brightness);
     ini.SetDoubleValue("STATE", "display_gamma", screen.gamma);
     ini.SetLongValue("STATE", "display_temperature", screen.temperature);

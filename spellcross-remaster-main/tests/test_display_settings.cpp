@@ -1,13 +1,56 @@
 // Regression tests for display defaults, filtering, and exact pixel geometry.
 #include "../source/display_settings.h"
+#include "../source/extended_ui_geometry.h"
 #include <cassert>
 #include <cmath>
 
 int main()
 {
     using namespace spellcross_display;
+    // Restore the approved 1920x1080 presentation geometry, independently
+    // of the larger normalized PNG storage margins.
+    using namespace spellcross_extended_ui;
+    constexpr auto hx=HorizontalArtworkAxis(1280);
+    constexpr auto vy=VerticalArtworkAxis(960);
+    static_assert(hx.before==320 && hx.after==320 && hx.Extent()==1920);
+    static_assert(vy.before==60 && vy.after==60 && vy.Extent()==1080);
+    // Smaller window, unchanged native scale: only the crop origin changes.
+    static_assert(hx.Origin(320)==0 && vy.Origin(60)==0);
+    static_assert(hx.Origin(160)==-160 && vy.Origin(20)==-40);
+    static_assert(HorizontalArtworkAxis(640).Extent()==960);
+    static_assert(VerticalArtworkAxis(480).Extent()==540);
+    static_assert(HorizontalArtworkAxis(1920).Extent()==2880);
+    static_assert(VerticalArtworkAxis(1440).Extent()==1620);
+    // Fractional scaling may round the native width and height independently.
+    constexpr auto oddX=HorizontalArtworkAxis(641);
+    constexpr auto oddY=VerticalArtworkAxis(481);
+    static_assert(oddX.Extent()==962 && oddX.center==641);
+    static_assert(oddY.Extent()==541 && oddY.center==481);
+    static_assert(oddX.Origin(123)+oddX.before==123);
+    static_assert(oddY.Origin(45)+oddY.before==45);
+    // Main menu uses its full-width master, not the compact strategic crop.
+    constexpr auto menuX=HorizontalArtworkAxis(1280,true);
+    constexpr auto menuY=VerticalArtworkAxis(960,true);
+    static_assert(menuX.before==640 && menuX.after==640 && menuX.Extent()==2560);
+    static_assert(menuY.before==240 && menuY.after==240 && menuY.Extent()==1440);
+    // 1920x1080 client with a 1280x960 native anchor: artwork covers all edges.
+    static_assert(menuX.Origin(320)<=0 && menuX.Origin(320)+menuX.Extent()>=1920);
+    static_assert(menuY.Origin(60)<=0 && menuY.Origin(60)+menuY.Extent()>=1080);
+    // Narrower window with unchanged native scale crops rather than rescales.
+    static_assert(menuX.Origin(160)==-480 && menuY.Origin(20)==-220);
+    static_assert(HorizontalArtworkAxis(640,true).Extent()==1280);
+    static_assert(VerticalArtworkAxis(480,true).Extent()==720);
+    static_assert(HorizontalArtworkAxis(1600,true).Extent()==3200);
+    static_assert(VerticalArtworkAxis(1200,true).Extent()==1800);
     const Settings defaults = Current();
     assert(defaults.gpu_acceleration == DefaultGpuAcceleration);
+    assert(!defaults.extended_ui_backgrounds);
+    Settings margins=defaults; margins.extended_ui_backgrounds=true;
+    const auto marginRevision=Revision(); Set(margins);
+    assert(Current().extended_ui_backgrounds && Revision()>marginRevision);
+    assert(Preset(GraphicsPreset::Maximum,margins).extended_ui_backgrounds);
+    assert(!Preset(GraphicsPreset::Defaults,margins).extended_ui_backgrounds);
+    Set(defaults);
     assert(Preset(GraphicsPreset::Defaults,defaults).gpu_acceleration == DefaultGpuAcceleration);
     // New/legacy configurations opt in; migrated settings preserve an explicit opt-out.
     assert(GpuAccelerationForConfig(false,false) == DefaultGpuAcceleration);
