@@ -17,7 +17,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from source_scope import definition, tactical_sources
+from source_scope import definition, tactical_sources, strategic_sources
 
 
 class SourceScopeTests(unittest.TestCase):
@@ -49,6 +49,21 @@ class SourceScopeTests(unittest.TestCase):
         result = definition("void SpellMap::CheckReactionFire(")
         self.assertIn("reaction_fire_queue.push_back", result)
         self.assertNotIn("bool SpellMap::ProcessReactionFire(", result)
+
+
+    def test_extracted_definitions_are_unique_and_registered(self):
+        for signature in ("void SpellMap::SetActiveGroup(",
+                          "bool SpellMap::StartNextGroupMove(",
+                          "void SpellMap::RecordMissionLoss(",
+                          "SpellMap::MissionLossStats SpellMap::GetMissionLossStats("):
+            with self.subTest(signature=signature):
+                self.assertIn(signature, definition(signature))
+        for signature in ("void StrategicLevelFrame::BuildStatsPage(",
+                          "void StrategicLevelFrame::LoadRanksTable(",
+                          "void StrategicLevelFrame::ApplyCommanderRankPromotions(",
+                          "void StrategicLevelFrame::SaveMissionStats("):
+            with self.subTest(signature=signature):
+                self.assertIn(signature, definition(signature, strategic_sources()))
 
 
 if __name__ == "__main__":

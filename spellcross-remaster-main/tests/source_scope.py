@@ -25,19 +25,29 @@ import xml.etree.ElementTree as ET
 SOURCE = Path(__file__).resolve().parents[1] / "source"
 
 
-def tactical_sources(root=SOURCE):
-    """Only native project entries owned by SpellMap; no arbitrary glob."""
+def _registered_sources(root, primary, pattern):
     project = ET.parse(root / "spellcross_map_editor.vcxproj")
     paths = []
     for node in project.getroot().iter():
         if node.tag.rsplit("}", 1)[-1] != "ClCompile":
             continue
         rel = node.get("Include", "").replace("\\", "/")
-        if rel == "map.cpp" or re.fullmatch(r"tactical/map_[A-Za-z0-9_]+\.cpp", rel):
+        if rel == primary or re.fullmatch(pattern, rel):
             paths.append(root / rel)
-    if len(paths) != len(set(paths)) or root / "map.cpp" not in paths:
-        raise AssertionError("Invalid tactical project entries")
+    if len(paths) != len(set(paths)) or root / primary not in paths:
+        raise AssertionError(f"Invalid project entries for {primary}")
     return paths
+
+
+def tactical_sources(root=SOURCE):
+    """Only native project entries owned by SpellMap; no arbitrary glob."""
+    return _registered_sources(root, "map.cpp", r"tactical/map_[A-Za-z0-9_]+\.cpp")
+
+
+def strategic_sources(root=SOURCE):
+    """Only registered StrategicLevelFrame implementation units."""
+    return _registered_sources(root, "forms/form_level.cpp",
+                               r"forms/strategic/level_[A-Za-z0-9_]+\.cpp")
 
 
 def definition(signature, paths=None):

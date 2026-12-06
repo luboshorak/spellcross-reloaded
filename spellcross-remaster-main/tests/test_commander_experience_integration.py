@@ -19,6 +19,7 @@ production strategic lifecycle continues to call those tested helpers.
 """
 from pathlib import Path
 import unittest
+from source_scope import definition, strategic_sources
 
 
 SOURCE = (Path(__file__).resolve().parents[1] / "source" / "forms" / "form_level.cpp").read_text(encoding="utf-8")
@@ -60,10 +61,8 @@ class CommanderExperienceIntegrationTests(unittest.TestCase):
         )
 
     def test_promotion_uses_original_threshold_and_player_rank(self):
-        rank_fn = SOURCE.split("void StrategicLevelFrame::ApplyCommanderRankPromotions()", 1)[1]
-        rank_fn = rank_fn.split(
-            "const StrategicLevelFrame::CommanderRankRec* StrategicLevelFrame::FindRankRec", 1
-        )[0]
+        rank_fn = definition("void StrategicLevelFrame::ApplyCommanderRankPromotions(",
+                             strategic_sources())
         self.assertIn("spellcross_strategy::CommanderRankForBattles(", rank_fn)
         self.assertIn("commander.battles_fought, m_player.rank, m_ranks", rank_fn)
 

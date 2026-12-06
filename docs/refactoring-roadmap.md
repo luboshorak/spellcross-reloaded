@@ -36,3 +36,9 @@ Use the existing project and filters files, not a second production build system
 - Track moved definitions, header dependencies, module-level test commands and CI evidence in each PR. Preserve exact existing function bodies during initial moves, except necessary includes/linkage adaptations explicitly documented.
 - Maintain save compatibility, deployment, mission results, commander/roster identity, fog, AP, reaction fire, audio and worker shutdown. No gameplay change without project-owner approval.
 - A green source-text test is not runtime proof; a green native compile/link is not a successful playthrough. Record remaining gaps in [verification](verification.md).
+
+## First physical extraction
+
+Three production translation units were extracted without changing member function bodies: `tactical/map_selection.cpp` (group selection, quick actions and group movement), `tactical/map_mission.cpp` (mission loss accounting and result requests), and `forms/strategic/level_stats.cpp` (statistics UI, rank progression and statistics persistence). The range invalidation pointers retain one process-wide storage owner in map.cpp; the existing strategic integer JSON parser is moved to one out-of-line definition with a private declaration and the shared UI margin remains a constant. Both Visual Studio project and filters register the modules. Original map provenance is retained in the extracted tactical files.
+
+Split-line counts in this commit: map.cpp 21648 -> 20973; form_level.cpp 22600 -> 22142. No save format, difficulty or intended gameplay change. This starts phase 1 before the native build gate is green, on the draft branch only: do not merge until native compile/link and applicable regression checks pass.

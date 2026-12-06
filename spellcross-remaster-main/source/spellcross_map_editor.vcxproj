@@ -44,6 +44,9 @@
     <ClCompile Include="LZ_spell.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="map.cpp" />
+    <ClCompile Include="tactical\map_selection.cpp" />
+    <ClCompile Include="tactical\map_mission.cpp" />
+    <ClCompile Include="forms\strategic\level_stats.cpp" />
     <ClCompile Include="tactical_rng.cpp" />
     <ClCompile Include="tactical_replay.cpp" />
     <ClCompile Include="other.cpp" />
@@ -133,6 +136,8 @@
     <ClInclude Include="LZ_spell.h" />
     <ClInclude Include="main.h" />
     <ClInclude Include="map.h" />
+    <ClInclude Include="tactical\map_range_invalidation.h" />
+    <ClInclude Include="forms\strategic\level_internal.h" />
     <ClInclude Include="tactical_rng.h" />
     <ClInclude Include="tactical_replay.h" />
     <ClInclude Include="SimpleIni.h" />

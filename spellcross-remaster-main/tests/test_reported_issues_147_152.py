@@ -20,6 +20,7 @@ with real CS/EN game data and a reproducible tactical save.
 """
 from pathlib import Path
 import unittest
+from source_scope import definition, strategic_sources
 
 ROOT = Path(__file__).resolve().parents[1] / "source"
 STRATEGY = (ROOT / "forms/form_level.cpp").read_text(encoding="utf-8")
@@ -67,11 +68,8 @@ class ReportedIssuesRegression(unittest.TestCase):
         self.assertIn("commander->battles_fought", battle)
         # Retail thresholds are cumulative. Promotions moved to a shared
         # calculator and happen after John's EndOK strategic XP is applied.
-        promotion = STRATEGY.split(
-            "void StrategicLevelFrame::ApplyCommanderRankPromotions()", 1
-        )[1].split(
-            "const StrategicLevelFrame::CommanderRankRec* StrategicLevelFrame::FindRankRec", 1
-        )[0]
+        promotion = definition("void StrategicLevelFrame::ApplyCommanderRankPromotions(",
+                               strategic_sources())
         rules = (ROOT / "strategic_commander_experience_rules.h").read_text(
             encoding="utf-8"
         )

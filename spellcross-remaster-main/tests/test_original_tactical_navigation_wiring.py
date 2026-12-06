@@ -21,6 +21,7 @@ assets or a running wxWidgets GUI.
 """
 from pathlib import Path
 import unittest
+from source_scope import definition
 
 BASE = Path(__file__).resolve().parents[1]
 CPP = (BASE / "source/map.cpp").read_text(encoding="utf-8")
@@ -143,8 +144,7 @@ class OriginalTacticalNavigationWiring(unittest.TestCase):
                            ("Air", "int SpellMap::CanUnitAttackObject(")):
             block = CPP.split("MapUnit* SpellMap::CanUnitAttack" + layer + "(", 1)[1].split(end, 1)[0]
             self.assertIn("&& CanUnitAttack(unit)", block)
-        cursor = CPP.split("int SpellMap::GetUnitOptions(", 1)[1].split(
-            "const std::vector<int>* SpellMap::ActiveGroupUnits()", 1)[0]
+        cursor = definition("int SpellMap::GetUnitOptions(")
         self.assertIn("CanUnitAttackLand(select_pos)", cursor)
         self.assertIn("CanUnitAttackAir(select_pos)", cursor)
         attack = CPP.split("int SpellMap::Attack(MapXY pos", 1)[1].split(
