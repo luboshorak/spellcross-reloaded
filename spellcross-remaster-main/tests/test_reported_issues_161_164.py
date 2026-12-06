@@ -18,6 +18,7 @@ These regressions check wiring, not Windows runtime graphics and save loading.
 """
 from pathlib import Path
 import unittest
+from source_scope import definition
 
 ROOT = Path(__file__).resolve().parents[1] / "source"
 MAIN = (ROOT / "main.cpp").read_text(encoding="utf-8")
@@ -29,7 +30,8 @@ class ReportedIssues161164Tests(unittest.TestCase):
     def test_161_off_selection_takeoff_runs_and_group_waits(self):
         self.assertIn("spellcross_tactical::PendingUnitAnimation pending{", MAP)
         self.assertIn("spellcross_tactical::ShouldAdvanceBackgroundAnimation(pending)", MAP)
-        self.assertIn("spellcross_tactical::WaitForGroupMemberActions(", MAP)
+        self.assertIn("spellcross_tactical::WaitForGroupMemberActions(",
+                      definition("bool SpellMap::StartNextGroupMove("))
         self.assertLess(
             MAP.index("spellcross_tactical::ShouldAdvanceBackgroundAnimation(pending)"),
             MAP.index("if (!unit)", MAP.index("// Tactical actions belong to their original owner")),
