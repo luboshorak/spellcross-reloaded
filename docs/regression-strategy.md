@@ -91,3 +91,21 @@ Ordinary PRs retain automatic source/rule and Windows translation-unit/fullscree
 ### Post-refactor comparison protocol
 
 Use a pre-extraction executable with the same replay entry point (the documented successful pre-extraction native run at `0fdc431` is a candidate; verify the exact executable and harness version), and the merged `ebfcaaf` executable. Build both with the same toolchain and resource settings. Preserve the exact tactical save and hashes of executable, save and retail/auxiliary inputs privately; do not publish licensed files or incident saves without review. Run each executable twice with the same seed/mode, always in a new scratch directory. First compare baseline A to baseline B via `--expected A/replay.txt`; then compare candidate A and candidate B to the reviewed baseline A trace using the same argument. A successful self-repeat is repeatability, not an independent golden oracle. A trace mismatch must be investigated (tick scheduling, RNG, state or behavior), not normalized away or automatically accepted. Choose a scenario with actual relevant actions, e.g. RF197 with a confirmed positive reaction and observed AP/damage/phase completion. Check the original rules and approve the baseline trace before calling it a golden. Record both hashes, seed, mode, trace comparison and outcome. Missing fixture, timeout, nondeterminism, or no relevant action means NOT RUN/BLOCKED/FAIL, never PASS. The Windows build's missing-fixture rejection is not this comparison.
+
+### Native main acceptance and private replay comparison
+
+Full native Windows Release x64 compile/link and missing-fixture rejection passed on main `42a747dc2bc0574bdd19240e4264f6c0617f3044` ([run 47654251458](https://github.com/luboshorak/spellcross-reloaded/actions/runs/47654251458)); all other main checks passed. The pre-extraction baseline `0fdc4311c08695789ecd7ac237dfa92da606b81e` has byte-identical tracked tactical_replay.cpp, tactical_replay.h and run_tactical_replay.py to that main commit. Build both with the same MSVC/wxWidgets toolchain and retain the app-local DLLs. A newer candidate can be tested after its native link passes.
+
+From a Windows checkout, supply the two built executables and a real idle tactical save, with licensed resources and a new scratch directory outside input directories:
+
+```powershell
+python spellcross-remaster-main/tests/compare_tactical_replays.py `
+  C:/baseline/Spellcross.exe C:/candidate/Spellcross.exe `
+  C:/fixtures/RF197.scsave C:/retail/DATA C:/retail/CD `
+  C:/retail/aux C:/fixtures/comparison-197 `
+  --baseline-commit 0fdc4311c08695789ecd7ac237dfa92da606b81e `
+  --candidate-commit 42a747dc2bc0574bdd19240e4264f6c0617f3044 `
+  --seed 197 --mode enhanced --require-reaction
+```
+
+The comparison invokes the existing runner in four fresh processes, requires completed nonempty traces, exact line equality (no tick normalization), and a positive reaction-start delta when requested. It records SHA-256 of both binaries, app-local DLLs, save and resource inputs, seed, mode and reports in private comparison.json. Without an independently reviewed --expected trace it reports EQUIVALENCE_MATCH_NOT_GOLDEN, even if all four runs agree. After reviewing behavior against approved original rules, pass the approved trace via --expected in a new scratch directory to require GOLDEN_MATCH. The reaction-start counter alone is not proof of completed damage; review actual AP/health/phase results. Unit tests cover acceptance guards with synthetic report lines only. No live replay has been executed by this change; do not commit licensed assets or personal saves.

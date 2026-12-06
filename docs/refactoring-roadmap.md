@@ -9,7 +9,7 @@ The current game remains the reference for behavior-preserving refactoring. EN r
 - [x] Define regression evidence levels and initial incident scenarios in [regression strategy](regression-strategy.md).
 - [x] Add full native game build workflow and broaden regression path filters to cover new source/test files.
 - [x] Obtain successful baseline native Windows Release x64 compile/link ([run 47634049379](https://github.com/luboshorak/spellcross-reloaded/actions/runs/47634049379)); earlier extraction stages also passed.
-- [ ] Obtain successful full native CI compile/link of the final code on main or an opt-in run. All four other PR checks passed on `cbe6264`; the project owner reports successful local gameplay and authorizes merging without waiting for the slow dependency install. This is a documented acceptance decision, not a passed full CI link or retail replay.
+- [x] Obtain successful full native CI compile/link of the PR #260 final code on main (see post-merge evidence below). All four other PR checks passed on `cbe6264`; the project owner reports successful local gameplay and authorizes merging without waiting for the slow dependency install. This is a documented acceptance decision, not a passed full CI link or retail replay.
 - [ ] Recover and sanitize incident fixtures, record provenance and hashes, obtain legally usable retail assets for local integration runs.
 - [x] Add module-aware source lookup and migrate affected tactical and strategic wiring tests; include nested-brace regression coverage. Keep each assertion and its intended scope; never concatenate arbitrary files to make a check pass.
 - [ ] Make a deterministic headless tactical integration runner using actual production code and validated fixtures. Experimental native replay entry point added; compile/link, live fixture execution and deterministic golden comparison still pending. See regression strategy.
@@ -143,3 +143,15 @@ Merged as `ebfcaaf0003216cd4afafbd4ffb676a2f022abad`. All four ordinary main wor
 The next PR is restricted to tests/documentation: audit relocated negative source assertions, include future project-registered strategic modules, demonstrate detection of a relocated forbidden call. No production changes. Keep this verification branch separate from further extraction so the merged production source remains a stable replay candidate.
 
 Remaining architecture work: main.cpp (approximately 9.3k lines), cohesive level_save.cpp (3,111 lines), and dependency/interface decomposition of map.h and form_level.h. Do not split serialized save contracts solely to meet a numeric limit. Review source guards before further physical extraction. The full native link and at least one approved, non-vacuous engine replay remain open; the missing-fixture smoke and owner gameplay do not substitute for golden comparison.
+
+## Follow-up native verification and application modularization (PR #262)
+
+- **PASS, full native link and negative replay smoke on main `42a747dc2bc0574bdd19240e4264f6c0617f3044`:** [run 47654251458](https://github.com/luboshorak/spellcross-reloaded/actions/runs/47654251458). Executable SHA-256 `99354F55DC1F4E2428CD9026554B2C33F5DE1193B7BC17123267C5173F627ACA`. Other three main workflows passed. Prior cold install took 13 min and saved binary cache; this run restored 15 packages in 3.6 s and reported total install time 1.1 s. The rejection smoke is not a successful live replay.
+- `8cd87a6`: deployment and tactical overlay modules. main.cpp 9,331 -> 8,106.
+- `239e2b8`: extract original BIG_MAP.SAV import and its private decoder; level_save.cpp 3,111 -> 2,380. JSON reader/writer and thread-local persistence views stay together. No schema change.
+- `7163228`: application startup, resource import and settings lifecycle; main.cpp 8,106 -> 6,335. Two existing path helpers get shared private declarations with one implementation.
+- `903a54c`: tactical input, canvas/HUD presentation; main.cpp 6,335 -> 4,853.
+- `a4c5e0e`: mission flow, timer, debrief and cutscenes; main.cpp 4,853 -> 3,606. Three existing mission-identity helpers share declarations; cutscene flag has one storage owner.
+- `7aff815`: tactical campaign save context/Continue, tutorial, deployment camera; main.cpp 3,606 -> 2,935. Existing context marker and version are preserved. Four targeted files now under 3,000 physical lines (excluding trailing empty split element). Existing definition bodies moved intact except linkage/qualification and include adaptations. No gameplay intent.
+
+New application translation units are registered in both MSVC manifests, inherited attribution allowlist and Windows compile-only discovery. Source guards follow registered modules. Full CI on the new PR and actual licensed-asset replay remain open. No model/UI decoupling or header split claimed.

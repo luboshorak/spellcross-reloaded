@@ -39,7 +39,7 @@ flowchart TD
 
 `StrategicLevelFrame` (`source/forms/form_level.h/.cpp`) owns persistent territory ownership, missions, economy, research, commanders, formations, unit cooldowns and statistics. `LevelData::PlayerUnitAdd` carries a company's `strategic_uid`, temporary flag, experience and formation/commander-host metadata to `SpellMap`. A tactical `MapUnit::id`, a unit type `type_id` and a persistent strategic `uid` are **not interchangeable**.
 
-Campaign saving uses `StrategicLevelFrame::SaveStrategicGameToPath`, `SaveStrategicState` and `SaveStrategicStateFile` in `forms/strategic/level_save.cpp`. Player `slot_YY.json` files are in global `save/strategic/`. Internal per-chapter `level_XX/autosave.json` files remain for transfer; `GetStrategicSaveSlotPath` non-destructively migrates old chapter-specific slots. The retail `BIG_MAP.SAV` importer (`LoadOriginalBigMapSaveFromPath`) is a different binary compatibility path.
+Campaign saving uses `StrategicLevelFrame::SaveStrategicGameToPath`, `SaveStrategicState` and `SaveStrategicStateFile` in `forms/strategic/level_save.cpp`. Player `slot_YY.json` files are in global `save/strategic/`. Internal per-chapter `level_XX/autosave.json` files remain for transfer; `GetStrategicSaveSlotPath` non-destructively migrates old chapter-specific slots. The retail `BIG_MAP.SAV` importer (`LoadOriginalBigMapSaveFromPath`) is a different binary compatibility path in `forms/strategic/level_original_save.cpp`.
 
 ## Tactical .scsave is not JSON
 
