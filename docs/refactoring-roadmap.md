@@ -9,7 +9,7 @@ The current game remains the reference for behavior-preserving refactoring. EN r
 - [x] Define regression evidence levels and initial incident scenarios in [regression strategy](regression-strategy.md).
 - [x] Add full native game build workflow and broaden regression path filters to cover new source/test files.
 - [x] Obtain successful baseline native Windows Release x64 compile/link ([run 47634049379](https://github.com/luboshorak/spellcross-reloaded/actions/runs/47634049379)); earlier extraction stages also passed.
-- [ ] Obtain successful native compile/link and applicable regression checks on the final refactored head. Cache vcpkg binaries and cancel superseded jobs; first cold cache still needs installation.
+- [ ] Obtain successful full native CI compile/link of the final code on main or an opt-in run. All four other PR checks passed on `cbe6264`; the project owner reports successful local gameplay and authorizes merging without waiting for the slow dependency install. This is a documented acceptance decision, not a passed full CI link or retail replay.
 - [ ] Recover and sanitize incident fixtures, record provenance and hashes, obtain legally usable retail assets for local integration runs.
 - [x] Add module-aware source lookup and migrate affected tactical and strategic wiring tests; include nested-brace regression coverage. Keep each assertion and its intended scope; never concatenate arbitrary files to make a check pass.
 - [ ] Make a deterministic headless tactical integration runner using actual production code and validated fixtures. Experimental native replay entry point added; compile/link, live fixture execution and deterministic golden comparison still pending. See regression strategy.
@@ -131,3 +131,7 @@ Seven existing member definitions moved unchanged to `forms/strategic/level_lega
 ## Current structural outcome
 
 The two targeted monoliths total 5,879 lines, down from 44,248 (38,369 fewer lines, 86.7%). Counts measure relocation, not removed functionality. Stage XII.C completes the agreed size target; main.cpp and large header decoupling remain potential future work, not claimed complete. The final source-regression run on b06a6a9 passed; full native link and retail replay remain acceptance gates. See [architecture](architecture.md) for actual module ownership.
+
+### Merge acceptance and ongoing CI policy (2026-12-06)
+
+The project owner reports that the refactored PR works in local gameplay. The four ordinary PR workflows passed on `cbe6264`; the full Windows CI job remained in wxWidgets dependency installation. With owner approval, ordinary PRs now skip the full native link unless labeled `native-build`. Main pushes and manual runs retain the full link and negative replay smoke. Cache packages as soon as installation succeeds. The final linked CI build and formal retail replay remain open evidence, and release validation must include the linked build. No change to game code in this CI-policy commit.

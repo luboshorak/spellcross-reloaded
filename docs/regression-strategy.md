@@ -8,7 +8,7 @@ Status: design and fixture discovery; no headless engine replay has been execute
 | --- | --- | --- |
 | L0 — source structure | Presence/order of text, source wiring or required paths; not executable behavior | test_tactical_ai_group_wiring.py, test_worker_thread_safety.py, test_tactical_reaction_fire_integration.py |
 | L1 — executable rule test | Outcomes for compiled functions on controlled inputs; not the production caller or full tick | test_tactical_reaction_fire_rules.cpp, test_tactical_ai_group_rules.cpp |
-| L2 — native compile/link | Shipping game project compiles and resolves symbols with actual MSVC/wxWidgets dependencies | windows-game-build.yml; [baseline native link/smoke passed](https://github.com/luboshorak/spellcross-reloaded/actions/runs/47634049379); final PR head must pass independently |
+| L2 — native compile/link | Shipping game project compiles and resolves symbols with actual MSVC/wxWidgets dependencies | windows-game-build.yml; [baseline native link/smoke passed](https://github.com/luboshorak/spellcross-reloaded/actions/runs/47634049379); final code still requires full linked CI evidence before release |
 | L3 — engine integration | Real SpellMap/MapUnit code loads or constructs state, applies actions, runs ticks and checks actual resulting state | planned headless harness |
 | L4 — retail/runtime acceptance | Game, assets, UI, audio, saves and real user workflow together | manual or automated Windows replay using licensed CZ 1.06 / EN retail data |
 
@@ -83,3 +83,7 @@ Visibility-worker and research-unlock guards now check specific project-register
 The Windows fullscreen regression compile-only gate now discovers extracted tactical/strategic translation units and the RNG/replay modules from the native MSBuild project. Each is compiled independently; this is additional compilation evidence, not a substitute for the complete native link or a gameplay replay.
 
 Stage 4 scopes reaction and enemy-turn guards, hierarchy restoration, labels, and formation bonus checks to individual registered definitions. The hierarchy source extraction does not establish a successful behavioral replay. Stages 1 and 2 have successful full native build/link and negative replay startup smoke evidence.
+
+### Full native CI scheduling
+
+Ordinary PRs retain automatic source/rule and Windows translation-unit/fullscreen checks. The full game link is opt-in with the `native-build` PR label; it runs automatically on main pushes and can be dispatched manually. A skipped job is not L2 evidence. The owner-reported local gameplay of PR #260 is recorded separately from repeatable CI and retail replay. The full native workflow remains the release-validation gate.

@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
     paths:
       - 'spellcross-remaster-main/**'
       - 'third_party/**'
@@ -19,6 +20,8 @@ permissions:
 
 jobs:
   native-game:
+    # Full link is opt-in on PRs; main and manual runs always retain it.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'native-build')
     runs-on: windows-2025-vs2026
     timeout-minutes: 90
     steps:
@@ -37,7 +40,8 @@ jobs:
           New-Item -ItemType Directory -Force $cache | Out-Null
           "VCPKG_BINARY_SOURCES=clear;files,$cache,readwrite" >> $env:GITHUB_ENV
       - name: Restore vcpkg binary packages
-        uses: actions/cache@v4
+        id: wx-cache
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/vcpkg-binary-cache
           key: vcpkg-windows-2025-vs2026-x64-wxwidgets-${{ steps.vcpkg.outputs.revision }}-v1
@@ -68,6 +72,12 @@ jobs:
           if (!$wxLibraries.Count) { throw "wxWidgets import libraries not found in $wxRoot/lib" }
           $wxLibraries | Select-Object Name, Length | Format-Table
           "SPELLCROSS_WX_ROOT=$wxRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Save compiled vcpkg packages
+        if: steps.wx-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/vcpkg-binary-cache
+          key: ${{ steps.wx-cache.outputs.cache-primary-key }}
       - name: Compile and link the shipping Release x64 game
         shell: pwsh
         run: |
