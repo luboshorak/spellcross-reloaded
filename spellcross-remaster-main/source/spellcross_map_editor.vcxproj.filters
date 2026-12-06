@@ -57,6 +57,9 @@
     <ClCompile Include="forms\strategic\level_units.cpp">
       <Filter>Source Files\forms</Filter>
     </ClCompile>
+    <ClCompile Include="forms\strategic\level_buy.cpp">
+      <Filter>Source Files\forms</Filter>
+    </ClCompile>
     <ClCompile Include="tactical\map_reaction_fire.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

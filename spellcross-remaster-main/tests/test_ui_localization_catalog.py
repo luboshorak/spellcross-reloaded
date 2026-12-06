@@ -274,7 +274,8 @@ class LocalizationCatalogTests(unittest.TestCase):
         self.assertIn('RetailOriginalText(data, "HODNOSTI", static_cast<size_t>(rank * 2 + 1)', source)
         self.assertIn('RetailOriginalText(m_spellData, "HODNOSTI",', source)
         self.assertIn("static_cast<size_t>(rank * 2)", source)
-        self.assertIn("return LocalizedOriginalRankAbbrev(m_spellData, rank)", source)
+        buy = (ROOT / "source" / "forms" / "strategic" / "level_buy.cpp").read_text(encoding="utf-8")
+        self.assertIn("return LocalizedOriginalRankAbbrev(m_spellData, rank)", buy)
 
     def test_research_upgrades_and_objects_do_not_prefer_stale_czech_sources(self):
         engine = (ROOT / "source" / "spellcross.cpp").read_text(encoding="utf-8")

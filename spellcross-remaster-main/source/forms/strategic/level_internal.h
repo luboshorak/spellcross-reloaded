@@ -47,6 +47,11 @@ namespace spellcross_level_detail
         const wxSize& minSize = wxDefaultSize);
     wxString RetailOriginalText(const SpellData* data, const char* group,
         std::size_t index, const wxString& fallback);
+    std::filesystem::path BundledDataDir();
+    bool ParseJsonStringField(const std::string& obj, const char* key, std::string& outValue);
+    std::string trim(std::string s);
+    std::string to_upper(std::string s);
+    wxString LocalizedOriginalRankAbbrev(const SpellData* data, int rank);
     wxTextDropTarget* MakeHierarchyPoolDropTarget(StrategicLevelFrame* owner, std::string type);
     void BindListGridOverlay(wxListCtrl* list, const wxColour& gridColor = wxColour(0x40, 0x60, 0x38));
     std::filesystem::path GetStableBaseDir();

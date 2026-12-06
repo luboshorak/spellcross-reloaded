@@ -47,15 +47,13 @@ class DivacBuyAndGoalRegressions(unittest.TestCase):
         self.assertGreaterEqual(
             sum(path.read_text(encoding="utf-8-sig").count("spellcross_strategy::IsStrategicPurchasableUnitType(")
                 for path in strategic_sources()), 4)
-        for start, end in [
-            ("BuildOriginalBuyRows()", "EnsureUpgradeDefsLoaded()"),
-            ("RefreshBuyShopList()", "RefreshBuyInfo("),
-        ]:
-            # Only require both rendering paths to consult the shared rule.
-            body = STRATEGY.split("void StrategicLevelFrame::" + start, 1)[-1]
-            if body == STRATEGY:
-                body = STRATEGY.split("std::vector<StrategicLevelFrame::OriginalBuyRow> StrategicLevelFrame::" + start, 1)[-1]
-            self.assertIn("IsStrategicPurchasableUnitType", body[:7000])
+        for signature in (
+            "std::vector<StrategicLevelFrame::OriginalBuyRow> StrategicLevelFrame::BuildOriginalBuyRows()",
+            "void StrategicLevelFrame::RefreshBuyShopList()",
+        ):
+            # Both rendering paths must consult the shared rule.
+            body = definition(signature, strategic_sources())
+            self.assertIn("IsStrategicPurchasableUnitType", body)
     
 
     def test_radar_1r_and_2r_are_distinct_models_not_toggle_forms(self):
