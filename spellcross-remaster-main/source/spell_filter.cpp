@@ -16,7 +16,7 @@
 
 // -----------------------------------------------------------------------------
 // Original code from the Spellcross Map Editor project:
-// Copyright (c) 2021-2025 Stanislav Maslan (MIT).
+// (c) 2022, Stanislav Maslan, s.maslan@seznam.cz
 // https://github.com/smaslan/spellcross-map-edit
 // See docs/legal/LICENSES/MIT-Maslan.txt for the original MIT notice.
 // -----------------------------------------------------------------------------
