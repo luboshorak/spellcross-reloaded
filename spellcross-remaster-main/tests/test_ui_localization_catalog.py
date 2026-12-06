@@ -28,7 +28,7 @@ SOURCES = [
     ROOT / "source" / "game_controls.h",
     ROOT / "source" / "main.cpp",
     ROOT / "source" / "forms" / "form_about.cpp",
-    ROOT / "source" / "forms" / "form_level.cpp",
+    *strategic_sources(ROOT / "source"),
     ROOT / "source" / "forms" / "form_mmenu.cpp",
 ]
 CALL = re.compile(r'spellcross_ui_locale::Tr\(\s*"([^"]+)"')

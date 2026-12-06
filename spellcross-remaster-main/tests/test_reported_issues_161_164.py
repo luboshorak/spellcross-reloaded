@@ -106,8 +106,8 @@ class ReportedIssues161164Tests(unittest.TestCase):
 
 
     def test_156_duplicate_officers_are_normalized_before_hierarchy_restore(self):
-        self.assertIn("void StrategicLevelFrame::NormalizeCommanderIdentities()", LEVEL)
-        self.assertIn("spellcross_strategy::EnsureUniqueCommanderUids(", LEVEL)
+        normalize = definition("void StrategicLevelFrame::NormalizeCommanderIdentities()", strategic_sources())
+        self.assertIn("spellcross_strategy::EnsureUniqueCommanderUids(", normalize)
         restore = definition("void StrategicLevelFrame::RestoreHierarchyAssignments(", strategic_sources())
         self.assertIn("std::unordered_set<uint32_t> restoredCommanderIds;", restore)
         self.assertIn("restoredCommanderIds.insert(c->uid).second", restore)

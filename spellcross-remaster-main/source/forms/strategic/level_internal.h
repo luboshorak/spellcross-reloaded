@@ -17,7 +17,15 @@
 #pragma once
 #include <string>
 #include <filesystem>
+#include <cstddef>
 #include <wx/colour.h>
+#include <wx/gdicmn.h>
+#include <wx/string.h>
+class wxPanel;
+class wxWindow;
+class wxButton;
+class wxFont;
+class SpellData;
 class wxListCtrl;
 class wxTextDropTarget;
 class StrategicLevelFrame;
@@ -25,10 +33,20 @@ class StrategicLevelFrame;
 namespace spellcross_level_detail
 {
     inline constexpr int kStrategicScreenH = 480;
+    inline constexpr int kStrategicScreenW = 575;
+    inline constexpr int kCleanUiGap = 7;
+    inline constexpr int kCleanSidebarWidth = 204;
     inline constexpr int kMapChromeW = 412;
     inline constexpr int kCleanButtonHeight = 38;
     inline constexpr int kCleanUiMargin = 10;
     inline constexpr int kResourcesMetaTerritoryId = 0;
+    bool BindStrategicScreenSlice(wxPanel* panel, SpellData* spellData,
+        const char* resourceName, const wxRect& sourceRect);
+    wxButton* CreateStrategicButton(wxWindow* parent, int id, const wxString& text,
+        const wxFont& font, const wxColour& textColor, const wxColour& background,
+        const wxSize& minSize = wxDefaultSize);
+    wxString RetailOriginalText(const SpellData* data, const char* group,
+        std::size_t index, const wxString& fallback);
     wxTextDropTarget* MakeHierarchyPoolDropTarget(StrategicLevelFrame* owner, std::string type);
     void BindListGridOverlay(wxListCtrl* list, const wxColour& gridColor = wxColour(0x40, 0x60, 0x38));
     std::filesystem::path GetStableBaseDir();

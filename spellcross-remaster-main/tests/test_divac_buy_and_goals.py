@@ -39,13 +39,13 @@ class DivacBuyAndGoalRegressions(unittest.TestCase):
     def test_rearming_must_not_offer_tactical_only_forms(self):
         rearm = definition("std::vector<int> StrategicLevelFrame::GetAvailableUnitTypesForUpgrade(", strategic_sources())
         self.assertIn("IsStrategicPurchasableUnitType(i)", rearm)
-        can_upgrade = STRATEGY.split("bool StrategicLevelFrame::CanUpgradeUnitTo", 1)[1]
-        can_upgrade = can_upgrade.split("std::vector<int> StrategicLevelFrame::GetAvailableUpgradesForUnit", 1)[0]
+        can_upgrade = definition("bool StrategicLevelFrame::CanUpgradeUnitTo(", strategic_sources())
         self.assertIn("IsStrategicPurchasableUnitType(toUnitId)", can_upgrade)
 
     def test_native_and_legacy_buy_list_and_purchase_guards(self):
         self.assertGreaterEqual(
-            STRATEGY.count("spellcross_strategy::IsStrategicPurchasableUnitType("), 4)
+            sum(path.read_text(encoding="utf-8-sig").count("spellcross_strategy::IsStrategicPurchasableUnitType(")
+                for path in strategic_sources()), 4)
         for start, end in [
             ("BuildOriginalBuyRows()", "EnsureUpgradeDefsLoaded()"),
             ("RefreshBuyShopList()", "RefreshBuyInfo("),

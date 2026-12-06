@@ -45,6 +45,7 @@
     <ClCompile Include="main.cpp" />
     <ClCompile Include="map.cpp" />
     <ClCompile Include="forms\strategic\level_hierarchy.cpp" />
+    <ClCompile Include="forms\strategic\level_units.cpp" />
     <ClCompile Include="tactical\map_reaction_fire.cpp" />
     <ClCompile Include="tactical\map_ai_groups.cpp" />
     <ClCompile Include="forms\strategic\level_research.cpp" />
