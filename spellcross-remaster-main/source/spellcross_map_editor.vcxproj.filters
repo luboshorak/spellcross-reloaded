@@ -102,6 +102,9 @@
     <ClCompile Include="tactical\map_tick.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="tactical\map_combat.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="forms\strategic\level_research.cpp">
       <Filter>Source Files\forms</Filter>
     </ClCompile>

@@ -362,16 +362,14 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("ai_scout_claimed_members.clear();", turn)
 
     def test_system_integration_shared_attacks_flight_and_intelligence(self):
-        no_hud = MAP.split("bool SpellMap::StartAttack_NoHUD(", 1)[1].split(
-            "// DOS helper used", 1)[0]
+        no_hud = definition("bool SpellMap::StartAttack_NoHUD(")
         self.assertIn("RecordEnemyIncomingAttack(attacker, target);", no_hud)
         self.assertIn("StartKamikazeAttack(attacker, target);", no_hud)
         self.assertIn("!attacker->coor.IsEqual(target->coor.x, target->coor.y)", no_hud)
         shared = definition("void SpellMap::StartKamikazeAttack(")
         self.assertIn("MapUnit::ACTION_STATE::KAMIKAZE", shared)
         self.assertIn("unit->ResetTurnsCounter();", shared)
-        player = MAP.split("int SpellMap::Attack(", 1)[1].split(
-            "MapUnit* SpellMap::GetSelectableUnit", 1)[0]
+        player = definition("int SpellMap::Attack(")
         self.assertIn("StartKamikazeAttack(unit, target);", player)
         self.assertIn("RecordEnemyIncomingAttack(unit, target);", player)
         contact = TURN.split("void SpellMap::RecordEnemyIncomingAttack(", 1)[1].split(
@@ -729,8 +727,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("path.resize(end);", move)
         self.assertIn("StartMoveOnPreparedPath(enemy, path)", move)
         self.assertNotIn("StartMove_NoRangeCheck", move)
-        prepared = MAP.split("bool SpellMap::StartMoveOnPreparedPath(", 1)[1].split(
-            "bool SpellMap::StartAttack_NoHUD", 1)[0]
+        prepared = definition("bool SpellMap::StartMoveOnPreparedPath(")
         self.assertIn("path.back().g_cost > unit->action_points", prepared)
         self.assertIn("unit->move_nodes.assign(path.begin() + 1, path.end())", prepared)
         self.assertNotIn("FindPath(", prepared)

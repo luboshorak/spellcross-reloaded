@@ -123,8 +123,7 @@ class OriginalTacticalNavigationWiring(unittest.TestCase):
         self.assertNotIn("goalDistance >= 4.5", code)
 
     def test_player_attack_requires_current_shared_visibility(self):
-        target = CPP.split("int SpellMap::CanUnitAttack(MapUnit* target)", 1)[1].split(
-            "MapUnit* SpellMap::CanUnitAttackLand(", 1)[0]
+        target = definition("int SpellMap::CanUnitAttack(")
         self.assertIn("unit_view->ResultLock(true)", target)
         self.assertIn("unit_view->view[pos]", target)
         self.assertIn("unit_view->attack_map[pos]", target)
@@ -139,22 +138,19 @@ class OriginalTacticalNavigationWiring(unittest.TestCase):
 
         # Both target layers share eligibility, both cursor and execution
         # recheck those layers. The object-attack route remains independent.
-        for layer, end in (("Land", "MapUnit* SpellMap::CanUnitAttackAir("),
-                           ("Air", "int SpellMap::CanUnitAttackObject(")):
-            block = CPP.split("MapUnit* SpellMap::CanUnitAttack" + layer + "(", 1)[1].split(end, 1)[0]
+        for layer in ("Land", "Air"):
+            block = definition("MapUnit* SpellMap::CanUnitAttack" + layer + "(")
             self.assertIn("&& CanUnitAttack(unit)", block)
         cursor = definition("int SpellMap::GetUnitOptions(")
         self.assertIn("CanUnitAttackLand(select_pos)", cursor)
         self.assertIn("CanUnitAttackAir(select_pos)", cursor)
-        attack = CPP.split("int SpellMap::Attack(MapXY pos", 1)[1].split(
-            "MapUnit* SpellMap::GetSelectableUnit(", 1)[0]
+        attack = definition("int SpellMap::Attack(")
         for layer in ("Land", "Air"):
             self.assertIn("CanUnitAttack" + layer + "(pos)", attack)
         self.assertIn("CanUnitAttackObject(pos)", attack)
         self.assertLess(attack.index("CanUnitAttackLand(pos)"),
                         attack.index("unit->attack_target = NULL;"))
-        obj = CPP.split("int SpellMap::CanUnitAttackObject(", 1)[1].split(
-            "int SpellMap::FinishUnits()", 1)[0]
+        obj = definition("int SpellMap::CanUnitAttackObject(")
         self.assertNotIn("CanTargetVisibleOpponent", obj)
 
     def test_animation_and_ap_not_instant_morph(self):

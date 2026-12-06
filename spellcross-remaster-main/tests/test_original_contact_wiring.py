@@ -50,8 +50,8 @@ class OriginalContactWiring(unittest.TestCase):
         self.assertIn("scsave::write(os, (uint8_t)u->was_seen)", SAVE)
         self.assertIn("scsave::write(os, (int32_t)u->is_visible)", SAVE)
         self.assertNotIn("scsave::write(os, (int32_t)u->attack_contact_restore)", SAVE)
-        self.assertIn("attacker->attack_contact_restore = attacker->is_visible", MAP)
-        self.assertIn("FinishTemporaryEnemyReveal(this, unit_view, attacker)", MAP)
+        self.assertIn("attacker->attack_contact_restore = attacker->is_visible", definition("bool SpellMap::StartAttack_NoHUD("))
+        self.assertIn("FinishTemporaryEnemyReveal(this, unit_view, attacker)", definition("void SpellMap::AbortAttackOnMissingTarget("))
 
     def test_hover_contact_on_explored_terrain(self):
         self.assertIn("view->view[tileIndex] >= 1;", MAIN)

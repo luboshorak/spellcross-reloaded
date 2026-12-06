@@ -67,29 +67,21 @@ class ReportedIssues161164Tests(unittest.TestCase):
     def test_164_rapid_fire_never_replaces_an_inflight_projectile(self):
         # Repeated clicks while SHOT/FLIGHT/HIT is active must not reset
         # the pending attack's target, animation, or already-spent AP.
-        player_attack = MAP.split("int SpellMap::Attack(MapXY pos, int prefer_air)", 1)[1].split(
-            "// Find the live, controllable Alliance unit", 1
-        )[0]
+        player_attack = definition("int SpellMap::Attack(")
         self.assertLess(
             player_attack.index("IsUnitBusy(GetSelectedUnit())"),
             player_attack.index("unit->attack_target = NULL;"),
         )
 
-        ai_attack = MAP.split("bool SpellMap::StartAttack_NoHUD(", 1)[1].split(
-            "// DOS helper used by morale shock routines", 1
-        )[0]
+        ai_attack = definition("bool SpellMap::StartAttack_NoHUD(")
         self.assertLess(
             ai_attack.index("IsUnitBusy(attacker)"),
             ai_attack.index("attacker->attack_target = NULL;"),
         )
 
         # Keep the cursor and actual command in agreement while busy.
-        target_checks = MAP.split("int SpellMap::CanUnitAttack(MapUnit* target)", 1)[1].split(
-            "// can selected unit attack land unit", 1
-        )[0]
-        object_checks = MAP.split("int SpellMap::CanUnitAttackObject(MapXY pos)", 1)[1].split(
-            "\n}\n", 1
-        )[0]
+        target_checks = definition("int SpellMap::CanUnitAttack(")
+        object_checks = definition("int SpellMap::CanUnitAttackObject(")
         self.assertIn("IsUnitBusy(attacker)", target_checks)
         self.assertIn("IsUnitBusy(unit)", object_checks)
 

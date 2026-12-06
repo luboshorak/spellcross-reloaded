@@ -61,6 +61,7 @@
     <ClCompile Include="tactical\map_save.cpp" />
     <ClCompile Include="tactical\map_ai_turn.cpp" />
     <ClCompile Include="tactical\map_tick.cpp" />
+    <ClCompile Include="tactical\map_combat.cpp" />
     <ClCompile Include="forms\strategic\level_research.cpp" />
     <ClCompile Include="tactical\map_view_range.cpp" />
     <ClCompile Include="forms\strategic\level_resources.cpp" />
