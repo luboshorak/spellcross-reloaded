@@ -17,13 +17,12 @@ range. Regression for intermittent 'MOVEMENT MODE but Hummer won't move'.
 """
 from pathlib import Path
 import unittest
-from source_scope import definition
+from source_scope import definition, main_sources
 
 SOURCE = Path(__file__).resolve().parents[1] / "source"
 MAP = (SOURCE / "map.cpp").read_text(encoding="utf-8")
 RENDER = (SOURCE / "tactical/map_render.cpp").read_text(encoding="utf-8")
 HEADER = (SOURCE / "map.h").read_text(encoding="utf-8")
-MAIN = (SOURCE / "main.cpp").read_text(encoding="utf-8")
 GRAPHICS = (SOURCE / "spellcross.cpp").read_text(encoding="utf-8")
 
 
@@ -145,16 +144,12 @@ class TacticalMoveCacheRecovery(unittest.TestCase):
 
     def test_native_movement_boot_cursor_remains_wired_to_move_option(self):
         self.assertIn('gres.cur_move = gres.RenderCUR("DOJAZD.CUR");', GRAPHICS)
-        mouse_move = MAIN.split("void MainFrame::OnCanvasMouseMove(", 1)[1].split(
-            "// on canvas wheel", 1
-        )[0]
+        mouse_move = definition("void MainFrame::OnCanvasMouseMove(", main_sources())
         self.assertIn(
             "UpdateTacticalMapCursor(event.GetPosition(), event.ShiftDown());",
             mouse_move,
         )
-        resolver = MAIN.split("void MainFrame::UpdateTacticalMapCursor(", 1)[1].split(
-            "void MainFrame::RefreshStationaryTacticalCursor(", 1
-        )[0]
+        resolver = definition("void MainFrame::UpdateTacticalMapCursor(", main_sources())
         self.assertIn("options = spell_map->GetUnitOptions();", resolver)
         self.assertIn("(options & SpellMap::UNIT_OPT_MOVE) != 0", resolver)
         self.assertIn("switch (ChooseTacticalCursor(choices))", resolver)
@@ -176,16 +171,12 @@ class TacticalMoveCacheRecovery(unittest.TestCase):
         self.assertIn("Recovered stale MOVE preview", body)
 
     def test_click_only_fallback_when_menu_has_no_actions(self):
-        click = MAIN.split("void MainFrame::HandleCanvasLeftClick(", 1)[1].split(
-            "void MainFrame::ResetBoxSelectionGesture()", 1
-        )[0]
+        click = definition("void MainFrame::HandleCanvasLeftClick(", main_sources())
         self.assertIn("if (action_count == 0 && select_pos.IsSelected()", click)
         self.assertIn("spell_map->MoveUnit(select_pos, event.AltDown()) == 0",
                       click)
         self.assertIn('GetTacticalInputBlockReason()) == "none"', click)
-        mouse_move = MAIN.split("void MainFrame::OnCanvasMouseMove(", 1)[1].split(
-            "// on canvas wheel", 1
-        )[0]
+        mouse_move = definition("void MainFrame::OnCanvasMouseMove(", main_sources())
         self.assertNotIn("spell_map->MoveUnit(", mouse_move)
 
 

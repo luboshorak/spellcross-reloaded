@@ -104,6 +104,8 @@ class AttributionTest(unittest.TestCase):
             "application/main_deployment.cpp",
             "application/main_startup.cpp",
             "application/main_tactical_panels.cpp",
+            "application/main_tactical_input.cpp",
+            "application/main_tactical_canvas.cpp",
             "main.h",
             "map.cpp",
             "tactical/map_selection.cpp",

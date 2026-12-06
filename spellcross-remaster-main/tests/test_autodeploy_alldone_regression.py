@@ -57,8 +57,7 @@ class AutodeployAndAlldoneRegression(unittest.TestCase):
             "void MainFrame::ShowTacticalWindow()", 1)[0]
         show = MAIN.split("void MainFrame::ShowTacticalWindow()", 1)[1].split(
             "void MainFrame::HideTacticalWindow()", 1)[0]
-        paint = MAIN.split("void MainFrame::OnPaintCanvas(", 1)[1].split(
-            "// render map", 1)[0]
+        paint = definition("void MainFrame::OnPaintCanvas(", main_sources()).split("// render map", 1)[0]
 
         self.assertIn("placedPositions.push_back(m_deployment_units[i]->coor)", deployment)
         self.assertIn("m_autoDeploymentFocusTiles = std::move(placedPositions)", deployment)

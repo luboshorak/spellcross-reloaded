@@ -15,6 +15,7 @@
 """Issue #178: level-09 ending belongs to the tactical canvas, not wx strategic dialogs."""
 from pathlib import Path
 import unittest
+from source_scope import definition, main_sources
 
 ROOT = Path(__file__).resolve().parents[1] / "source"
 MAIN = (ROOT / "main.cpp").read_text(encoding="utf-8")
@@ -54,18 +55,14 @@ class TacticalMissionDebriefRegression(unittest.TestCase):
         self.assertIn("m_mission_debrief_lines", STATE)
 
     def test_result_consumes_scroll_inputs_before_gameplay(self):
-        wheel = MAIN.split("void MainFrame::OnCanvasMouseWheel(", 1)[1].split(
-            "void MainFrame::OnCanvasKeyDown(", 1
-        )[0]
+        wheel = definition("void MainFrame::OnCanvasMouseWheel(", main_sources())
         self.assertLess(wheel.index("if (m_mission_result_visible)"),
                         wheel.index("m_tacticalZoom.Wheel("))
         self.assertIn("m_mission_debrief_scroll_line", wheel)
         self.assertIn("event.GetWheelRotation()", wheel)
         self.assertIn("event.GetWheelAxis() == wxMOUSE_WHEEL_VERTICAL", wheel)
 
-        keys = MAIN.split("void MainFrame::OnCanvasKeyDown(", 1)[1].split(
-            "void MainFrame::OnCanvasKeyUp(", 1
-        )[0]
+        keys = definition("void MainFrame::OnCanvasKeyDown(", main_sources())
         self.assertIn("case WXK_PAGEUP:", keys)
         self.assertIn("case WXK_PAGEDOWN:", keys)
         self.assertIn("case WXK_HOME:", keys)
@@ -74,17 +71,11 @@ class TacticalMissionDebriefRegression(unittest.TestCase):
         self.assertLess(keys.index("if (m_mission_result_visible)"),
                         keys.index("if(key == WXK_ESCAPE)"))
 
-        click = MAIN.split("void MainFrame::OnCanvasLMouseDown(", 1)[1].split(
-            "void MainFrame::OnCanvasLMouseUp(", 1
-        )[0]
+        click = definition("void MainFrame::OnCanvasLMouseDown(", main_sources())
         self.assertIn("spellcross_mission_debrief::ScrollFromTrack(", click)
         self.assertIn("m_mission_debrief_dragging = true", click)
         self.assertIn("DismissMissionResultOverlay()", click)
-        movement = MAIN.split("void MainFrame::OnCanvasMouseMove(", 1)[1].split(
-            "void MainFrame::OnCanvasMouseWheel(", 1
-        )[0] if "void MainFrame::OnCanvasMouseWheel(" in MAIN.split(
-            "void MainFrame::OnCanvasMouseMove(", 1
-        )[1] else MAIN.split("void MainFrame::OnCanvasMouseMove(", 1)[1]
+        movement = definition("void MainFrame::OnCanvasMouseMove(", main_sources())
         self.assertIn("if (m_mission_result_visible)", movement)
         self.assertIn("m_mission_debrief_dragging && event.LeftIsDown()", movement)
         self.assertIn("spellcross_mission_debrief::ScrollFromTrack(", movement)

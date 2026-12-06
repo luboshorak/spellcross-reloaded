@@ -15,20 +15,16 @@
 """RMB must pan the camera; only Escape cancels a tactical group."""
 from pathlib import Path
 import unittest
+from source_scope import definition, main_sources
 
 ROOT = Path(__file__).resolve().parents[1]
-MAIN = ROOT / "source" / "main.cpp"
 
 
 class TacticalRightMouseTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        source = MAIN.read_text(encoding="utf-8")
-        cls.rmb = source.split("void MainFrame::OnCanvasRMouse(wxMouseEvent& event)", 1)[1].split(
-            "// select all tiles", 1)[0]
-        cls.keyboard = source.split("void MainFrame::OnCanvasKeyDown(wxKeyEvent& event)", 1)[1].split(
-            "// on canvas key up", 1)[0]
-        cls.source = source
+        cls.rmb = definition("void MainFrame::OnCanvasRMouse(", main_sources())
+        cls.keyboard = definition("void MainFrame::OnCanvasKeyDown(", main_sources())
 
     def test_rmb_starts_and_stops_camera_drag(self):
         self.assertIn("scroller.SetRef(point.x, point.y)", self.rmb)
@@ -48,10 +44,11 @@ class TacticalRightMouseTests(unittest.TestCase):
         self.assertIn("SetActiveGroup(0)", escape)
 
     def test_selection_and_lost_release_watchdog_remain(self):
-        self.assertIn("m_boxSelectPending", self.source)
-        self.assertIn("ResetTransientTacticalPointerState(", self.source)
-        self.assertIn("HasOrphanedPointerGesture(", self.source)
-        self.assertNotIn("TickTacticalEdgeScroll", self.source)
+        sources = [path.read_text(encoding="utf-8-sig") for path in main_sources()]
+        for marker in ("m_boxSelectPending", "ResetTransientTacticalPointerState(", "HasOrphanedPointerGesture("):
+            self.assertTrue(any(marker in source for source in sources), marker)
+        for source in sources:
+            self.assertNotIn("TickTacticalEdgeScroll", source)
 
 
 if __name__ == "__main__":

@@ -53,7 +53,7 @@ class MovementPresentation(unittest.TestCase):
         self.assertIn("Set(hit.enemy, hit.mode)", panel)
         self.assertIn("Current(enemy) == FromConfig(row)", panel)
         self.assertIn("MISSION OBJECTIVES", panel)
-        self.assertIn("new FormMapOptions(canvas,ID_MAP_OPT_WIN,spell_map)", main)
+        self.assertTrue(any("new FormMapOptions(canvas,ID_MAP_OPT_WIN,spell_map)" in path.read_text(encoding="utf-8-sig") for path in main_sources()))
         click = panel.split("void FormMapOptions::OnWinClick", 1)[1].split("void FormMapOptions::OnWinMouseMove", 1)[0]
         self.assertLess(click.index("Set(hit.enemy, hit.mode)"), click.index("form->Close()"))
         for file in ("locales/en.lang", "locales/cs.lang"):
