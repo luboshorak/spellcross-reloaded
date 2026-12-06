@@ -22,8 +22,6 @@ import unittest
 from source_scope import definition, strategic_sources
 
 ROOT = Path(__file__).resolve().parents[1]
-STRATEGY = (ROOT / "source/forms/form_level.cpp").read_text(encoding="utf-8")
-MAIN = (ROOT / "source/main.cpp").read_text(encoding="utf-8")
 
 
 class ChapterCompletionEventOrderTest(unittest.TestCase):
@@ -53,9 +51,7 @@ class ChapterCompletionEventOrderTest(unittest.TestCase):
         self.assertLess(run_intro.index("m_deferredChapterIntroEvents = false"),
                         run_intro.index("ProcessLevelEvents();"))
         self.assertIn("SaveStrategicState();", run_intro)
-        play_next = MAIN.split("void MainFrame::PlayNextStrategicCutscene()", 1)[1].split(
-            "void MainFrame::OnStrategicCutsceneClosed(", 1
-        )[0]
+        play_next = definition("void MainFrame::PlayNextStrategicCutscene()", [ROOT / "source/main.cpp"])
         self.assertLess(play_next.index("while (!m_strategicCutsceneQueue.empty())"),
                         play_next.index("m_strategicLevel->RunDeferredChapterIntroEvents();"))
 

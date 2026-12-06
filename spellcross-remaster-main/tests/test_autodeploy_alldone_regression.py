@@ -18,13 +18,11 @@ The matcher itself is compiled and executed by test_autodeploy_rules.cpp.
 """
 from pathlib import Path
 import unittest
-from source_scope import definition
+from source_scope import definition, strategic_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN = (ROOT / "source/main.cpp").read_text(encoding="utf-8")
-MAP = (ROOT / "source/map.cpp").read_text(encoding="utf-8")
 HEADER = (ROOT / "source/game_autodeploy.h").read_text(encoding="utf-8")
-STRATEGIC = (ROOT / "source/forms/form_level.cpp").read_text(encoding="utf-8")
 HOME = (ROOT / "source/forms/form_mmenu.cpp").read_text(encoding="utf-8")
 
 
@@ -37,7 +35,7 @@ class AutodeployAndAlldoneRegression(unittest.TestCase):
             (ROOT / "source/config.example.ini").read_text(encoding="utf-8"))
 
     def test_setting_visible_in_all_three_menus(self):
-        for source in (MAIN, STRATEGIC, HOME):
+        for source in (MAIN, definition("void StrategicLevelFrame::BuildMenu()", strategic_sources()), HOME):
             self.assertIn('spellcross_ui_locale::Tr("menu.autodeploy"', source)
             self.assertIn("spellcross_autodeploy::SetEnabled(ev.IsChecked())", source)
         for language in ("en", "cs"):

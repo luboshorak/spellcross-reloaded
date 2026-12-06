@@ -64,8 +64,8 @@ def definition(signature, paths=None):
     for path in paths:
         code = path.read_text(encoding="utf-8-sig")
         for match in pattern.finditer(code):
-            # Reject declarations and unsupported body layout. Closing brace
-            # must be at column zero, matching the native SpellMap convention.
+            # Reject declarations and unsupported signature layout. Count
+            # nested braces rather than relying on closing-brace indentation.
             opening = re.search(r"(?m)^\{[ \t]*$", code[match.end():])
             if not opening:
                 raise AssertionError(f"{path}: no opening brace for {signature}")

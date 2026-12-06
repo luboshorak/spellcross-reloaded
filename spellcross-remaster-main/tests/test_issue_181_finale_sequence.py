@@ -19,7 +19,6 @@ from source_scope import definition, strategic_sources
 
 SRC = Path(__file__).resolve().parents[1] / "source"
 MAIN = (SRC / "main.cpp").read_text(encoding="utf-8")
-LEVEL = (SRC / "forms" / "form_level.cpp").read_text(encoding="utf-8")
 HEADER = (SRC / "main.h").read_text(encoding="utf-8")
 
 

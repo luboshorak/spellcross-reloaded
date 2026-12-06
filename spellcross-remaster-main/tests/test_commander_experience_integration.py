@@ -22,7 +22,6 @@ import unittest
 from source_scope import definition, strategic_sources
 
 
-SOURCE = (Path(__file__).resolve().parents[1] / "source" / "forms" / "form_level.cpp").read_text(encoding="utf-8")
 SAVE = (Path(__file__).resolve().parents[1] / "source" / "forms" / "strategic" / "level_save.cpp").read_text(encoding="utf-8")
 
 
