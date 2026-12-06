@@ -15,7 +15,7 @@
 """The three presentation modes must share exactly one logical tile commit."""
 from pathlib import Path
 import unittest
-from source_scope import definition
+from source_scope import definition, strategic_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 def read(path):
@@ -43,8 +43,9 @@ class MovementPresentation(unittest.TestCase):
         for key in ("movement_alliance", "movement_other_side"):
             self.assertIn(f'ini.GetLongValue("STATE", "{key}", 2)', main)
             self.assertIn(f'ini.SetLongValue("STATE", "{key}",', main)
-        for file in ("source/main.cpp", "source/forms/form_mmenu.cpp", "source/forms/form_level.cpp"):
-            self.assertNotIn("spellcross_movement_ui::AddMenu(", read(file))
+        for path in (ROOT / "source/main.cpp", ROOT / "source/forms/form_mmenu.cpp", *strategic_sources()):
+            with self.subTest(path=path.name):
+                self.assertNotIn("spellcross_movement_ui::AddMenu(", path.read_text(encoding="utf-8-sig"))
         panel = read("source/forms/form_map_options.cpp")
         self.assertIn("OptionAt(event.GetX(), event.GetY())", panel)
         self.assertIn("Set(hit.enemy, hit.mode)", panel)

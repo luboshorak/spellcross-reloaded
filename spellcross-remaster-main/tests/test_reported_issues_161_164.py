@@ -23,7 +23,6 @@ from source_scope import definition, strategic_sources
 ROOT = Path(__file__).resolve().parents[1] / "source"
 MAIN = (ROOT / "main.cpp").read_text(encoding="utf-8")
 MAP = (ROOT / "map.cpp").read_text(encoding="utf-8")
-LEVEL = (ROOT / "forms/form_level.cpp").read_text(encoding="utf-8")
 
 
 class ReportedIssues161164Tests(unittest.TestCase):

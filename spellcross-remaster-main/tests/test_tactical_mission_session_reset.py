@@ -23,7 +23,6 @@ import unittest
 from source_scope import definition
 
 ROOT = Path(__file__).resolve().parents[1]
-MAP = (ROOT / "source/map.cpp").read_text(encoding="utf-8")
 HUD = (ROOT / "source/tactical/map_hud.cpp").read_text(encoding="utf-8")
 MAIN = (ROOT / "source/main.cpp").read_text(encoding="utf-8")
 

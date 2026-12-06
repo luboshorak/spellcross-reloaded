@@ -15,7 +15,7 @@
 """Static integration guard for the opt-in Enhanced defensive fire mode."""
 from pathlib import Path
 import unittest
-from source_scope import definition
+from source_scope import definition, strategic_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 def source(relative):
@@ -53,10 +53,9 @@ class TestEnhancedReactionFireWiring(unittest.TestCase):
                       '            spellcross_tactical::ReactionFireMode::Enhanced;',
                       header)
         self.assertIn("OnOptionsReactionFire", code)
-        for file in ("source/forms/form_mmenu.cpp", "source/forms/form_level.cpp"):
-            with self.subTest(file=file):
-                self.assertIn("menu.reaction_enhanced", source(file))
-                self.assertIn("menu.reaction_original", source(file))
+        for menu in (source("source/forms/form_mmenu.cpp"), definition("void StrategicLevelFrame::BuildMenu()", strategic_sources())):
+            self.assertIn("menu.reaction_enhanced", menu)
+            self.assertIn("menu.reaction_original", menu)
 
     def test_locale_entries(self):
         for file in ("locales/en.lang", "locales/cs.lang"):

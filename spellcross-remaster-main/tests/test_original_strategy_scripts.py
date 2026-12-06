@@ -20,6 +20,7 @@ Run with python -m unittest discover -s spellcross-remaster-main/tests -p 'test_
 import pathlib
 import re
 import unittest
+from source_scope import definition, strategic_sources
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 LEVEL_H = ROOT / "source" / "level.h"
@@ -54,11 +55,7 @@ class OriginalStrategyScriptsTest(unittest.TestCase):
         self.assertIn("ProcessLevelEvents();", self.strat)
 
     def test_expired_original_intro_variant_cannot_restart_its_time_limit(self):
-        resolver = self.battle.split(
-            "std::string StrategicLevelFrame::ResolveMissionTokenForTerritory(", 1
-        )[1].split(
-            "std::wstring StrategicLevelFrame::ResolveMapDefPathForMissionToken(", 1
-        )[0]
+        resolver = definition("std::string StrategicLevelFrame::ResolveMissionTokenForTerritory(", strategic_sources())
         self.assertIn("spellcross_strategy::ResolveTerritoryMissionToken(", resolver)
         flow = (ROOT / "source" / "strategic_mission_flow.h").read_text(encoding="utf-8")
         self.assertIn(
@@ -80,8 +77,7 @@ class OriginalStrategyScriptsTest(unittest.TestCase):
         self.assertIn("if (should_fire && !evt.wait_for_territories.empty())", self.campaign)
 
     def test_mission_timeout_does_not_fake_territory_loss(self):
-        portion = self.campaign.split("void StrategicLevelFrame::CheckTimeouts()", 1)[1].split(
-            "void StrategicLevelFrame::SurrenderCounterAttack(", 1)[0]
+        portion = definition("void StrategicLevelFrame::CheckTimeouts()", strategic_sources())
         self.assertNotIn("m_stats.territories_lost++", portion)
         self.assertIn("ActivateMissionEvent(mission->end_bad_event)", portion)
 
@@ -94,8 +90,9 @@ class OriginalStrategyScriptsTest(unittest.TestCase):
         self.assertIn("m_ownedTerritories.empty() && !m_campaignOwnershipInitialized", self.strat)
         self.assertIn("m_campaignOwnershipInitialized = hasExplicitOwnership;", self.save)
         self.assertIn('ownershipJson.find("\\\"owned_territories\\\"")', self.save)
-        for source in (self.strat, self.campaign, self.battle, self.save, self.render, self.input):
-            self.assertNotIn("if (m_gameModeEnabled && m_ownedTerritories.empty())", source)
+        for path in strategic_sources():
+            with self.subTest(path=path.name):
+                self.assertNotIn("if (m_gameModeEnabled && m_ownedTerritories.empty())", path.read_text(encoding="utf-8-sig"))
         self.assertIn("newWin->m_campaignOwnershipInitialized = true;", self.campaign)
 
     def test_safe_owned_territory_cannot_launch_an_attack(self):
@@ -104,7 +101,7 @@ class OriginalStrategyScriptsTest(unittest.TestCase):
         self.assertIn("attack.triggered && !attack.completed;", self.campaign)
         self.assertGreaterEqual(
             sum(source.count("CanLaunchTerritoryBattle(m_selectedTerritory)")
-                for source in (self.strat, self.campaign, self.battle, self.render, self.input)), 4
+                for source in (path.read_text(encoding="utf-8-sig") for path in strategic_sources())), 4
         )
         self.assertIn("bool CanLaunchTerritoryBattle(int territoryId) const;", self.strat_h)
 

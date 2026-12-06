@@ -83,8 +83,7 @@ class LocalizationCatalogTests(unittest.TestCase):
             self.assertIn("Divac1", entries["about.special_thanks_divac1"])
 
     def test_native_buy_screen_uses_translations(self):
-        sources = [(ROOT / "source" / "forms" / name).read_text(encoding="utf-8")
-                   for name in ("form_level.cpp", "strategic/level_buy.cpp", "strategic/level_original_render.cpp")]
+        sources = [path.read_text(encoding="utf-8-sig") for path in strategic_sources()]
         for key in (
             "buy.category.infantry",
             "buy.category.tanks",
@@ -197,7 +196,9 @@ class LocalizationCatalogTests(unittest.TestCase):
         # Game-mode original text calls explicitly hide debug captions.
         self.assertEqual(source.count('english ? "Briefing" : "Instrukce", false, false'), 4)
         self.assertEqual(source.count('english ? "Counter-Attack Briefing" : "Instrukce k obraně", false, false'), 4)
-        self.assertNotIn('info << (english ? "*** COUNTER-ATTACK', source)
+        for path in strategic_sources():
+            with self.subTest(path=path.name):
+                self.assertNotIn('info << (english ? "*** COUNTER-ATTACK', path.read_text(encoding="utf-8-sig"))
         graphics = (ROOT / "source" / "forms" / "strategic" / "level_original_graphics.cpp").read_text(encoding="utf-8")
         self.assertIn('text.Replace("\\r\\n", "\\n");', graphics)
         self.assertIn('text.Replace("\\r", "\\n");', graphics)

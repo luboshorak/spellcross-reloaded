@@ -23,8 +23,6 @@ import unittest
 from source_scope import definition, strategic_sources
 
 ROOT = Path(__file__).resolve().parents[1]
-STRATEGY = (ROOT / "source/forms/form_level.cpp").read_text(encoding="utf-8")
-MAP = (ROOT / "source/map.cpp").read_text(encoding="utf-8")
 MAP_IO = (ROOT / "source/tactical/map_io.cpp").read_text(encoding="utf-8")
 RENDER = (ROOT / "source/tactical/map_render.cpp").read_text(encoding="utf-8")
 RULES = (ROOT / "source/strategic_buy_variant_rules.h").read_text(encoding="utf-8")
