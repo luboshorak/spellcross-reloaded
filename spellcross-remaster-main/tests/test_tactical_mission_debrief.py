@@ -18,7 +18,6 @@ import unittest
 from source_scope import definition, main_sources
 
 ROOT = Path(__file__).resolve().parents[1] / "source"
-MAIN = (ROOT / "main.cpp").read_text(encoding="utf-8")
 STATE = (ROOT / "main.h").read_text(encoding="utf-8")
 DIALOGS = (ROOT / "game_dialogs.h").read_text(encoding="utf-8")
 
@@ -31,9 +30,7 @@ class TacticalMissionDebriefRegression(unittest.TestCase):
         self.assertIn("auto* label = new wxStaticText", DIALOGS)
 
     def test_end_screen_uses_real_capped_frame_and_visible_text_only(self):
-        draw = MAIN.split("void MainFrame::DrawMissionResultOverlay(", 1)[1].split(
-            "void MainFrame::StartMissionEndFlow(", 1
-        )[0]
+        draw = definition("void MainFrame::DrawMissionResultOverlay(", main_sources())
         self.assertIn('m_mission_end_req.success ? "M_ACCOMP" : "M_FAILED"', draw)
         self.assertIn("spellcross_mission_debrief::Compute(", draw)
         self.assertIn("m_mission_debrief_lines[firstLine + i]", draw)
@@ -45,9 +42,7 @@ class TacticalMissionDebriefRegression(unittest.TestCase):
         self.assertNotIn("32 + (int)lines.size() * lineH", draw)
 
     def test_every_story_line_is_kept_before_painting(self):
-        show = MAIN.split("void MainFrame::ShowMissionResultOverlay()", 1)[1].split(
-            "void MainFrame::DismissMissionResultOverlay()", 1
-        )[0]
+        show = definition("void MainFrame::ShowMissionResultOverlay()", main_sources())
         self.assertIn("m_mission_debrief_scroll_line = 0", show)
         self.assertIn("m_mission_debrief_lines.clear()", show)
         self.assertIn("spellcross_mission_debrief::TextWidth", show)

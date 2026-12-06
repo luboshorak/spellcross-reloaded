@@ -19,7 +19,7 @@ still requires manual validation in the Windows build.
 """
 from pathlib import Path
 import unittest
-from source_scope import definition, strategic_sources
+from source_scope import definition, strategic_sources, main_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -51,7 +51,7 @@ class ChapterCompletionEventOrderTest(unittest.TestCase):
         self.assertLess(run_intro.index("m_deferredChapterIntroEvents = false"),
                         run_intro.index("ProcessLevelEvents();"))
         self.assertIn("SaveStrategicState();", run_intro)
-        play_next = definition("void MainFrame::PlayNextStrategicCutscene()", [ROOT / "source/main.cpp"])
+        play_next = definition("void MainFrame::PlayNextStrategicCutscene()", main_sources())
         self.assertLess(play_next.index("while (!m_strategicCutsceneQueue.empty())"),
                         play_next.index("m_strategicLevel->RunDeferredChapterIntroEvents();"))
 

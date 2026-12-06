@@ -15,10 +15,9 @@
 """#181: the retail chapter-10 ending must drain every clip before completion."""
 from pathlib import Path
 import unittest
-from source_scope import definition, strategic_sources
+from source_scope import definition, strategic_sources, main_sources
 
 SRC = Path(__file__).resolve().parents[1] / "source"
-MAIN = (SRC / "main.cpp").read_text(encoding="utf-8")
 HEADER = (SRC / "main.h").read_text(encoding="utf-8")
 
 
@@ -40,9 +39,7 @@ class CampaignFinaleRegression(unittest.TestCase):
         self.assertIn("void CompleteCampaignAfterCutscenes();", HEADER)
         self.assertIn("bool m_campaignCompletionPending = false;", HEADER)
 
-        play = MAIN.split("void MainFrame::PlayNextStrategicCutscene()", 1)[1].split(
-            "void MainFrame::OnStrategicCutsceneClosed(", 1
-        )[0]
+        play = definition("void MainFrame::PlayNextStrategicCutscene()", main_sources())
         self.assertLess(play.index("while (!m_strategicCutsceneQueue.empty())"),
                         play.index("if (m_campaignCompletionPending)"))
         self.assertIn("m_campaignCompletionPending = false;", play)
@@ -56,34 +53,28 @@ class CampaignFinaleRegression(unittest.TestCase):
                         play.index("// Only the final clip returns to the new/current strategic frame."))
 
     def test_finale_suppresses_intermediate_strategic_map(self):
-        mission = MAIN.split("void MainFrame::OpenStrategicAndLoadNext()", 1)[1].split(
-            "// Mission failed without strategic level", 1
-        )[0]
+        mission = definition("void MainFrame::OpenStrategicAndLoadNext()", main_sources()).split("// Mission failed without strategic level", 1)[0]
         self.assertIn("if (m_strategicLevel && !m_campaignCompletionPending)", mission)
         self.assertIn("m_mission_end_flow = false;", mission)
 
-        marker = MAIN.split("void MainFrame::CompleteCampaignAfterCutscenes()", 1)[1].split(
-            "void MainFrame::PlayNextStrategicCutscene()", 1
-        )[0]
+        marker = definition("void MainFrame::CompleteCampaignAfterCutscenes()", main_sources())
         self.assertIn("m_campaignCompletionPending = true;", marker)
         self.assertIn("CallAfter([this]()", marker)
         self.assertIn("!m_strategicCutscenePlaying && !m_strategicCutsceneScheduled", marker)
 
 
     def test_executable_finale_is_queued_after_scripted_movies(self):
-        finish = MAIN.split("void MainFrame::CompleteCampaignAfterCutscenes()", 1)[1].split(
-            "void MainFrame::FailCampaignAfterCutscenes()", 1)[0]
+        finish = definition("void MainFrame::CompleteCampaignAfterCutscenes()", main_sources())
         self.assertIn("spellcross_menu_video::Victory(czech)", finish)
         self.assertIn("PlayCutsceneFromStrategic(clip);", finish)
         self.assertLess(finish.index("if (m_campaignCompletionPending)"),
                         finish.index("spellcross_menu_video::Victory(czech)"))
 
     def test_defeat_uses_a_separate_outro(self):
-        fail = MAIN.split("void MainFrame::FailCampaignAfterCutscenes()", 1)[1].split(
-            "void MainFrame::PlayNextStrategicCutscene()", 1)[0]
+        fail = definition("void MainFrame::FailCampaignAfterCutscenes()", main_sources())
         self.assertIn("spellcross_menu_video::Defeat()", fail)
         self.assertIn("m_campaignDefeatPending = true;", fail)
-        self.assertIn("m_mission_end_req.campaign_defeat", MAIN)
+        self.assertTrue(any("m_mission_end_req.campaign_defeat" in path.read_text(encoding="utf-8-sig") for path in main_sources()))
         self.assertTrue(any("m_ownedTerritories.empty() && m_main" in path.read_text(encoding="utf-8-sig") for path in strategic_sources()))
 
 

@@ -48,6 +48,7 @@
     <ClCompile Include="application\main_tactical_panels.cpp" />
     <ClCompile Include="application\main_tactical_input.cpp" />
     <ClCompile Include="application\main_tactical_canvas.cpp" />
+    <ClCompile Include="application\main_mission_flow.cpp" />
     <ClCompile Include="map.cpp" />
     <ClCompile Include="forms\strategic\level_hierarchy.cpp" />
     <ClCompile Include="forms\strategic\level_units.cpp" />
@@ -168,6 +169,7 @@
     <ClInclude Include="LZ_spell.h" />
     <ClInclude Include="main.h" />
     <ClInclude Include="application\main_startup_internal.h" />
+    <ClInclude Include="application\main_mission_internal.h" />
     <ClInclude Include="map.h" />
     <ClInclude Include="tactical\map_unit_lookup_internal.h" />
     <ClInclude Include="tactical\map_visibility_internal.h" />
