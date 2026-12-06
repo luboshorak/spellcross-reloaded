@@ -121,3 +121,8 @@ Stage IX/X native compilation found unqualified shared attack-range invalidation
 ### XII.B — mission objectives and event execution
 
 Seven unchanged definitions for objectives, mission completion and scripted event execution join the existing `tactical/map_mission.cpp`. Source guards resolve the owning definitions; no changes to event ordering, spawn rules or mission accounting. Counts: map.cpp 3445 -> 2884; map_mission.cpp 768. The tactical core is now below 3000 lines. Native compilation and regression checks pending.
+
+
+### XII.C — legacy strategic map
+
+Seven existing member definitions moved unchanged to `forms/strategic/level_legacy_map.cpp` (territory selection, map mouse input, paint, activation and icons). Both native manifests register the module. form_level.cpp 3875 -> 2995; module 966. Both original monoliths now meet the 3000-line target (map.cpp 2884, form_level.cpp 2995). No intentional gameplay change. Native compile/link and actual retail replay remain gates.

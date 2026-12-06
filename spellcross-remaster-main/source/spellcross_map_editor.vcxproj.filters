@@ -72,6 +72,9 @@
     <ClCompile Include="forms\strategic\level_battle.cpp">
       <Filter>Source Files\forms</Filter>
     </ClCompile>
+    <ClCompile Include="forms\strategic\level_legacy_map.cpp">
+      <Filter>Source Files\forms</Filter>
+    </ClCompile>
     <ClCompile Include="forms\strategic\level_original_render.cpp">
       <Filter>Source Files\forms</Filter>
     </ClCompile>
