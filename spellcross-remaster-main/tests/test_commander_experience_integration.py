@@ -21,8 +21,9 @@ from pathlib import Path
 import unittest
 from source_scope import definition, strategic_sources
 
+SAVE = (Path(__file__).resolve().parents[1] / "source/forms/strategic/level_save.cpp").read_text(encoding="utf-8")
 
-SAVE = (Path(__file__).resolve().parents[1] / "source" / "forms" / "strategic" / "level_save.cpp").read_text(encoding="utf-8")
+
 
 
 class CommanderExperienceIntegrationTests(unittest.TestCase):
@@ -35,7 +36,7 @@ class CommanderExperienceIntegrationTests(unittest.TestCase):
     def test_original_import_reads_fight_counter(self):
         self.assertIn(
             "commander.battles_fought = spellcross_strategy::ReadOriginalCommanderBattles(raw, off);",
-            SAVE,
+            definition("bool StrategicLevelFrame::LoadOriginalBigMapSaveFromPath(", strategic_sources()),
         )
 
     def test_count_only_once_per_surviving_deployed_commander(self):

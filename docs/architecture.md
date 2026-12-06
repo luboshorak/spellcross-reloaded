@@ -25,7 +25,11 @@ flowchart TD
 
 | Source (under `spellcross-remaster-main/source/`) | Responsibility / important interfaces |
 | --- | --- |
-| `main.cpp`, `main.h` | `MyApp::OnInit/OnExit`, `MainFrame`, user events (`OnTimer`, `OnCanvas*`), mission deployment, cutscene/strategic navigation, Continue. |
+| `main.cpp`, `main.h` | MainFrame construction, menu/window navigation, tactical/strategic save dialogs, map loading and shared class contract. |
+| `application/main_startup.cpp` | MyApp initialization/run/exit, original data import, configuration. |
+| `application/main_deployment.cpp`, `main_tutorial.cpp` | Deployment placement/autodeploy/camera; tutorial staging and guide. |
+| `application/main_tactical_input.cpp`, `main_tactical_canvas.cpp`, `main_tactical_panels.cpp` | Pointer/keyboard/edge-pan, canvas/HUD painting and tactical overlays. |
+| `application/main_mission_flow.cpp`, `main_save_context.cpp` | Tactical timer, mission result/cutscene/campaign transition; Continue and tactical campaign context serialization. |
 | `spellcross.cpp`, `spellcross.h` | `SpellData::SpellData` imports and composes resources, `SpellDEF` parses tactical commands, edition-dependent text. |
 | `map.cpp`, `map.h` | SpellMap core, unit roster and lifetime, map locking, shared helpers, movement commands and event editing; public class contract. |
 | `tactical/map_io.cpp`, `map_save.cpp` (same directory) | DTA/DEF load/create/close/export; separately, versioned tactical saves and snapshots. |
@@ -39,7 +43,7 @@ flowchart TD
 | `level.cpp`, `level.h` | `LevelLoader::LoadLevelDef`, `LevelData`, `LevelMission`, `LevelEvent`; strategic DEF parsing, not tactical drawing. |
 | `forms/form_level.cpp`, `forms/form_level.h` | StrategicLevelFrame construction, menu, common UI, roster selection, briefing and shared helpers; public class contract. |
 | `forms/strategic/level_campaign.cpp`, `level_battle.cpp` | Strategic turn, territory/event/counterattack/chapter progression; mission preparation, launch and aftermath. |
-| `forms/strategic/level_save.cpp`, `level_stats.cpp` | Strategic JSON/retail save import and campaign transitions; statistics and rank progression. |
+| `forms/strategic/level_save.cpp`, `level_original_save.cpp`, `level_stats.cpp` | Strategic JSON persistence; original BIG_MAP.SAV import; statistics and rank progression. |
 | `forms/strategic/level_resources.cpp`, `level_research.cpp`, `level_units.cpp`, `level_buy.cpp`, `level_hierarchy.cpp` | Economy, research, unit management, procurement and commander hierarchy. |
 | `forms/strategic/level_original_render.cpp`, `level_original_input.cpp`, `level_original_graphics.cpp`, `level_background.cpp`, `level_legacy_map.cpp` | Original strategic screen composition and input; shared graphics/background decoding; alternate wx map presentation. |
 | `strategic_original_renderer.cpp`, `strategic_original_renderer.h` | Stateless-ish 640×480 original-screen static composition; assets/state in, RGB pixels out. Live labels and click mapping live in `forms/strategic/level_original_render.cpp` and `level_original_input.cpp`. |

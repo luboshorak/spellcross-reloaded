@@ -82,8 +82,9 @@ class OriginalStrategyScriptsTest(unittest.TestCase):
         self.assertIn("ActivateMissionEvent(mission->end_bad_event)", portion)
 
     def test_imported_original_save_only_selects_currently_accessible_sector(self):
-        self.assertIn("firstAttackable < 0 && flags == 0x0D", self.save)
-        self.assertNotIn("flags == 0x1D || flags == 0x0C", self.save)
+        imported = definition("bool StrategicLevelFrame::LoadOriginalBigMapSaveFromPath(", strategic_sources())
+        self.assertIn("firstAttackable < 0 && flags == 0x0D", imported)
+        self.assertNotIn("flags == 0x1D || flags == 0x0C", imported)
 
     def test_total_territory_loss_is_not_undone_by_autoload_or_visibility(self):
         self.assertIn("bool m_campaignOwnershipInitialized = false;", self.strat_h)

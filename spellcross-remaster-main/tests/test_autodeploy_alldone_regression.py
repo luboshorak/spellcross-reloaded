@@ -18,7 +18,7 @@ The matcher itself is compiled and executed by test_autodeploy_rules.cpp.
 """
 from pathlib import Path
 import unittest
-from source_scope import definition, strategic_sources
+from source_scope import definition, strategic_sources, main_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN = (ROOT / "source/main.cpp").read_text(encoding="utf-8")
@@ -29,8 +29,8 @@ HOME = (ROOT / "source/forms/form_mmenu.cpp").read_text(encoding="utf-8")
 class AutodeployAndAlldoneRegression(unittest.TestCase):
     def test_off_by_default_and_persistent(self):
         self.assertIn("static bool enabled = false;", HEADER)
-        self.assertIn('ini.GetBoolValue("STATE", "autodeploy", false)', MAIN)
-        self.assertIn('ini.SetBoolValue("STATE", "autodeploy"', MAIN)
+        self.assertIn('ini.GetBoolValue("STATE", "autodeploy", false)', definition("bool MyApp::OnInit()", main_sources()))
+        self.assertIn('ini.SetBoolValue("STATE", "autodeploy"', definition("int MyApp::OnExit()", main_sources()))
         self.assertIn("autodeploy = false",
             (ROOT / "source/config.example.ini").read_text(encoding="utf-8"))
 
@@ -43,25 +43,20 @@ class AutodeployAndAlldoneRegression(unittest.TestCase):
             self.assertIn("menu.autodeploy=", text)
 
     def test_matching_planned_before_original_placement(self):
-        autodeploy = MAIN.split("bool MainFrame::AutoDeployUnits()", 1)[1].split(
-            "void MainFrame::FinishDeployment()", 1)[0]
+        autodeploy = definition("bool MainFrame::AutoDeployUnits()", main_sources())
         self.assertLess(autodeploy.index("spellcross_autodeploy::Assign("),
                         autodeploy.index("        PlaceDeploymentUnit("))
         self.assertIn("FinishDeployment();", autodeploy)
         self.assertIn("static_cast<bool>(fixed->unit->isAir()) == available.is_air", autodeploy)
-        start = MAIN.split("void MainFrame::StartTacticalGame()", 1)[1].split(
-            "bool MainFrame::IsDeploymentSquare(", 1)[0]
+        start = definition("void MainFrame::StartTacticalGame()", main_sources())
         self.assertIn("spellcross_autodeploy::Enabled() && !AutoDeployUnits()", start)
 
     def test_autodeploy_camera_targets_placed_units(self):
-        deployment = MAIN.split("bool MainFrame::AutoDeployUnits()", 1)[1].split(
-            "void MainFrame::FinishDeployment()", 1)[0]
-        camera = MAIN.split("void MainFrame::CenterDeploymentOnStartSquares()", 1)[1].split(
-            "void MainFrame::ShowTacticalWindow()", 1)[0]
+        deployment = definition("bool MainFrame::AutoDeployUnits()", main_sources())
+        camera = definition("void MainFrame::CenterDeploymentOnStartSquares()", main_sources())
         show = MAIN.split("void MainFrame::ShowTacticalWindow()", 1)[1].split(
             "void MainFrame::HideTacticalWindow()", 1)[0]
-        paint = MAIN.split("void MainFrame::OnPaintCanvas(", 1)[1].split(
-            "// render map", 1)[0]
+        paint = definition("void MainFrame::OnPaintCanvas(", main_sources()).split("// render map", 1)[0]
 
         self.assertIn("placedPositions.push_back(m_deployment_units[i]->coor)", deployment)
         self.assertIn("m_autoDeploymentFocusTiles = std::move(placedPositions)", deployment)
