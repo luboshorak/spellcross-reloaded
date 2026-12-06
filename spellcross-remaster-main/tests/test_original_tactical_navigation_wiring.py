@@ -31,7 +31,7 @@ HEADER = (BASE / "source/tactical_navigation_rules.h").read_text(encoding="utf-8
 
 class OriginalTacticalNavigationWiring(unittest.TestCase):
     def test_retail_map_detection_not_grey_tile_percentage(self):
-        load = CPP.split("int SpellMap::Load(", 1)[1].split(
+        load = definition("int SpellMap::Load(").split(
             "//////////////\n\t///// L2", 1
         )[0]
         self.assertIn("IsOriginalMissionMapStem(", load)

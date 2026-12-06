@@ -45,12 +45,8 @@ class WorkerSafetyContract(unittest.TestCase):
         # Create() already resumes them; the ordinary Load() path must too.
         # Without this, a fresh battle keeps MOVE previews empty for ALL
         # companies, while restoring a .scsave may appear to fix the problem.
-        create = CODE.split("int SpellMap::Create(", 1)[1].split(
-            "// Load MAP from file", 1
-        )[0]
-        load = CODE.split("int SpellMap::Load(wstring& path", 1)[1].split(
-            "void SpellMap::RelinkUnit(", 1
-        )[0]
+        create = definition("int SpellMap::Create(")
+        load = definition("int SpellMap::Load(")
         for name, body in (("Create", create), ("Load", load)):
             with self.subTest(name=name):
                 self.assertIn("unit_view = new ViewRange(this);", body)
@@ -65,9 +61,7 @@ class WorkerSafetyContract(unittest.TestCase):
         # SetGameMode(1), SortUnits() and Saves::SaveInitial() use paired
         # Halt()/Resume(false). None of them can unpause an already halted
         # constructor; only Load()'s explicit Resume(true) can do that.
-        load = CODE.split("int SpellMap::Load(wstring& path", 1)[1].split(
-            "void SpellMap::RelinkUnit(", 1
-        )[0]
+        load = definition("int SpellMap::Load(")
         game = CODE.split("int SpellMap::SetGameMode(", 1)[1].split(
             "// game mode", 1
         )[0]

@@ -25,6 +25,7 @@ from source_scope import definition, strategic_sources
 ROOT = Path(__file__).resolve().parents[1]
 STRATEGY = (ROOT / "source/forms/form_level.cpp").read_text(encoding="utf-8")
 MAP = (ROOT / "source/map.cpp").read_text(encoding="utf-8")
+MAP_IO = (ROOT / "source/tactical/map_io.cpp").read_text(encoding="utf-8")
 RENDER = (ROOT / "source/tactical/map_render.cpp").read_text(encoding="utf-8")
 RULES = (ROOT / "source/strategic_buy_variant_rules.h").read_text(encoding="utf-8")
 
@@ -68,8 +69,8 @@ class DivacBuyAndGoalRegressions(unittest.TestCase):
         self.assertIn("unitId < 37", RULES)
 
     def test_target_sprite_falls_back_to_original_ciel_art(self):
-        self.assertEqual(MAP.count('target_sprite = terrain->GetSprite("TARGET");'), 2)
-        self.assertEqual(MAP.count("target_sprite = escape_sprite;"), 2)
+        self.assertEqual(MAP_IO.count('target_sprite = terrain->GetSprite("TARGET");'), 2)
+        self.assertEqual(MAP_IO.count("target_sprite = escape_sprite;"), 2)
     
     def test_goal_markers_ignore_fog_but_start_does_not(self):
         special = RENDER.split("// --- Render special tiles - START/ESCAPE/TARGET---", 1)[1]

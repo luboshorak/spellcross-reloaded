@@ -116,6 +116,7 @@ class AttributionTest(unittest.TestCase):
             "tactical/map_ai_turn.cpp",
             "tactical/map_tick.cpp",
             "tactical/map_combat.cpp",
+            "tactical/map_io.cpp",
             "tactical/map_mission.cpp",
             "map.h",
             "map_types.h",

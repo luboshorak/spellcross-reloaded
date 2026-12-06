@@ -111,3 +111,8 @@ Stage IX/X native compilation found unqualified shared attack-range invalidation
 ### XI.D — strategic battle lifecycle
 
 `forms/strategic/level_battle.cpp` owns 11 text-identical definitions: mission-token and map-path resolution, tactical unit availability and identities, deployment roster, launch, outcome handling and survivor/loss reconciliation. No changes to mission selection, save payload, tactical launch sequence, commander progress or recovery formulas. Both native manifests register the module; six source test files follow the owning implementation. Counts: form_level.cpp 5061 -> 3875; level_battle.cpp 1273. Stage XI.A, XI.B and XI.C source regressions passed before this commit; full native builds pending at last check. Stage XI.D regression and compile/link pending; no approved replay.
+
+
+## Twelfth extraction (map file lifecycle)
+
+`tactical/map_io.cpp` owns 7 text-identical definitions: load/create/close, map validity/path, DTA and DEF export. Worker locking and file format untouched. Both native manifests and the attribution allowlist register the new module. Four affected test files follow the original definitions. Counts: map.cpp 5121 -> 3445; map_io.cpp 1773. Stage XI.D guard correction `7220e35` restores the original final-territory message assertion to its actual owner. Native compilation and regression checks pending.

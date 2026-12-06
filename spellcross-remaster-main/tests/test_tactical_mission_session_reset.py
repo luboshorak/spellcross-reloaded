@@ -20,6 +20,7 @@ the mission transitions that cannot be run without original ISO archives.
 """
 from pathlib import Path
 import unittest
+from source_scope import definition
 
 ROOT = Path(__file__).resolve().parents[1]
 MAP = (ROOT / "source/map.cpp").read_text(encoding="utf-8")
@@ -30,9 +31,7 @@ MAIN = (ROOT / "source/main.cpp").read_text(encoding="utf-8")
 class MissionSessionResetTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.close = MAP.split("void SpellMap::Close()", 1)[1].split(
-            "// create blank map", 1
-        )[0]
+        cls.close = definition("void SpellMap::Close()")
         cls.hud = HUD.split("// Render the original enemy-turn HUD", 1)[1].split(
             "// render side fillings", 1
         )[0]
