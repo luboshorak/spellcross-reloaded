@@ -20,7 +20,7 @@ the mission transitions that cannot be run without original ISO archives.
 """
 from pathlib import Path
 import unittest
-from source_scope import definition
+from source_scope import definition, main_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 HUD = (ROOT / "source/tactical/map_hud.cpp").read_text(encoding="utf-8")
@@ -63,12 +63,8 @@ class MissionSessionResetTests(unittest.TestCase):
         )
 
     def test_convoy_spawn_after_deployment_and_failure_visible(self):
-        start = MAIN.split("void MainFrame::StartTacticalGame()", 1)[1].split(
-            "// The original Spellcross allowed placement", 1
-        )[0]
-        finish = MAIN.split("void MainFrame::FinishDeployment()", 1)[1].split(
-            "// File > Load custom map", 1
-        )[0]
+        start = definition("void MainFrame::StartTacticalGame()", main_sources())
+        finish = definition("void MainFrame::FinishDeployment()", main_sources())
         self.assertIn("if (!m_deployment_active)", start)
         self.assertIn("spell_map->MissionStartEvent();", finish)
         self.assertIn("MissionStart spawn FAILED", self.mission)

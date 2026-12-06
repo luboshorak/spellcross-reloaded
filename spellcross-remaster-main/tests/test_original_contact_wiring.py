@@ -15,7 +15,7 @@
 """Wiring checks for independent tile sight and retained tactical contacts."""
 from pathlib import Path
 import unittest
-from source_scope import definition, tactical_sources
+from source_scope import definition, tactical_sources, main_sources
 
 SOURCE = Path(__file__).resolve().parents[1] / "source"
 MAP = (SOURCE / "map.cpp").read_text(encoding="utf-8")
@@ -54,8 +54,9 @@ class OriginalContactWiring(unittest.TestCase):
         self.assertIn("FinishTemporaryEnemyReveal(this, unit_view, attacker)", definition("void SpellMap::AbortAttackOnMissingTarget("))
 
     def test_hover_contact_on_explored_terrain(self):
-        self.assertIn("view->view[tileIndex] >= 1;", MAIN)
-        self.assertIn("hovered->is_enemy && hovered->is_visible != 2", MAIN)
+        panel = definition("void MainFrame::DrawTacticalInfoPanel(", main_sources())
+        self.assertIn("view->view[tileIndex] >= 1;", panel)
+        self.assertIn("hovered->is_enemy && hovered->is_visible != 2", panel)
         picker = MAP.split("MapUnit* SpellMap::GetCursorUnit(", 1)[1]
         picker = picker.split("MapUnit* SpellMap::GetGroupCursorUnit(", 1)[0]
         self.assertIn("!show_map_cheat && unit->is_visible < 2", picker)

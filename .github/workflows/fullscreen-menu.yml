@@ -189,7 +189,7 @@ jobs:
           [xml]$nativeProject = Get-Content -LiteralPath (Join-Path $source 'spellcross_map_editor.vcxproj') -Raw
           $modules = @($nativeProject.SelectNodes("//*[local-name()='ClCompile' and @Include]") |
             ForEach-Object { $_.GetAttribute('Include').Replace('\', '/') } |
-            Where-Object { $_ -match '^(tactical/map_[A-Za-z0-9_]+|forms/strategic/level_[A-Za-z0-9_]+|tactical_rng|tactical_replay)\.cpp$' })
+            Where-Object { $_ -match '^(application/main_[A-Za-z0-9_]+|tactical/map_[A-Za-z0-9_]+|forms/strategic/level_[A-Za-z0-9_]+|tactical_rng|tactical_replay)\.cpp$' })
           $compileFiles = @('main.cpp', 'map.cpp', 'spell_units.cpp', 'spell_map_event.cpp', 'forms/form_level.cpp', 'forms/form_video_box.cpp', 'forms/form_mmenu.cpp', 'forms/form_about.cpp', 'spell_midi.cpp', 'spellcross.cpp') + $modules
           foreach ($file in $compileFiles) {
             $object = Join-Path $env:RUNNER_TEMP ($file.Replace('/', '_') + '.obj')

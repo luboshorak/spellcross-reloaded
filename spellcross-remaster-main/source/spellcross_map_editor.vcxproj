@@ -43,6 +43,8 @@
     <ClCompile Include="level.cpp" />
     <ClCompile Include="LZ_spell.cpp" />
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="application\main_deployment.cpp" />
+    <ClCompile Include="application\main_tactical_panels.cpp" />
     <ClCompile Include="map.cpp" />
     <ClCompile Include="forms\strategic\level_hierarchy.cpp" />
     <ClCompile Include="forms\strategic\level_units.cpp" />

@@ -18,7 +18,7 @@ The matcher itself is compiled and executed by test_autodeploy_rules.cpp.
 """
 from pathlib import Path
 import unittest
-from source_scope import definition, strategic_sources
+from source_scope import definition, strategic_sources, main_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN = (ROOT / "source/main.cpp").read_text(encoding="utf-8")
@@ -43,19 +43,16 @@ class AutodeployAndAlldoneRegression(unittest.TestCase):
             self.assertIn("menu.autodeploy=", text)
 
     def test_matching_planned_before_original_placement(self):
-        autodeploy = MAIN.split("bool MainFrame::AutoDeployUnits()", 1)[1].split(
-            "void MainFrame::FinishDeployment()", 1)[0]
+        autodeploy = definition("bool MainFrame::AutoDeployUnits()", main_sources())
         self.assertLess(autodeploy.index("spellcross_autodeploy::Assign("),
                         autodeploy.index("        PlaceDeploymentUnit("))
         self.assertIn("FinishDeployment();", autodeploy)
         self.assertIn("static_cast<bool>(fixed->unit->isAir()) == available.is_air", autodeploy)
-        start = MAIN.split("void MainFrame::StartTacticalGame()", 1)[1].split(
-            "bool MainFrame::IsDeploymentSquare(", 1)[0]
+        start = definition("void MainFrame::StartTacticalGame()", main_sources())
         self.assertIn("spellcross_autodeploy::Enabled() && !AutoDeployUnits()", start)
 
     def test_autodeploy_camera_targets_placed_units(self):
-        deployment = MAIN.split("bool MainFrame::AutoDeployUnits()", 1)[1].split(
-            "void MainFrame::FinishDeployment()", 1)[0]
+        deployment = definition("bool MainFrame::AutoDeployUnits()", main_sources())
         camera = MAIN.split("void MainFrame::CenterDeploymentOnStartSquares()", 1)[1].split(
             "void MainFrame::ShowTacticalWindow()", 1)[0]
         show = MAIN.split("void MainFrame::ShowTacticalWindow()", 1)[1].split(

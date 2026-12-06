@@ -20,13 +20,13 @@ No commercial game files or third-party packages are needed.
 from pathlib import Path
 import re
 import unittest
-from source_scope import strategic_sources
+from source_scope import strategic_sources, main_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCALES = ROOT / "locales"
 SOURCES = [
     ROOT / "source" / "game_controls.h",
-    ROOT / "source" / "main.cpp",
+    *main_sources(ROOT / "source"),
     ROOT / "source" / "forms" / "form_about.cpp",
     *strategic_sources(ROOT / "source"),
     ROOT / "source" / "forms" / "form_mmenu.cpp",

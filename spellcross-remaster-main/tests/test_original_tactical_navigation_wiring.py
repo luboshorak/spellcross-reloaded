@@ -21,7 +21,7 @@ assets or a running wxWidgets GUI.
 """
 from pathlib import Path
 import unittest
-from source_scope import definition
+from source_scope import definition, main_sources
 
 BASE = Path(__file__).resolve().parents[1]
 CPP = (BASE / "source/map.cpp").read_text(encoding="utf-8")
@@ -49,10 +49,7 @@ class OriginalTacticalNavigationWiring(unittest.TestCase):
             self.assertIn("explicitSquare(" + name + ")", boundary)
 
     def test_generated_battle_seeds_and_fallbacks_remain_pathfindable(self):
-        main = (BASE / "source/main.cpp").read_text(encoding="utf-8")
-        create = main.split("bool MainFrame::LoadGeneratedStrategicBattleFromDtaPath(", 1)[1].split(
-            "void MainFrame::StartTacticalGame()", 1
-        )[0]
+        create = definition("bool MainFrame::LoadGeneratedStrategicBattleFromDtaPath(", main_sources())
         # Spawning happens before SetGameMode(1): always request the full
         # combat boundary even though the editor/map loader is still active.
         self.assertIn("IsTacticalMovementTile(MapXY(x, y), true)", create)

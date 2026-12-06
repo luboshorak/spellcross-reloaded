@@ -49,6 +49,11 @@ def tactical_sources(root=SOURCE):
     return _registered_sources(root, "map.cpp", r"tactical/map_[A-Za-z0-9_]+\.cpp")
 
 
+def main_sources(root=SOURCE):
+    """Only registered application/MainFrame implementation units."""
+    return _registered_sources(root, "main.cpp", r"application/main_[A-Za-z0-9_]+\.cpp")
+
+
 def strategic_sources(root=SOURCE):
     """Only registered StrategicLevelFrame implementation units."""
     return _registered_sources(root, "forms/form_level.cpp",

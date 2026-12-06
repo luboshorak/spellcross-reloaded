@@ -25,11 +25,11 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from source_scope import definition, main_sources
 
 
 ROOT = Path(__file__).resolve().parents[1]
 MAP_CPP = ROOT / "source" / "map.cpp"
-MAIN_CPP = ROOT / "source" / "main.cpp"
 
 
 def method(source: str, signature: str) -> str:
@@ -153,18 +153,18 @@ class Issue171DifficultyRegression(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.map_src = MAP_CPP.read_text(encoding="utf-8")
-        cls.main_src = MAIN_CPP.read_text(encoding="utf-8")
+
 
     def test_finalization_runs_before_first_save(self):
         # Check actual UI integration, not only the isolated algorithm.
-        finish = method(self.main_src, "void MainFrame::FinishDeployment()")
+        finish = definition("void MainFrame::FinishDeployment()", main_sources())
         self.assertLess(finish.index("SetDeploymentMode(false)"),
                         finish.index("FinalizeEnemyDifficultyAfterDeployment()"))
         self.assertLess(finish.index("FinalizeEnemyDifficultyAfterDeployment()"),
                         finish.index("SaveInitial()"))
         self.assertLess(finish.index("SaveInitial()"),
                         finish.index("MissionStartEvent()"))
-        start = method(self.main_src, "void MainFrame::StartTacticalGame()")
+        start = definition("void MainFrame::StartTacticalGame()", main_sources())
         self.assertLess(start.index("SetGameMode(1)"),
                         start.index("SetDeploymentMode(m_deployment_active)"))
 
