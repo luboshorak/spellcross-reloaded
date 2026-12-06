@@ -99,8 +99,10 @@ class TacticalMoveCacheRecovery(unittest.TestCase):
         )[0]
         self.assertIn("bool IsRangePending(const MapUnit* unit);", HEADER)
         self.assertIn("MapUnit* requested_range_unit = nullptr", HEADER)
-        self.assertIn("requested_range_unit = unit;", MAP)
-        self.assertIn("requested_range_unit == unit", MAP)
+        self.assertIn("requested_range_unit = unit;",
+                      definition("void SpellMap::MoveRange::FindRange("))
+        self.assertIn("requested_range_unit == unit",
+                      definition("bool SpellMap::MoveRange::IsRangePending("))
         self.assertIn("!unit_range->IsRangePending(unit_selection)", options)
         self.assertIn("g_move_range_dirty_for == unit_selection", options)
         self.assertLess(options.index("!unit_range->IsRangePending(unit_selection)"),

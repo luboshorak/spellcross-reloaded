@@ -20,6 +20,7 @@ No commercial game files or third-party packages are needed.
 from pathlib import Path
 import re
 import unittest
+from source_scope import strategic_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCALES = ROOT / "locales"
@@ -102,7 +103,8 @@ class LocalizationCatalogTests(unittest.TestCase):
         self.assertNotIn(r'L"P\u011Bchota"', source)
 
     def test_generated_strategy_dialogs_follow_selected_language(self):
-        source = (ROOT / "source" / "forms" / "form_level.cpp").read_text(encoding="utf-8")
+        sources = [path.read_text(encoding="utf-8-sig")
+                   for path in strategic_sources(ROOT / "source")]
         for key in (
             "strategic.research_without_project.allocated",
             "strategic.research_without_project.lost",
@@ -122,11 +124,13 @@ class LocalizationCatalogTests(unittest.TestCase):
             "strategic.commander_arrived.message",
             "strategic.commander_arrived.title",
         ):
-            self.assertIn(f'spellcross_ui_locale::Tr("{key}"', source)
-        self.assertNotIn('L"Máte přidělené body do výzkumu', source)
-        self.assertNotIn('L"Zrušit úpravy objednané', source)
-        self.assertNotIn('ShowThemedMessage("No units selected for mission.', source)
-        self.assertNotIn('ShowThemedMessage(L"Nov\\u00FD d\\u016Fstojn\\u00EDk', source)
+            self.assertTrue(any(f'spellcross_ui_locale::Tr("{key}"' in source
+                                for source in sources), key)
+        for source in sources:
+            self.assertNotIn('L"Máte přidělené body do výzkumu', source)
+            self.assertNotIn('L"Zrušit úpravy objednané', source)
+            self.assertNotIn('ShowThemedMessage("No units selected for mission.', source)
+            self.assertNotIn('ShowThemedMessage(L"Nov\\u00FD d\\u016Fstojn\\u00EDk', source)
 
     def test_menu_fallbacks_use_real_cpp_tab_escapes(self):
         source = (ROOT / "source" / "main.cpp").read_text(encoding="utf-8")
