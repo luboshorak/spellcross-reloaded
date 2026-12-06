@@ -29,7 +29,7 @@ class CommanderExperienceIntegrationTests(unittest.TestCase):
     def test_new_officer_starts_with_first_lieutenant_battles(self):
         self.assertIn(
             "rec.battles_fought = spellcross_strategy::InitialCommanderBattles(rec.rank, m_ranks);",
-            SOURCE,
+            definition("void StrategicLevelFrame::MaybeGenerateCommanderOffer()", strategic_sources()),
         )
 
     def test_original_import_reads_fight_counter(self):
