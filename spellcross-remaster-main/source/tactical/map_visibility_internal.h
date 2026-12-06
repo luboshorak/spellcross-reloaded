@@ -16,10 +16,13 @@
 
 #pragma once
 
+#include "../map.h"
+
 class MapUnit;
 
 namespace spellcross_map_detail
 {
     // One shared contact mutation for view calculation and phase reconciliation.
     void MarkObservedUnit(MapUnit* unit);
+    void ReconcileEnemyContactsAtPhaseBoundary(SpellMap* map, SpellMap::ViewRange* view);
 }

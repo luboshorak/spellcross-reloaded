@@ -25,6 +25,7 @@ from source_scope import definition
 
 BASE = Path(__file__).resolve().parents[1]
 CPP = (BASE / "source/map.cpp").read_text(encoding="utf-8")
+TURN = (BASE / "source/tactical/map_ai_turn.cpp").read_text(encoding="utf-8")
 HEADER = (BASE / "source/tactical_navigation_rules.h").read_text(encoding="utf-8")
 
 
@@ -99,7 +100,7 @@ class OriginalTacticalNavigationWiring(unittest.TestCase):
         self.assertIn("y >= 8 && y < height - 14", HEADER)
 
     def test_original_magotar_decision_replaces_distance_constants(self):
-        code = CPP.split("bool SpellMap::TryEnemyMagotarStance(", 1)[1].split(
+        code = TURN.split("bool SpellMap::TryEnemyMagotarStance(", 1)[1].split(
             "bool SpellMap::EnemyTurnStep()", 1
         )[0]
         self.assertIn("OriginalFormPreference(strength)", code)
@@ -157,7 +158,7 @@ class OriginalTacticalNavigationWiring(unittest.TestCase):
         self.assertNotIn("CanTargetVisibleOpponent", obj)
 
     def test_animation_and_ap_not_instant_morph(self):
-        code = CPP.split("bool SpellMap::TryEnemyMagotarStance(", 1)[1].split(
+        code = TURN.split("bool SpellMap::TryEnemyMagotarStance(", 1)[1].split(
             "bool SpellMap::EnemyTurnStep()", 1
         )[0]
         self.assertIn("enemy->CanSpecAction()", code)
@@ -165,7 +166,7 @@ class OriginalTacticalNavigationWiring(unittest.TestCase):
         self.assertIn("MapUnit::ACTION_STATE::AIR_LAND", code)
         self.assertIn("MapUnit::ACTION_STATE::AIR_TAKEOFF", code)
         self.assertIn("enemy->PlayAction()", code)
-        enemy = CPP.split("bool SpellMap::EnemyTurnStep()", 1)[1]
+        enemy = TURN.split("bool SpellMap::EnemyTurnStep()", 1)[1]
         self.assertLess(enemy.index("TryEnemyMagotarStance(enemy, *group)"),
                         enemy.index("SelectGroupAttackTarget(enemy, *group)"))
 

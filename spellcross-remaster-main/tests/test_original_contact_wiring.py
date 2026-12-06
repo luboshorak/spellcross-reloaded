@@ -19,6 +19,7 @@ from source_scope import definition, tactical_sources
 
 SOURCE = Path(__file__).resolve().parents[1] / "source"
 MAP = (SOURCE / "map.cpp").read_text(encoding="utf-8")
+TURN = (SOURCE / "tactical/map_ai_turn.cpp").read_text(encoding="utf-8")
 SAVE = (SOURCE / "tactical/map_save.cpp").read_text(encoding="utf-8")
 MAIN = (SOURCE / "main.cpp").read_text(encoding="utf-8")
 
@@ -43,7 +44,7 @@ class OriginalContactWiring(unittest.TestCase):
         self.assertIn("observe_tile(ref_mxy)", worker)
         self.assertEqual(worker.count("observe_tile(next_mxy)"), 2)
         self.assertIn("observe_tile(hnext_mxy)", worker)
-        self.assertEqual(MAP.count("ReconcileEnemyContactsAtPhaseBoundary(this, unit_view)"), 2)
+        self.assertEqual(TURN.count("ReconcileEnemyContactsAtPhaseBoundary(this, unit_view)"), 2)
 
     def test_save_compatibility_and_shot_reveal(self):
         self.assertIn("scsave::write(os, (uint8_t)u->was_seen)", SAVE)
