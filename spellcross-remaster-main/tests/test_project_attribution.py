@@ -76,5 +76,92 @@ class AttributionTest(unittest.TestCase):
                      "spellcross-remaster-main/source/cxxmidi/guts/cvt_xmi2mid.hpp"):
             self.assertTrue((ROOT / path).is_file(), path)
 
+    def test_source_headers_identify_reload_and_keep_inherited_notices(self):
+        # The inherited list was established against the original editor source.
+        # Add future verified imports here, not to unrelated project-only files.
+        mixed = {
+            "LZ_spell.cpp",
+            "LZ_spell.h",
+            "forms/form_loader.cpp",
+            "forms/form_map_options.cpp",
+            "forms/form_map_options.h",
+            "forms/form_map_units_list.cpp",
+            "forms/form_map_units_list.h",
+            "forms/form_message_box.cpp",
+            "forms/form_message_box.h",
+            "forms/form_minimap.cpp",
+            "forms/form_minimap.h",
+            "forms/form_unit_options.cpp",
+            "forms/form_unit_options.h",
+            "forms/form_video_box.cpp",
+            "forms/form_video_box.h",
+            "forms/fs_archive.cpp",
+            "fs_archive.cpp",
+            "fs_archive.h",
+            "fsu_archive.cpp",
+            "fsu_archive.h",
+            "main.cpp",
+            "main.h",
+            "map.cpp",
+            "map.h",
+            "map_types.h",
+            "other.cpp",
+            "other.h",
+            "riff_loader.cpp",
+            "spell_filter.cpp",
+            "spell_filter.h",
+            "spell_font.cpp",
+            "spell_font.h",
+            "spell_graphics.cpp",
+            "spell_graphics.h",
+            "spell_hud_buttons.cpp",
+            "spell_hud_buttons.h",
+            "spell_map_event.cpp",
+            "spell_map_event.h",
+            "spell_midi.cpp",
+            "spell_midi.h",
+            "spell_sound.cpp",
+            "spell_sound.h",
+            "spell_texts.cpp",
+            "spell_texts.h",
+            "spell_units.cpp",
+            "spell_units.h",
+            "spell_video.cpp",
+            "spell_video.h",
+            "spellcross.cpp",
+            "spellcross.h",
+            "sprites.cpp",
+            "sprites.h",
+            "wx_other.h",
+        }
+        exempt = {
+            "RtAudio.cpp", "RtAudio.h", "SimpleIni.h",
+            "forms/form_midi.cpp", "forms/form_midi.h",
+            "resource.h", "resources.rc", "riff_loader.h",
+        }
+        base = SOURCE.parent
+        for directory in (SOURCE, base / "tests", base / "tools"):
+            for path in directory.rglob("*"):
+                if not path.is_file() or path.suffix not in {".cpp", ".h", ".hpp", ".c", ".rc", ".py"}:
+                    continue
+                rel = path.relative_to(SOURCE).as_posix() if directory == SOURCE else None
+                if rel in exempt or (rel is not None and rel.startswith("cxxmidi/")):
+                    continue
+                content = path.read_text(encoding="utf-8-sig")
+                pattern = (r"\A(?:[ \t]*(?:#[^\n]*)?\n)*" if path.suffix == ".py"
+                           else r"\A(?:[ \t]*\n|[ \t]*//[^\n]*\n|[ \t]*/\*[\s\S]*?\*/[ \t]*(?:\n|$))*")
+                notice = re.match(pattern, content).group(0)
+                with self.subTest(path=path.relative_to(ROOT).as_posix()):
+                    self.assertIn("SPDX-License-Identifier: CPAL-1.0", notice)
+                    self.assertIn("Luboš Horák", notice)
+                    self.assertNotIn("This code is part of Spellcross Map Editor project.", notice)
+                    if rel in mixed:
+                        self.assertIn("Stanislav Maslan", notice)
+                        self.assertLess(notice.index("Spellcross Reloaded"), notice.index("Stanislav Maslan"))
+                        self.assertIn("MIT", notice)
+                    else:
+                        self.assertNotRegex(notice, r"Stanislav\s+Ma(?:s|š)l[aá][nň]")
+        self.assertTrue(all((SOURCE / name).is_file() for name in mixed))
+
 if __name__ == "__main__":
     unittest.main()
