@@ -8,7 +8,7 @@ Status: design and fixture discovery; no headless engine replay has been execute
 | --- | --- | --- |
 | L0 — source structure | Presence/order of text, source wiring or required paths; not executable behavior | test_tactical_ai_group_wiring.py, test_worker_thread_safety.py, test_tactical_reaction_fire_integration.py |
 | L1 — executable rule test | Outcomes for compiled functions on controlled inputs; not the production caller or full tick | test_tactical_reaction_fire_rules.cpp, test_tactical_ai_group_rules.cpp |
-| L2 — native compile/link | Shipping game project compiles and resolves symbols with actual MSVC/wxWidgets dependencies | new windows-game-build.yml; first successful run still pending |
+| L2 — native compile/link | Shipping game project compiles and resolves symbols with actual MSVC/wxWidgets dependencies | windows-game-build.yml; [baseline native link/smoke passed](https://github.com/luboshorak/spellcross-reloaded/actions/runs/47634049379); final PR head must pass independently |
 | L3 — engine integration | Real SpellMap/MapUnit code loads or constructs state, applies actions, runs ticks and checks actual resulting state | planned headless harness |
 | L4 — retail/runtime acceptance | Game, assets, UI, audio, saves and real user workflow together | manual or automated Windows replay using licensed CZ 1.06 / EN retail data |
 
@@ -49,7 +49,7 @@ The native build job does not run the game, build the standalone editor, validat
 
 The production `tactical_rng.cpp` adapter now owns the two reaction-initiative rolls, preserving default CRT rand/modulo order. Its thread-local `ScopedSeed` is a test-only seam; the C++ test compares the legacy sequence, a standardized seeded sequence and nested scope restoration. This is L1, not a headless replay. Other tactical draws, clocks and worker sequencing remain uncontrolled.
 
-`tests/source_scope.py` resolves a single definition from registered map.cpp / tactical/map_*.cpp units. The first reaction-fire wiring guards use it; remaining guards are not yet module-aware. The helper is deliberately limited to the existing top-level brace convention, fails on missing/duplicate definitions and does not search arbitrary unregistered files. These checks remain L0.
+`tests/source_scope.py` resolves a single definition from registered map.cpp / tactical/map_*.cpp units. Tactical and strategic guards use registered module paths. The helper counts nested structural braces while ignoring comments and literals, fails on missing/duplicate definitions and does not search arbitrary unregistered files. It is not a full C++ parser. These checks remain L0.
 
 ### Experimental native replay entry point
 
@@ -66,11 +66,11 @@ python spellcross-remaster-main/tests/run_tactical_replay.py `
 
 The scratch directory must not exist; its parent must exist. Each invocation launches a fresh process with a wall-clock timeout. Keep the report and diagnostics in scratch; no oracle is written automatically. Repeat with a different scratch path and use `--expected` only with a reviewed trace. A capture without an expected trace is explicitly NOT a golden pass.
 
-**Limitations:** native build and first live replay of this runner are pending. It is a Windows/wx-initialized diagnostic mode, not a fully platform-independent engine target. The fresh process resets function-static tick dividers, and the runner seeds the CRT stream plus the reaction seam, but independent time-seeded random distributions in other.cpp, real range workers and any remaining presentation-dependent state are not yet controlled. No deterministic replay claim, golden approval, or RF197 pass is made. The counter measures attacks STARTED, not completed; later oracles must establish actual damage/AP and completion, including non-vacuous positive and negative scenarios.
+**Limitations:** earlier native build and missing-fixture rejection passed; the first live replay of this runner is pending. It is a Windows/wx-initialized diagnostic mode, not a fully platform-independent engine target. The fresh process resets function-static tick dividers, and the runner seeds the CRT stream plus the reaction seam, but independent time-seeded random distributions in other.cpp, real range workers and any remaining presentation-dependent state are not yet controlled. No deterministic replay claim, golden approval, or RF197 pass is made. The counter measures attacks STARTED, not completed; later oracles must establish actual damage/AP and completion, including non-vacuous positive and negative scenarios.
 
 ### Native build findings
 
-[Run 47632491537](https://github.com/luboshorak/spellcross-reloaded/actions/runs/47632491537), commit `5c00be68`, successfully installed wxWidgets 3.3.3 through vcpkg and compiled the game, but the linker reported 2,006 unresolved wxWidgets imports (LNK2001/LNK1120). The initial workflow supplied wx headers and library search paths without explicitly enabling vcpkg's MSBuild integration. The workflow now installs the integration, enables autolink for x64-windows and checks that import libraries exist. This is a proposed build fix, not yet a proven successful link.
+[Run 47632491537](https://github.com/luboshorak/spellcross-reloaded/actions/runs/47632491537), commit `5c00be68`, successfully installed wxWidgets 3.3.3 through vcpkg and compiled the game, but the linker reported 2,006 unresolved wxWidgets imports (LNK2001/LNK1120). The initial workflow supplied wx headers and library search paths without explicitly enabling vcpkg's MSBuild integration. The workflow now installs the integration, enables autolink for x64-windows and checks that import libraries exist. This was the initial failed-link investigation; the fix was subsequently verified by the successful build below.
 
 After linking, a new asset-free smoke check launches the real executable with a deliberately missing tactical fixture, requires exit code 1 and the expected diagnostic report, and rejects a timeout or false successful result. This checks the native replay entry and failure path only; it is not a successful tactical simulation.
 

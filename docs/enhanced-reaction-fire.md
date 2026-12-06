@@ -4,7 +4,7 @@ The Options menu now contains **Defensive fire → Original / Enhanced** in
 the main menu, strategic view, and tactical view (CZ and EN).
 
 - **Original** (optional retail-compatible mode):
-  identical to the original English DOS game. All units on a faction share a
+  reconstructs the recovered original English DOS first-contact trigger; exact retail RNG and multi-candidate order parity are not established. All units on a faction share a
   first-contact visibility trigger. If a Hummer or radar spots a Wolf rider
   before any Commando is in firing range, no later reaction is triggered merely
   by entering that Commando's range.

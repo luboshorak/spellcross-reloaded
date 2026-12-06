@@ -2,7 +2,7 @@
 
 Evidence: English SPELCROS.EXE, 1,632,112 bytes, SHA-256
 `ff6b6554a2a8c532a2a2ed2c6d437ce63b7fc6b480efb29e9f7e14f441837623`.
-All addresses below are physical file offsets, not runtime addresses.
+Executable instruction locations below are physical file offsets (**FO**), not runtime addresses. Record fields and encoded operands are separate address spaces; see [address conventions](reverse-engineering-addresses.md).
 Reproduce with `objdump -D -b binary -m i386 -M intel --start-address=0x5ae28 --stop-address=0x5af23 SPELCROS.EXE`.
 
 | Evidence | Rule |

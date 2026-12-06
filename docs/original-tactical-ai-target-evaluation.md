@@ -10,7 +10,7 @@ remain as in #250; #251's presentation remains separate from simulation.
 
 English SPELCROS.EXE, 1,632,112 bytes, SHA-256
 `ff6b6554a2a8c532a2a2ed2c6d437ce63b7fc6b480efb29e9f7e14f441837623`.
-All addresses below are physical file offsets unless labelled data operands.
+All executable locations below are physical file offsets (**FO**) unless labelled data operands. See [address conventions](reverse-engineering-addresses.md).
 Use GNU objdump `-D -b binary -m i386 -M intel --start-address=0xca507 --stop-address=0xca90c`.
 Original COMMON.FS JEDNOTKY.DEF is 87 x 207-byte EN records; type 30 and 31
 are Radar 1R/2R, 71 is Conjurer. All 87 retail base defence values are > 0.

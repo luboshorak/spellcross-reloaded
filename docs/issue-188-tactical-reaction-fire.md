@@ -4,6 +4,10 @@ Reported in [#188](https://github.com/luboshorak/spellcross-reloaded/issues/188)
 which unit performs a counter-attack, whether a calculation decides it, why
 artillery appears not to react, and why Commando appears to fire first.
 
+## Address provenance
+
+Executable code addresses on this page are **LE-VA** in the mapped EN code object (base `0x10000`), not physical file offsets. JEDNOTKY.DEF field `+0x45` is a record offset (REC+). See [address conventions](reverse-engineering-addresses.md) and the [mapped disassembly study](Spellcross_reaction_fire_original_vs_reloaded_2026-11-22.md).
+
 ## Short answer
 
 There is a calculation, but the tactical mechanic is more accurately described
@@ -26,7 +30,7 @@ personal-sight test `0x625BE`.
 
 ## Trigger and eligibility
 
-The current implementation in `source/map.cpp` follows this sequence:
+The Original-mode implementation in `source/tactical/map_reaction_fire.cpp` follows this sequence (the movement hook is in `map_tick.cpp`; attack initiation in `map_combat.cpp`):
 
 1. A unit completes one movement tile. Teleport arrival is treated as entry
    from a previously unseen position.
@@ -42,6 +46,8 @@ The current implementation in `source/map.cpp` follows this sequence:
    artillery can use another unit's observation while still respecting its
    maximum/minimum range and any terrain/slope restrictions.
 6. The defender must win the initiative contest below. A tie is a failure.
+
+Enhanced mode (default for new installations) uses the same visibility and shot rules but gives each eligible defender one initiative contest on first legal firing opportunity against a spotted mover per phase. It does not require the side's first-contact edge at that step. See [Enhanced defensive fire](enhanced-reaction-fire.md).
 
 The check is symmetric: Alliance units may interrupt Other Side movement and
 Other Side units may interrupt Alliance movement. Team visibility is evaluated

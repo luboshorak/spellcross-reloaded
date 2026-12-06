@@ -1,7 +1,7 @@
 # Issue #251: original movement presentation options
 
 English retail SPELCROS.EXE (SHA-256 ff6b6554a2a8c532a2a2ed2c6d437ce63b7fc6b480efb29e9f7e14f441837623).
-All addresses below are physical file offsets unless indicated otherwise.
+Executable code/string locations below are physical file offsets (**FO**); explicitly named data operands are not FO. See [address conventions](reverse-engineering-addresses.md).
 
 - Strings 0x11a132 and 0x11a14a identify SetMovementTypeAlliance and
   SetMovementTypeOtherSide. 0x11aba6..0x11abb6 stores Normal, Fast, Jump.

@@ -1,23 +1,24 @@
 # Modular engine and executable regression roadmap
 
-Status: preparation, not a completed migration. Baseline main: `a4b24ef338181b1d092a4bb539704a8728e94bd1` (2026-12-06).
+Status: physical extraction of the two target monoliths complete on draft PR #260; native and live-runtime acceptance remain open. Current measured split-line counts: map.cpp 2,884; form_level.cpp 2,995. Historical stage notes below retain status at the time of each extraction. Baseline main: `a4b24ef338181b1d092a4bb539704a8728e94bd1` (2026-12-06).
 The current game remains the reference for behavior-preserving refactoring. EN retail and CZ 1.06 remain evidence for deliberate mechanical corrections; CZ 1.07 is historical only. Do not mix balance, RNG probability, save-format or UI changes with structural moves.
 
 ## Phase 0 — establish trustworthy gates
 
-- [x] Inventory major translation units: map.cpp 21,646 lines, forms/form_level.cpp 22,600, main.cpp 9,313 (split-line counts at baseline).
+- [x] Inventory major translation units: map.cpp 21,648 lines, forms/form_level.cpp 22,600, main.cpp 9,313 (split-line counts at baseline).
 - [x] Define regression evidence levels and initial incident scenarios in [regression strategy](regression-strategy.md).
 - [x] Add full native game build workflow and broaden regression path filters to cover new source/test files.
-- [ ] Obtain a successful native Windows Release x64 compile/link of the baseline and of this branch. [First run](https://github.com/luboshorak/spellcross-reloaded/actions/runs/47632491537) of commit `5c00be68` compiled the game but failed linking (2,006 wxWidgets unresolved symbols, LNK1120). The workflow now explicitly enables vcpkg MSBuild integration; rerun evidence is pending.
+- [x] Obtain successful baseline native Windows Release x64 compile/link ([run 47634049379](https://github.com/luboshorak/spellcross-reloaded/actions/runs/47634049379)); earlier extraction stages also passed.
+- [ ] Obtain successful native compile/link and applicable regression checks on the final refactored head. Cache vcpkg binaries and cancel superseded jobs; first cold cache still needs installation.
 - [ ] Recover and sanitize incident fixtures, record provenance and hashes, obtain legally usable retail assets for local integration runs.
-- [x] Add an initial module-aware source lookup for wiring tests (reaction-fire guards migrated; other guards still pending). Keep each assertion and its intended scope; never concatenate arbitrary files to make a check pass.
+- [x] Add module-aware source lookup and migrate affected tactical and strategic wiring tests; include nested-brace regression coverage. Keep each assertion and its intended scope; never concatenate arbitrary files to make a check pass.
 - [ ] Make a deterministic headless tactical integration runner using actual production code and validated fixtures. Experimental native replay entry point added; compile/link, live fixture execution and deterministic golden comparison still pending. See regression strategy.
 
 ## Migration order
 
 Each numbered change is separately reviewable, builds the real game and runs applicable regressions. First move whole member definitions with their private access intact, then improve dependencies. No changes to class layout or save wire format are needed for the initial moves.
 
-| Step | Candidate modules (names provisional) | Boundaries / checks |
+| Step | Historical candidate modules (actual owners in architecture.md) | Boundaries / checks |
 | --- | --- | --- |
 | 1 | forms/strategic/level_stats.cpp; tactical/map_selection.cpp | Move cohesive methods plus required TU-local helpers; retain identical bodies. Check statistics and selection behavior. |
 | 2 | forms/strategic/level_buy.cpp, level_units.cpp, level_research.cpp, level_hierarchy.cpp, level_resources.cpp | Separate presentation from state gradually; preserve UID, cooldown and campaign economy semantics. |
@@ -126,3 +127,7 @@ Seven unchanged definitions for objectives, mission completion and scripted even
 ### XII.C — legacy strategic map
 
 Seven existing member definitions moved unchanged to `forms/strategic/level_legacy_map.cpp` (territory selection, map mouse input, paint, activation and icons). Both native manifests register the module. form_level.cpp 3875 -> 2995; module 966. Both original monoliths now meet the 3000-line target (map.cpp 2884, form_level.cpp 2995). No intentional gameplay change. Native compile/link and actual retail replay remain gates.
+
+## Current structural outcome
+
+The two targeted monoliths total 5,879 lines, down from 44,248 (38,369 fewer lines, 86.7%). Counts measure relocation, not removed functionality. Stage XII.C completes the agreed size target; main.cpp and large header decoupling remain potential future work, not claimed complete. The final source-regression run on b06a6a9 passed; full native link and retail replay remain acceptance gates. See [architecture](architecture.md) for actual module ownership.
