@@ -66,6 +66,15 @@
     <ClCompile Include="forms\strategic\level_save.cpp">
       <Filter>Source Files\forms</Filter>
     </ClCompile>
+    <ClCompile Include="forms\strategic\level_original_render.cpp">
+      <Filter>Source Files\forms</Filter>
+    </ClCompile>
+    <ClCompile Include="forms\strategic\level_original_input.cpp">
+      <Filter>Source Files\forms</Filter>
+    </ClCompile>
+    <ClCompile Include="forms\strategic\level_original_graphics.cpp">
+      <Filter>Source Files\forms</Filter>
+    </ClCompile>
     <ClCompile Include="tactical\map_reaction_fire.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -226,6 +235,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="forms\strategic\level_internal.h">
+      <Filter>Header Files\forms</Filter>
+    </ClInclude>
+    <ClInclude Include="forms\strategic\level_original_ui_internal.h">
       <Filter>Header Files\forms</Filter>
     </ClInclude>
     <ClInclude Include="tactical_rng.h">

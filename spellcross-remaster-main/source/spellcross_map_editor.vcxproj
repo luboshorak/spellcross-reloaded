@@ -49,6 +49,9 @@
     <ClCompile Include="forms\strategic\level_buy.cpp" />
     <ClCompile Include="forms\strategic\level_background.cpp" />
     <ClCompile Include="forms\strategic\level_save.cpp" />
+    <ClCompile Include="forms\strategic\level_original_render.cpp" />
+    <ClCompile Include="forms\strategic\level_original_input.cpp" />
+    <ClCompile Include="forms\strategic\level_original_graphics.cpp" />
     <ClCompile Include="tactical\map_reaction_fire.cpp" />
     <ClCompile Include="tactical\map_ai_groups.cpp" />
     <ClCompile Include="tactical\map_render.cpp" />
@@ -157,6 +160,7 @@
     <ClInclude Include="tactical\map_visibility_internal.h" />
     <ClInclude Include="tactical\map_range_invalidation.h" />
     <ClInclude Include="forms\strategic\level_internal.h" />
+    <ClInclude Include="forms\strategic\level_original_ui_internal.h" />
     <ClInclude Include="tactical_rng.h" />
     <ClInclude Include="tactical_replay.h" />
     <ClInclude Include="SimpleIni.h" />

@@ -23,6 +23,7 @@ struct LevelData;
 #include <wx/colour.h>
 #include <wx/gdicmn.h>
 #include <wx/string.h>
+class wxBitmap;
 class wxPanel;
 class wxWindow;
 class wxButton;
@@ -40,6 +41,11 @@ namespace spellcross_level_detail
     inline constexpr int kCleanSidebarWidth = 204;
     inline constexpr int kMapChromeW = 412;
     inline constexpr int kMapChromeH = 299;
+    // Geometry of the map frame inside the original 575x480 VMM_FULL screen.
+    inline constexpr int kMapViewportX = 17;
+    inline constexpr int kMapViewportY = 19;
+    inline constexpr int kMapViewportW = 379;
+    inline constexpr int kMapViewportH = 259;
     inline constexpr int kCleanButtonHeight = 38;
     inline constexpr int kCleanUiMargin = 10;
     inline constexpr int kResourcesMetaTerritoryId = 0;
@@ -55,6 +61,8 @@ namespace spellcross_level_detail
     std::string trim(std::string s);
     std::string to_upper(std::string s);
     std::string to_lower(std::string s);
+    bool strategic_english(const SpellData* data);
+    wxBitmap LoadMenuIcon(SpellData* spellData, const wxString& name, const wxSize& targetSize = wxDefaultSize);
     std::vector<int> ChooseStartTerritories_NoBriefing(const LevelData& level, const SpellData* spellData = nullptr);
     std::filesystem::path GetStrategicSaveSlotPath(const LevelData& level, int slot);
     bool PeekStrategicSaveSummary(const std::filesystem::path& path, int& outMoney, int& outRank, int& outExp, std::string& outTs);
