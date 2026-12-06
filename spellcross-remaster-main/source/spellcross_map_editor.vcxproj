@@ -45,6 +45,7 @@
     <ClCompile Include="main.cpp" />
     <ClCompile Include="map.cpp" />
     <ClCompile Include="tactical_rng.cpp" />
+    <ClCompile Include="tactical_replay.cpp" />
     <ClCompile Include="other.cpp" />
     <ClCompile Include="riff_loader.cpp" />
     <ClCompile Include="RtAudio.cpp" />
@@ -133,6 +134,7 @@
     <ClInclude Include="main.h" />
     <ClInclude Include="map.h" />
     <ClInclude Include="tactical_rng.h" />
+    <ClInclude Include="tactical_replay.h" />
     <ClInclude Include="SimpleIni.h" />
     <ClInclude Include="spellcross.h" />
     <ClInclude Include="spell_font.h" />

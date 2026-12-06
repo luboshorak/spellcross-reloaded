@@ -50,3 +50,20 @@ The native build job does not run the game, build the standalone editor, validat
 The production `tactical_rng.cpp` adapter now owns the two reaction-initiative rolls, preserving default CRT rand/modulo order. Its thread-local `ScopedSeed` is a test-only seam; the C++ test compares the legacy sequence, a standardized seeded sequence and nested scope restoration. This is L1, not a headless replay. Other tactical draws, clocks and worker sequencing remain uncontrolled.
 
 `tests/source_scope.py` resolves a single definition from registered map.cpp / tactical/map_*.cpp units. The first reaction-fire wiring guards use it; remaining guards are not yet module-aware. The helper is deliberately limited to the existing top-level brace convention, fails on missing/duplicate definitions and does not search arbitrary unregistered files. These checks remain L0.
+
+### Experimental native replay entry point
+
+A first production-engine runner is now registered in the shipping project (`tactical_replay.cpp`). It is opt-in via `Spellcross.exe --tactical-replay SAVE DATA CD AUX NEW_SCRATCH SEED MAX_TICKS original|enhanced`. It bypasses normal configuration, update checks, MainFrame, and game timers. It initializes real SpellData with silent samples/music, loads the real tactical save, issues the same end-turn command as the HUD and advances SpellMap::Tick until the round returns to idle, the mission ends, or the tick budget fails. Non-interactive messages are acknowledged without a window; interactive callbacks fail instead of guessing player input. Random ambient sound scheduling is disabled only for replay. The report contains sorted live company state, objective flags, reaction queue and actual reaction attacks started, not source-code text.
+
+On Windows, with legal extracted retail DATA/CD directories and the Reloaded auxiliary data folder, invoke the launcher (from repository root):
+
+```powershell
+python spellcross-remaster-main/tests/run_tactical_replay.py `
+  spellcross-remaster-main/builds/x64/Release/Spellcross.exe `
+  C:/fixtures/RF197.scsave C:/retail/DATA C:/retail/CD `
+  spellcross-remaster-main/data C:/fixtures/run-197-a --seed 197 --mode enhanced
+```
+
+The scratch directory must not exist; its parent must exist. Each invocation launches a fresh process with a wall-clock timeout. Keep the report and diagnostics in scratch; no oracle is written automatically. Repeat with a different scratch path and use `--expected` only with a reviewed trace. A capture without an expected trace is explicitly NOT a golden pass.
+
+**Limitations:** native build and first live replay of this runner are pending. It is a Windows/wx-initialized diagnostic mode, not a fully platform-independent engine target. The fresh process resets function-static tick dividers, and the runner seeds the CRT stream plus the reaction seam, but independent time-seeded random distributions in other.cpp, real range workers and any remaining presentation-dependent state are not yet controlled. No deterministic replay claim, golden approval, or RF197 pass is made. The counter measures attacks STARTED, not completed; later oracles must establish actual damage/AP and completion, including non-vacuous positive and negative scenarios.

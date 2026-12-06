@@ -54,6 +54,9 @@
     <ClCompile Include="tactical_rng.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="tactical_replay.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="spell_units.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -154,6 +157,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="tactical_rng.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="tactical_replay.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="SimpleIni.h">

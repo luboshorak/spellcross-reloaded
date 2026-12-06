@@ -11,7 +11,7 @@ The current game remains the reference for behavior-preserving refactoring. EN r
 - [ ] Obtain a successful native Windows Release x64 compile/link of the baseline and of this branch. Record exact commit and job URL; workflow presence is not evidence of success.
 - [ ] Recover and sanitize incident fixtures, record provenance and hashes, obtain legally usable retail assets for local integration runs.
 - [x] Add an initial module-aware source lookup for wiring tests (reaction-fire guards migrated; other guards still pending). Keep each assertion and its intended scope; never concatenate arbitrary files to make a check pass.
-- [ ] Make a deterministic headless tactical integration runner using actual production code and validated fixtures. See regression strategy.
+- [ ] Make a deterministic headless tactical integration runner using actual production code and validated fixtures. Experimental native replay entry point added; compile/link, live fixture execution and deterministic golden comparison still pending. See regression strategy.
 
 ## Migration order
 

@@ -78,6 +78,7 @@
 #include "app_identity.h"
 #include "release_update.h"
 #include "main.h"
+#include "tactical_replay.h"
 #include "tactical_range_input.h"
 #include "tactical_cursor_rules.h"
 #include "tactical_quick_unit_category.h"
@@ -2833,6 +2834,14 @@ bool MyApp::OnInit()
     // for saving PNG file (among other stuff)
     wxInitAllImageHandlers();
 
+    // Explicit diagnostic mode bypasses config, update checks, source wizard,
+    // the main window and wx timers. OnRun supplies the real process exit code.
+    if (argc > 1 && wxString(argv[1]) == "--tactical-replay")
+    {
+        m_tactical_replay = true;
+        return true;
+    }
+
     namespace fs = std::filesystem;
     std::error_code ec;
     const fs::path startup_dir = fs::current_path(ec);
@@ -3132,8 +3141,18 @@ bool MyApp::OnInit()
     frame->Show(false);
     return(true);
 }
+int MyApp::OnRun()
+{
+    if (!m_tactical_replay) return wxApp::OnRun();
+    std::vector<std::wstring> args;
+    for (int i = 2; i < argc; ++i)
+        args.push_back(wxString(argv[i]).ToStdWstring());
+    return RunTacticalReplay(args);
+}
+
 int MyApp::OnExit()
 {
+    if (m_tactical_replay) return wxApp::OnExit();
     // OnInit can now legitimately stop during the first-run source wizard, so
     // keep shutdown safe even when game objects have not been created yet.
     if (spell_map)

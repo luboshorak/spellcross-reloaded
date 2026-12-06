@@ -13243,6 +13243,7 @@ bool SpellMap::ProcessReactionFire()
 
         if (StartAttack_NoHUD(entry.shooter, entry.target))
         {
+            if (m_headless_replay) ++m_replay_reaction_started;
             spellcross_diag::Log(spellcross_diag::Level::Info, "COMBAT",
                 "Reaction fire shooter=%d target=%d",
                 entry.shooter->id, entry.target->id);
@@ -16405,7 +16406,7 @@ int SpellMap::Tick()
 	static chrono::steady_clock::time_point ref_time = std::chrono::high_resolution_clock::now();
 	auto now_time = std::chrono::high_resolution_clock::now();
 	auto duration = std::chrono::duration_cast<std::chrono::seconds>(now_time - ref_time).count();
-	if (duration >= rnd_sound_delay)
+	if (!m_headless_replay && duration >= rnd_sound_delay)
 	{
 		LockMap();
 		if (rnd_sound_delay && sounds && sounds->sounds.size())
