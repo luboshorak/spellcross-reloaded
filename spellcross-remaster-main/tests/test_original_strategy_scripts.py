@@ -35,6 +35,8 @@ class OriginalStrategyScriptsTest(unittest.TestCase):
         cls.level_cpp = LEVEL_CPP.read_text(encoding="utf-8")
         cls.strat_h = STRAT_H.read_text(encoding="utf-8")
         cls.strat = STRAT_CPP.read_text(encoding="utf-8")
+        cls.render = (STRAT_CPP.parent / "strategic/level_original_render.cpp").read_text(encoding="utf-8")
+        cls.input = (STRAT_CPP.parent / "strategic/level_original_input.cpp").read_text(encoding="utf-8")
         cls.save = (STRAT_CPP.parent / "strategic/level_save.cpp").read_text(encoding="utf-8")
 
     def test_mission_event_ids_preserved_from_def(self):
@@ -90,7 +92,7 @@ class OriginalStrategyScriptsTest(unittest.TestCase):
         self.assertIn("m_ownedTerritories.empty() && !m_campaignOwnershipInitialized", self.strat)
         self.assertIn("m_campaignOwnershipInitialized = hasExplicitOwnership;", self.save)
         self.assertIn('ownershipJson.find("\\\"owned_territories\\\"")', self.save)
-        for source in (self.strat, self.save):
+        for source in (self.strat, self.save, self.render, self.input):
             self.assertNotIn("if (m_gameModeEnabled && m_ownedTerritories.empty())", source)
         self.assertIn("newWin->m_campaignOwnershipInitialized = true;", self.strat)
 
@@ -99,7 +101,8 @@ class OriginalStrategyScriptsTest(unittest.TestCase):
         self.assertIn("if (!owned)\n        return true;", self.strat)
         self.assertIn("attack.triggered && !attack.completed;", self.strat)
         self.assertGreaterEqual(
-            self.strat.count("CanLaunchTerritoryBattle(m_selectedTerritory)"), 4
+            sum(source.count("CanLaunchTerritoryBattle(m_selectedTerritory)")
+                for source in (self.strat, self.render, self.input)), 4
         )
         self.assertIn("bool CanLaunchTerritoryBattle(int territoryId) const;", self.strat_h)
 

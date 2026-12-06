@@ -110,6 +110,7 @@ using spellcross_level_detail::kMapViewportW;
 using spellcross_level_detail::kMapViewportH;
 using spellcross_level_detail::LoadMenuIcon;
 using spellcross_level_detail::strategic_english;
+using spellcross_level_detail::GetCumulativeResearchFlags;
 
 
 
@@ -219,8 +220,10 @@ namespace
         return spellcross_strategy::ParseCampaignUnlockFlags(content);
     }
 
-    // Get cumulative research flags from LEVEL_01.DEF up to current level
-    std::set<int> GetCumulativeResearchFlags(const std::filesystem::path& currentLevelPath)
+} // namespace
+
+// Get cumulative research flags from LEVEL_01.DEF up to current level
+std::set<int> spellcross_level_detail::GetCumulativeResearchFlags(const std::filesystem::path& currentLevelPath)
     {
         std::set<int> cumulative;
         namespace fs = std::filesystem;
@@ -265,7 +268,6 @@ namespace
 
         return cumulative;
     }
-} // namespace
 
 static wxBitmap RenderStrategicLabel(const std::vector<StrategicTextSpan>& spans, const wxFont& fallbackFont,
     const wxColour& shadow, const wxColour* background = nullptr)

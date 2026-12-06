@@ -24,6 +24,8 @@ from source_scope import definition, strategic_sources
 
 ROOT = Path(__file__).resolve().parents[1] / "source"
 STRATEGY = (ROOT / "forms/form_level.cpp").read_text(encoding="utf-8")
+RENDER = (ROOT / "forms/strategic/level_original_render.cpp").read_text(encoding="utf-8")
+INPUT = (ROOT / "forms/strategic/level_original_input.cpp").read_text(encoding="utf-8")
 SAVE = (ROOT / "forms/strategic/level_save.cpp").read_text(encoding="utf-8")
 HEADER = (ROOT / "forms/form_level.h").read_text(encoding="utf-8")
 MAP = (ROOT / "map.cpp").read_text(encoding="utf-8")
@@ -39,13 +41,13 @@ class ReportedIssuesRegression(unittest.TestCase):
         self.assertIn("for (const auto& path : archive_candidates)", VIDEO)
 
     def test_151_long_mission_briefing_has_independent_scroll_state(self):
-        render = STRATEGY.split(
+        render = RENDER.split(
             "// Territory briefing text in the original lower frame.", 1
         )[1].split("const int unitRowsY", 1)[0]
         self.assertIn("OriginalWrapText(font, briefing, 356, 4096)", render)
         self.assertIn("m_originalBriefingScroll", render)
         self.assertIn("firstLine + row", render)
-        wheel = STRATEGY.split("void StrategicLevelFrame::OnOriginalStrategicMouseWheel(", 1)[1].split(
+        wheel = INPUT.split("void StrategicLevelFrame::OnOriginalStrategicMouseWheel(", 1)[1].split(
             "void StrategicLevelFrame::OnOriginalStrategicMouseMove(", 1
         )[0]
         self.assertIn("m_originalBriefingScroll - steps * 3", wheel)

@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <cstddef>
 #include <vector>
+#include <set>
 struct LevelData;
 #include <wx/colour.h>
 #include <wx/gdicmn.h>
@@ -62,6 +63,7 @@ namespace spellcross_level_detail
     std::string to_upper(std::string s);
     std::string to_lower(std::string s);
     bool strategic_english(const SpellData* data);
+    std::set<int> GetCumulativeResearchFlags(const std::filesystem::path& currentLevelPath);
     wxBitmap LoadMenuIcon(SpellData* spellData, const wxString& name, const wxSize& targetSize = wxDefaultSize);
     std::vector<int> ChooseStartTerritories_NoBriefing(const LevelData& level, const SpellData* spellData = nullptr);
     std::filesystem::path GetStrategicSaveSlotPath(const LevelData& level, int slot);

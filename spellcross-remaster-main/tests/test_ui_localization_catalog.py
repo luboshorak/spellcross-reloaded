@@ -84,7 +84,7 @@ class LocalizationCatalogTests(unittest.TestCase):
 
     def test_native_buy_screen_uses_translations(self):
         sources = [(ROOT / "source" / "forms" / name).read_text(encoding="utf-8")
-                   for name in ("form_level.cpp", "strategic/level_buy.cpp")]
+                   for name in ("form_level.cpp", "strategic/level_buy.cpp", "strategic/level_original_render.cpp")]
         for key in (
             "buy.category.infantry",
             "buy.category.tanks",
@@ -198,8 +198,9 @@ class LocalizationCatalogTests(unittest.TestCase):
         self.assertEqual(source.count('english ? "Briefing" : "Instrukce", false, false'), 4)
         self.assertEqual(source.count('english ? "Counter-Attack Briefing" : "Instrukce k obraně", false, false'), 4)
         self.assertNotIn('info << (english ? "*** COUNTER-ATTACK', source)
-        self.assertIn('text.Replace("\\r\\n", "\\n");', source)
-        self.assertIn('text.Replace("\\r", "\\n");', source)
+        graphics = (ROOT / "source" / "forms" / "strategic" / "level_original_graphics.cpp").read_text(encoding="utf-8")
+        self.assertIn('text.Replace("\\r\\n", "\\n");', graphics)
+        self.assertIn('text.Replace("\\r", "\\n");', graphics)
 
     def test_retail_name_origin_is_reported_not_guessed(self):
         loader = (ROOT / "source" / "forms" / "form_loader.cpp").read_text(encoding="utf-8")
@@ -275,8 +276,9 @@ class LocalizationCatalogTests(unittest.TestCase):
     def test_original_rank_names_are_full_and_short_pairs(self):
         source = (ROOT / "source" / "forms" / "form_level.cpp").read_text(encoding="utf-8")
         self.assertIn('RetailOriginalText(data, "HODNOSTI", static_cast<size_t>(rank * 2 + 1)', source)
-        self.assertIn('RetailOriginalText(m_spellData, "HODNOSTI",', source)
-        self.assertIn("static_cast<size_t>(rank * 2)", source)
+        render = (ROOT / "source" / "forms" / "strategic" / "level_original_render.cpp").read_text(encoding="utf-8")
+        self.assertIn('RetailOriginalText(m_spellData, "HODNOSTI",', render)
+        self.assertIn("static_cast<size_t>(rank * 2)", render)
         buy = (ROOT / "source" / "forms" / "strategic" / "level_buy.cpp").read_text(encoding="utf-8")
         self.assertIn("return LocalizedOriginalRankAbbrev(m_spellData, rank)", buy)
 
@@ -293,7 +295,7 @@ class LocalizationCatalogTests(unittest.TestCase):
             self.assertNotIn('for (const char* titleFile : { "UPGRADES.CZ", "UPGRADES.ENG" })', ui)
 
     def test_original_strategic_screen_uses_retail_labels(self):
-        ui = (ROOT / "source" / "forms" / "form_level.cpp").read_text(encoding="utf-8")
+        ui = (ROOT / "source" / "forms" / "strategic" / "level_original_render.cpp").read_text(encoding="utf-8")
         for group in ("BIG_MAP", "BUTTONS", "OTHER", "INFOTEXT"):
             self.assertIn('RetailOriginalText(m_spellData, "' + group + '"', ui)
 

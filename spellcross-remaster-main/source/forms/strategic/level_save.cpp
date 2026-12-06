@@ -56,6 +56,7 @@ using spellcross_level_detail::GetStrategicStatePath;
 using spellcross_level_detail::FindPreviousLevelSavePath;
 using spellcross_level_detail::ChooseStartTerritories_NoBriefing;
 using spellcross_level_detail::GetStableBaseDir;
+using spellcross_level_detail::GetCumulativeResearchFlags;
 using spellcross_level_detail::StrategicLevelNumberFromPath;
 using spellcross_level_detail::ParseJsonIntField;
 using spellcross_level_detail::ParseJsonStringField;
