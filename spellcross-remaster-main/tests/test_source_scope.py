@@ -45,6 +45,20 @@ class SourceScopeTests(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 definition("void SpellMap::Fire(", [moved, moved])
 
+    def test_nested_unindented_block_and_literal_braces(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "map.cpp"
+            path.write_text(
+                'void SpellMap::Load()\n{\nif (ready)\n{\n'
+                '    log("}"); /* } */\n}\n'
+                '    auto text = R"tag({ })tag";\n'
+                '    finish();\n}\nvoid Other()\n{\n}\n',
+                encoding="utf-8",
+            )
+            result = definition("void SpellMap::Load()", [path])
+            self.assertIn("finish();", result)
+            self.assertNotIn("void Other()", result)
+
     def test_real_reaction_definition(self):
         result = definition("void SpellMap::CheckReactionFire(")
         self.assertIn("reaction_fire_queue.push_back", result)

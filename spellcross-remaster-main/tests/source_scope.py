@@ -16,10 +16,15 @@
 
 Each lookup resolves exactly one definition in a project-registered file.
 This deliberately supports the existing unindented definition/closing-brace
-style only. Unsupported formatting fails instead of widening assertion scope.
+style, with nested braces counted outside comments and string/character literals.
+Unsupported formatting fails instead of widening assertion scope.
 """
 from pathlib import Path
 import re
+
+# Tokenize comments and literals before counting structural braces. Raw C++
+# strings may contain arbitrary braces; match their exact custom delimiter.
+_CPP_TOKEN = re.compile(r'''//[^\n]*|/\*[\s\S]*?\*/|R"([^\s()\\]{0,16})\([\s\S]*?\)\1"|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|[{}]''')
 import xml.etree.ElementTree as ET
 
 SOURCE = Path(__file__).resolve().parents[1] / "source"
@@ -68,10 +73,17 @@ def definition(signature, paths=None):
             if ";" in prefix or "}" in prefix or "{" in prefix:
                 raise AssertionError(f"{path}: unsupported signature/body for {signature}")
             body_start = match.end() + opening.end()
-            closing = re.search(r"(?m)^\}[ \t]*$", code[body_start:])
-            if not closing:
-                raise AssertionError(f"{path}: no closing brace for {signature}")
-            matches.append((path, code[match.start():body_start + closing.end()]))
+            depth = 1
+            for token in _CPP_TOKEN.finditer(code, body_start):
+                if token.group() == "{":
+                    depth += 1
+                elif token.group() == "}":
+                    depth -= 1
+                    if depth == 0:
+                        matches.append((path, code[match.start():token.end()]))
+                        break
+            else:
+                raise AssertionError(f"{path}: no matching closing brace for {signature}")
     if len(matches) != 1:
         raise AssertionError(f"Expected one definition of {signature}; found {len(matches)}")
     return matches[0][1]
