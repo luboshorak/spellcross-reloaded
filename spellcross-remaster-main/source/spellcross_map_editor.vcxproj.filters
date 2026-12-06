@@ -63,6 +63,9 @@
     <ClCompile Include="tactical\map_ai_groups.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="tactical\map_render.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="forms\strategic\level_research.cpp">
       <Filter>Source Files\forms</Filter>
     </ClCompile>

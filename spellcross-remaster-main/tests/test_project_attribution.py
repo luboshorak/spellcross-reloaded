@@ -108,6 +108,7 @@ class AttributionTest(unittest.TestCase):
             "tactical/map_view_range.cpp",
             "tactical/map_reaction_fire.cpp",
             "tactical/map_ai_groups.cpp",
+            "tactical/map_render.cpp",
             "tactical/map_mission.cpp",
             "map.h",
             "map_types.h",

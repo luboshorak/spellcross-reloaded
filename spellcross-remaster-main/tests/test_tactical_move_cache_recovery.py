@@ -21,6 +21,7 @@ from source_scope import definition
 
 SOURCE = Path(__file__).resolve().parents[1] / "source"
 MAP = (SOURCE / "map.cpp").read_text(encoding="utf-8")
+RENDER = (SOURCE / "tactical/map_render.cpp").read_text(encoding="utf-8")
 HEADER = (SOURCE / "map.h").read_text(encoding="utf-8")
 MAIN = (SOURCE / "main.cpp").read_text(encoding="utf-8")
 GRAPHICS = (SOURCE / "spellcross.cpp").read_text(encoding="utf-8")
@@ -68,13 +69,11 @@ class TacticalMoveCacheRecovery(unittest.TestCase):
         self.assertIn("bool RefreshSelectedMovePreview();", HEADER)
 
     def test_move_overlay_does_not_show_other_unit_range(self):
-        render = MAP.split("int SpellMap::Render(", 1)[1].split(
+        render = RENDER.split("int SpellMap::Render(", 1)[1].split(
             "// render unit", 1
         )[0]
         self.assertIn("m_render_move_range_current = unit_range->HasCachedMoveRangeLocked(unit_selection)", render)
-        palette = MAP.split("uint8_t* SpellMap::GetUnitRangeFilter(", 1)[1].split(
-            "// set map view mode", 1
-        )[0]
+        palette = RENDER.split("uint8_t* SpellMap::GetUnitRangeFilter(", 1)[1].split("\n}", 1)[0]
         self.assertIn("viewingUnitMoveRange() && m_render_move_range_current", palette)
 
     def test_preview_cursor_requires_current_range_owner(self):
@@ -130,7 +129,7 @@ class TacticalMoveCacheRecovery(unittest.TestCase):
         # A previous enemy/panic/reaction calculation can replace the only
         # MoveRange result without changing the selected unit. Refresh before
         # taking Render's map and result locks, never under them.
-        render = MAP.split("int SpellMap::Render(wxBitmap", 1)[1].split(
+        render = RENDER.split("int SpellMap::Render(wxBitmap", 1)[1].split(
             "// find selection tiles", 1
         )[0]
         self.assertIn("viewingUnitMoveRange()", render)
@@ -138,7 +137,7 @@ class TacticalMoveCacheRecovery(unittest.TestCase):
         self.assertIn("!enemy_turn_running", render)
         self.assertLess(render.index("RefreshSelectedMovePreview();"),
                         render.index("LockMap();") if "LockMap();" in render else 999999)
-        rendered = MAP.split("int SpellMap::Render(wxBitmap", 1)[1].split(
+        rendered = RENDER.split("int SpellMap::Render(wxBitmap", 1)[1].split(
             "// The shared worker can last have published", 1
         )[0]
         self.assertLess(rendered.index("RefreshSelectedMovePreview();"),
