@@ -21,6 +21,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate source and localization invariants
         run: python3 -m unittest discover -s spellcross-remaster-main/tests -p 'test_*.py' -v
+      - name: Compile and exercise the production tactical RNG adapter
+        run: |
+          c++ -std=c++23 -O0 -g -Wall -Wextra -pedantic \
+            spellcross-remaster-main/tests/test_tactical_rng.cpp \
+            spellcross-remaster-main/source/tactical_rng.cpp \
+            -o /tmp/spellcross-tactical-rng-test
+          /tmp/spellcross-tactical-rng-test
       - name: Compile and test tactical movement presentation (#251)
         run: |
           c++ -std=c++23 -O0 -g -Wall -Wextra -pedantic \

@@ -39,6 +39,7 @@
 #include "tactical_ai_group_rules.h"
 #include "tactical_ai_target_rules.h"
 #include "tactical_reaction_fire_rules.h"
+#include "tactical_rng.h"
 #include "predator_blast_rules.h"
 #include "strategic_formation_bonus_rules.h"
 #include "display_settings.h"
@@ -13165,8 +13166,8 @@ void SpellMap::CheckReactionFire(MapUnit* moving_unit, MapXY previous_pos)
         // Original surprise/initiative contest:
         //   (base initiative + experience rank + random 0..5)
         // Defender fires only on a strict win.
-        const int defender_roll = GetReactionInitiative(shooter) + (rand() % 6);
-        const int mover_roll = GetReactionInitiative(moving_unit) + (rand() % 6);
+        const int defender_roll = GetReactionInitiative(shooter) + spellcross_tactical::rng::Roll(6);
+        const int mover_roll = GetReactionInitiative(moving_unit) + spellcross_tactical::rng::Roll(6);
         if (defender_roll <= mover_roll)
             continue;
 

@@ -44,3 +44,9 @@ Goldens must be checked against approved behavior and relevant original evidence
 Keep small synthetic fixtures in the repository after review. User-provided saves require inspection for paths, names and embedded assets, permission/provenance and a SHA-256 manifest. Do not commit commercial retail archives or raw incident attachments until rights and contents are checked. Store fixture version, edition, map token, origin, required asset fingerprints, sanitization, seed, action script and validated oracle together. Missing retail data must report NOT RUN explicitly in an optional local integration lane; required synthetic scenarios must never skip. A skipped fixture does not establish parity or close an issue.
 
 The native build job does not run the game, build the standalone editor, validate packaging or prove these harness scenarios. Update [verification](verification.md) with actual run evidence rather than changing status based on plans.
+
+## Incremental implementation
+
+The production `tactical_rng.cpp` adapter now owns the two reaction-initiative rolls, preserving default CRT rand/modulo order. Its thread-local `ScopedSeed` is a test-only seam; the C++ test compares the legacy sequence, a standardized seeded sequence and nested scope restoration. This is L1, not a headless replay. Other tactical draws, clocks and worker sequencing remain uncontrolled.
+
+`tests/source_scope.py` resolves a single definition from registered map.cpp / tactical/map_*.cpp units. The first reaction-fire wiring guards use it; remaining guards are not yet module-aware. The helper is deliberately limited to the existing top-level brace convention, fails on missing/duplicate definitions and does not search arbitrary unregistered files. These checks remain L0.

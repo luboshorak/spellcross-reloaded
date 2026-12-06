@@ -15,6 +15,7 @@
 """Static integration guard for the opt-in Enhanced defensive fire mode."""
 from pathlib import Path
 import unittest
+from source_scope import definition
 
 ROOT = Path(__file__).resolve().parents[1]
 def source(relative):
@@ -22,9 +23,7 @@ def source(relative):
 
 class TestEnhancedReactionFireWiring(unittest.TestCase):
     def test_original_retains_retail_contact_rule(self):
-        code = source("source/map.cpp")
-        block = code.split("void SpellMap::CheckReactionFire(", 1)[1].split(
-            "bool SpellMap::ProcessReactionFire(", 1)[0]
+        block = definition("void SpellMap::CheckReactionFire(")
         self.assertIn("spellcross_tactical::EntersSideSight(seen_now, seen_before)", block)
         self.assertIn("const bool enhanced = reaction_fire_mode ==", block)
         self.assertIn("if (enhanced ? !seen_now :", block)
@@ -37,10 +36,9 @@ class TestEnhancedReactionFireWiring(unittest.TestCase):
         self.assertNotIn("type_id == 29", block)  # never hard-code Hummer exclusions
 
     def test_phase_boundaries_reset_attempts(self):
-        code = source("source/map.cpp")
         for name in ("StartEnemyTurn", "EndEnemyTurn", "Close"):
             with self.subTest(name=name):
-                block = code.split("void SpellMap::" + name + "(", 1)[1][:850]
+                block = definition("void SpellMap::" + name + "(").split("(", 1)[1][:850]
                 self.assertIn("enhanced_reaction_attempts.Clear()", block)
 
     def test_enhanced_is_default_and_preference_is_persisted(self):

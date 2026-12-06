@@ -10,7 +10,7 @@ The current game remains the reference for behavior-preserving refactoring. EN r
 - [x] Add full native game build workflow and broaden regression path filters to cover new source/test files.
 - [ ] Obtain a successful native Windows Release x64 compile/link of the baseline and of this branch. Record exact commit and job URL; workflow presence is not evidence of success.
 - [ ] Recover and sanitize incident fixtures, record provenance and hashes, obtain legally usable retail assets for local integration runs.
-- [ ] Add a module-aware source lookup for wiring tests before moving methods. Keep each assertion and its intended scope; never concatenate arbitrary files to make a check pass.
+- [x] Add an initial module-aware source lookup for wiring tests (reaction-fire guards migrated; other guards still pending). Keep each assertion and its intended scope; never concatenate arbitrary files to make a check pass.
 - [ ] Make a deterministic headless tactical integration runner using actual production code and validated fixtures. See regression strategy.
 
 ## Migration order
