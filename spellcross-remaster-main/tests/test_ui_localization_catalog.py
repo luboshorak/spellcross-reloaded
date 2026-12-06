@@ -83,7 +83,8 @@ class LocalizationCatalogTests(unittest.TestCase):
             self.assertIn("Divac1", entries["about.special_thanks_divac1"])
 
     def test_native_buy_screen_uses_translations(self):
-        source = (ROOT / "source" / "forms" / "form_level.cpp").read_text(encoding="utf-8")
+        sources = [(ROOT / "source" / "forms" / name).read_text(encoding="utf-8")
+                   for name in ("form_level.cpp", "strategic/level_buy.cpp")]
         for key in (
             "buy.category.infantry",
             "buy.category.tanks",
@@ -97,10 +98,12 @@ class LocalizationCatalogTests(unittest.TestCase):
             "buy.stats.defense",
             "buy.stats.sight",
         ):
-            self.assertIn(f'spellcross_ui_locale::Tr("{key}"', source)
-        self.assertIn("LocalizedOriginalRankAbbrev(m_spellData, commander.rank)", source)
-        self.assertNotIn('L"Koupit"', source)
-        self.assertNotIn(r'L"P\u011Bchota"', source)
+            self.assertTrue(any(f'spellcross_ui_locale::Tr("{key}"' in source for source in sources), key)
+        self.assertTrue(any("LocalizedOriginalRankAbbrev(m_spellData, commander.rank)" in source
+                            for source in sources))
+        for source in sources:
+            self.assertNotIn('L"Koupit"', source)
+            self.assertNotIn(r'L"P\u011Bchota"', source)
 
     def test_generated_strategy_dialogs_follow_selected_language(self):
         sources = [path.read_text(encoding="utf-8-sig")
