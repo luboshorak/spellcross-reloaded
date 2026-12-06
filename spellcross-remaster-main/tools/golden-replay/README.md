@@ -49,3 +49,7 @@ Pracovní checkout, EXE, rozbalená baseline a scratch se ukládají do `%TEMP%\
 ## Ověření
 
 `python -m unittest -v` — syntetické testy cache, konfigurace, výsledků, dávky, částečného selhání a úklidu. V3 byla uživatelem úspěšně ověřena na Windows v režimu Original (equivalence, nikoli golden); v4 vyžaduje praktické ověření dávky na Windows. Baseline 0fdc431 předchází modulárnímu refaktoringu, není však identická s v0.9.9.3.
+
+## Schválené scénáře
+
+[GR-001 – Enhanced Reaction Fire & Unit Death Transformation](../../tests/fixtures/golden/GR-001/README.md): referenční trace, manifest a návod. Původní save zůstává soukromým lokálním vstupem; ověř jeho hash podle manifestu. První běh proti schválenému trace ještě není doložen.

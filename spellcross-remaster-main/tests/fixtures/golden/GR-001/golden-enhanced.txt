@@ -1,0 +1,541 @@
+format=1 seed=197 mode=enhanced
+before
+round=-1 enemy=0 blocked=none reaction_started=0 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+unit 50 type=61 uid=0 enemy=1 x=21 y=39 ap=4 man=20 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=0 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=71 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=1
+round=-1 enemy=1 blocked=enemy_turn reaction_started=0 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+unit 50 type=61 uid=0 enemy=1 x=21 y=39 ap=83 man=20 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=72 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=71 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=2
+round=-1 enemy=1 blocked=enemy_turn reaction_started=0 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 68 50 68
+queued 68 50 68
+queued 68 50 68
+queued 68 50 68
+unit 50 type=61 uid=0 enemy=1 x=16 y=39 ap=29 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=72 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=71 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=3
+round=-1 enemy=1 blocked=enemy_turn reaction_started=1 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 68 50 68
+queued 68 50 68
+queued 68 50 68
+unit 50 type=61 uid=0 enemy=1 x=16 y=39 ap=29 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=72 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=71 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=12
+round=-1 enemy=1 blocked=enemy_turn reaction_started=1 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 68 50 68
+queued 68 50 68
+queued 68 50 68
+unit 50 type=61 uid=0 enemy=1 x=16 y=39 ap=29 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=72 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=54 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=67
+round=-1 enemy=1 blocked=enemy_turn reaction_started=1 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 68 50 68
+queued 68 50 68
+queued 68 50 68
+unit 50 type=61 uid=0 enemy=1 x=16 y=39 ap=29 man=18 wounded=2 fraction=720 dead=0 visible=2 seen=1 dig=0 morale=99 panic=0 frozen=0 paralyzed=0 healing=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=72 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=54 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=99
+round=-1 enemy=1 blocked=enemy_turn reaction_started=2 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 68 50 68
+queued 68 50 68
+unit 50 type=61 uid=0 enemy=1 x=16 y=39 ap=29 man=18 wounded=2 fraction=720 dead=0 visible=2 seen=1 dig=0 morale=99 panic=0 frozen=0 paralyzed=0 healing=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=72 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=54 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=102
+round=-1 enemy=1 blocked=enemy_turn reaction_started=2 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 68 50 68
+queued 68 50 68
+unit 50 type=61 uid=0 enemy=1 x=16 y=39 ap=29 man=18 wounded=2 fraction=720 dead=0 visible=2 seen=1 dig=0 morale=99 panic=0 frozen=0 paralyzed=0 healing=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=72 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=37 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=157
+round=-1 enemy=1 blocked=enemy_turn reaction_started=2 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 68 50 68
+queued 68 50 68
+unit 50 type=61 uid=0 enemy=1 x=16 y=39 ap=29 man=16 wounded=3 fraction=759 dead=0 visible=2 seen=1 dig=0 morale=98 panic=0 frozen=0 paralyzed=0 healing=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=72 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=37 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=191
+round=-1 enemy=1 blocked=enemy_turn reaction_started=3 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 68 50 68
+unit 50 type=61 uid=0 enemy=1 x=16 y=39 ap=29 man=16 wounded=3 fraction=759 dead=0 visible=2 seen=1 dig=0 morale=98 panic=0 frozen=0 paralyzed=0 healing=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=72 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=37 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=195
+round=-1 enemy=1 blocked=enemy_turn reaction_started=3 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 68 50 68
+unit 50 type=61 uid=0 enemy=1 x=16 y=39 ap=29 man=16 wounded=3 fraction=759 dead=0 visible=2 seen=1 dig=0 morale=98 panic=0 frozen=0 paralyzed=0 healing=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=72 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=20 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=250
+round=-1 enemy=1 blocked=enemy_turn reaction_started=3 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 68 50 68
+unit 50 type=61 uid=0 enemy=1 x=16 y=39 ap=29 man=7 wounded=8 fraction=89 dead=0 visible=2 seen=1 dig=0 morale=95 panic=0 frozen=0 paralyzed=0 healing=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=72 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=20 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=283
+round=-1 enemy=1 blocked=enemy_turn reaction_started=4 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+unit 50 type=61 uid=0 enemy=1 x=16 y=39 ap=29 man=7 wounded=8 fraction=89 dead=0 visible=2 seen=1 dig=0 morale=95 panic=0 frozen=0 paralyzed=0 healing=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=72 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=20 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=288
+round=-1 enemy=1 blocked=enemy_turn reaction_started=4 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+unit 50 type=61 uid=0 enemy=1 x=16 y=39 ap=29 man=7 wounded=8 fraction=89 dead=0 visible=2 seen=1 dig=0 morale=95 panic=0 frozen=0 paralyzed=0 healing=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=72 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=3 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=343
+round=-1 enemy=1 blocked=enemy_turn reaction_started=4 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+unit 50 type=61 uid=0 enemy=1 x=16 y=39 ap=29 man=5 wounded=10 fraction=809 dead=0 visible=2 seen=1 dig=0 morale=94 panic=0 frozen=0 paralyzed=0 healing=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=72 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=3 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=375
+round=-1 enemy=1 blocked=enemy_turn reaction_started=5 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+unit 50 type=61 uid=0 enemy=1 x=16 y=39 ap=29 man=5 wounded=10 fraction=809 dead=0 visible=2 seen=1 dig=0 morale=94 panic=0 frozen=0 paralyzed=0 healing=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=72 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=3 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=381
+round=-1 enemy=1 blocked=enemy_turn reaction_started=5 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+unit 50 type=61 uid=0 enemy=1 x=16 y=39 ap=29 man=5 wounded=10 fraction=809 dead=0 visible=2 seen=1 dig=0 morale=94 panic=0 frozen=0 paralyzed=0 healing=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=72 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=54 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=3 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=438
+round=-1 enemy=1 blocked=enemy_turn reaction_started=5 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+unit 50 type=61 uid=0 enemy=1 x=16 y=39 ap=29 man=0 wounded=0 fraction=9 dead=1 visible=2 seen=1 dig=0 morale=92 panic=0 frozen=0 paralyzed=0 healing=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=72 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=54 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=3 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=470
+round=-1 enemy=1 blocked=enemy_turn reaction_started=5 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+queued 66 50 64
+queued 66 50 64
+queued 66 50 64
+unit 50 type=41 uid=0 enemy=1 x=16 y=39 ap=29 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=92 panic=0 frozen=0 paralyzed=0 healing=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=72 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=54 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=3 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=471
+round=-1 enemy=1 blocked=enemy_turn reaction_started=6 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+queued 66 50 64
+queued 66 50 64
+unit 50 type=41 uid=0 enemy=1 x=16 y=39 ap=29 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=92 panic=0 frozen=0 paralyzed=0 healing=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=72 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=54 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=3 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=474
+round=-1 enemy=1 blocked=enemy_turn reaction_started=6 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+queued 66 50 64
+queued 66 50 64
+unit 50 type=41 uid=0 enemy=1 x=16 y=39 ap=29 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=92 panic=0 frozen=0 paralyzed=0 healing=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=72 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=37 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=3 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=531
+round=-1 enemy=1 blocked=enemy_turn reaction_started=6 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+queued 66 50 64
+queued 66 50 64
+unit 50 type=41 uid=0 enemy=1 x=16 y=39 ap=29 man=0 wounded=0 fraction=599 dead=1 visible=2 seen=1 dig=0 morale=88 panic=0 frozen=0 paralyzed=0 healing=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=72 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=37 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=3 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=562
+round=-1 enemy=1 blocked=enemy_turn reaction_started=6 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+unit 57 type=37 uid=0 enemy=1 x=33 y=33 ap=72 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=37 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=3 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=564
+round=-1 enemy=1 blocked=enemy_turn reaction_started=6 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+unit 57 type=37 uid=0 enemy=1 x=26 y=39 ap=0 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=37 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=3 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=4 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+tick=565
+round=-2 enemy=0 blocked=none reaction_started=6 messages=0 mission_pending=0 mission_success=0 campaign_defeat=0
+unit 57 type=37 uid=0 enemy=1 x=26 y=39 ap=0 man=100 wounded=0 fraction=0 dead=0 visible=0 seen=0 dig=0 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 63 type=5 uid=1 enemy=0 x=10 y=37 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 64 type=5 uid=2 enemy=0 x=10 y=38 ap=52 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 65 type=3 uid=3 enemy=0 x=11 y=39 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=3 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 66 type=3 uid=4 enemy=0 x=11 y=40 ap=71 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 67 type=29 uid=5 enemy=0 x=12 y=41 ap=98 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 68 type=3 uid=6 enemy=0 x=12 y=42 ap=71 man=17 wounded=1 fraction=399 dead=0 visible=2 seen=1 dig=2 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 69 type=25 uid=7 enemy=0 x=11 y=42 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 70 type=25 uid=8 enemy=0 x=11 y=41 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 71 type=25 uid=9 enemy=0 x=10 y=40 ap=44 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 72 type=3 uid=10 enemy=0 x=10 y=39 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=5 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 73 type=3 uid=11 enemy=0 x=9 y=38 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=6 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 74 type=3 uid=12 enemy=0 x=9 y=36 ap=64 man=20 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=6 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+unit 75 type=21 uid=13 enemy=0 x=9 y=37 ap=71 man=10 wounded=0 fraction=0 dead=0 visible=2 seen=1 dig=1 morale=100 panic=0 frozen=0 paralyzed=0 healing=0
+objective 0 type=6 done=0 trigger=-1
+result=round_complete ticks=565

@@ -1,0 +1,2 @@
+# Preserve the exact captured oracle bytes for SHA-256 verification.
+golden-enhanced.txt -text

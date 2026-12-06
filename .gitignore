@@ -77,3 +77,6 @@ spellcross-remaster-main.7z
 /spellcross-remaster-main/debug/
 /spellcross-remaster-main/source/debug/
 *.tlog/
+
+# Private original input for reviewed GR-001; never publish without review.
+/spellcross-remaster-main/tests/fixtures/golden/GR-001/golden_test_save_01.scsave
