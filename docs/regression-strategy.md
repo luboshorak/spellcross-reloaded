@@ -77,3 +77,5 @@ After linking, a new asset-free smoke check launches the real executable with a 
 The first extraction also makes strategic source guards module-aware. Rank-promotion assertions and tactical cursor assertions resolve individual project-registered definitions rather than widening their scope when neighboring methods move. New checks require unique definitions in registered modules. These are L0 safeguards, not replacement runtime evidence.
 
 The second extraction scopes movement worker/cache/navigation and AI path-search guards to their registered definitions; the resource module also has unique-definition checks. Native build and missing-fixture startup smoke passed at 0fdc431 before extraction. No successful retail replay is implied.
+
+Visibility-worker and research-unlock guards now check specific project-registered definitions, including contact discovery count and firing-line preview. These remain source guards, not gameplay execution evidence.

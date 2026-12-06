@@ -46,3 +46,7 @@ Split-line counts in this commit: map.cpp 21648 -> 20973; form_level.cpp 22600 -
 ## Second extraction
 
 `tactical/map_move_range.cpp` owns the entire MoveRange worker, cache and A* search, including the tactical navigation envelope and AStarNode constructor. `forms/strategic/level_resources.cpp` owns the resource page, finite territory income and research allocation. Shared territory metadata constant and the existing list-grid helper are declared in level_internal.h, with one implementation. Member bodies and thread/lock order unchanged. Counts: map.cpp 20973 -> 20298; form_level.cpp 22142 -> 21834. The pre-extraction Windows build and missing-fixture smoke [passed](https://github.com/luboshorak/spellcross-reloaded/actions/runs/47634049379); current extracted modules require fresh native verification.
+
+## Third extraction
+
+`tactical/map_view_range.cpp` owns the complete view/attack range worker and LOS calculation. One shared MarkObservedUnit definition serves both visibility calculation and phase reconciliation. `forms/strategic/level_research.cpp` owns research loading, campaign unlocks, research progression, encyclopedia and their presentation; two shared path helpers retain one out-of-line implementation. Counts: map.cpp 20298 -> 18943; form_level.cpp 21834 -> 20775. No member bodies, save format, worker lock ordering or intended game mechanics changed. Native verification remains pending for the extracted modules.

@@ -16,6 +16,7 @@
 
 #pragma once
 #include <string>
+#include <filesystem>
 #include <wx/colour.h>
 class wxListCtrl;
 
@@ -24,5 +25,7 @@ namespace spellcross_level_detail
     inline constexpr int kCleanUiMargin = 10;
     inline constexpr int kResourcesMetaTerritoryId = 0;
     void BindListGridOverlay(wxListCtrl* list, const wxColour& gridColor = wxColour(0x40, 0x60, 0x38));
+    std::filesystem::path GetStableBaseDir();
+    int StrategicLevelNumberFromPath(const std::string& sourcePath);
     bool ParseJsonIntField(const std::string& obj, const char* key, int& outValue);
 }

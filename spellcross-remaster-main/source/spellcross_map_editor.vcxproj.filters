@@ -51,6 +51,12 @@
     <ClCompile Include="map.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="forms\strategic\level_research.cpp">
+      <Filter>Source Files\forms</Filter>
+    </ClCompile>
+    <ClCompile Include="tactical\map_view_range.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="forms\strategic\level_resources.cpp">
       <Filter>Source Files\forms</Filter>
     </ClCompile>
@@ -169,6 +175,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="map.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="tactical\map_visibility_internal.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="tactical\map_range_invalidation.h">

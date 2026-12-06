@@ -15,6 +15,7 @@
 """Regression wiring for original issues #172-174 (no wx runtime required)."""
 from pathlib import Path
 import unittest
+from source_scope import definition, strategic_sources
 
 ROOT = Path(__file__).resolve().parents[1] / "source"
 LEVEL = (ROOT / "level.cpp").read_text(encoding="utf-8")
@@ -29,9 +30,10 @@ class OriginalIssues172174(unittest.TestCase):
         self.assertIn("curEvent.wait_for_research.push_back(v)", LEVEL)
 
     def test_special_flags_survive_save_load_and_unlock_keys(self):
-        self.assertIn("EffectiveResearchFlags(", STRATEGY)
-        self.assertIn("m_triggeredLevelEvents", STRATEGY)
-        self.assertIn("AnyResearchPrerequisiteUnlocked(", STRATEGY)
+        research = definition("bool StrategicLevelFrame::IsResearchUnlocked(", strategic_sources())
+        self.assertIn("EffectiveResearchFlags(", research)
+        self.assertIn("m_triggeredLevelEvents", research)
+        self.assertIn("AnyResearchPrerequisiteUnlocked(", research)
         self.assertIn("AllResearchCompleted(", STRATEGY)
         self.assertIn("ProcessLevelEvents();\n        CheckTimeouts();", STRATEGY)
 

@@ -15,6 +15,7 @@
 """Wiring checks for independent tile sight and retained tactical contacts."""
 from pathlib import Path
 import unittest
+from source_scope import definition, tactical_sources
 
 SOURCE = Path(__file__).resolve().parents[1] / "source"
 MAP = (SOURCE / "map.cpp").read_text(encoding="utf-8")
@@ -34,11 +35,13 @@ class OriginalContactWiring(unittest.TestCase):
         self.assertLess(finish.index("unit->PlayStop()"), finish.index("unit->PlayContact()"))
 
     def test_contact_not_historical_discovery(self):
-        self.assertNotIn("HideEnemiesOutsidePlayerView", MAP)
-        self.assertIn("IsNewEnemyContact(previous_contact)", MAP)
-        self.assertIn("observe_tile(ref_mxy)", MAP)
-        self.assertEqual(MAP.count("observe_tile(next_mxy)"), 2)
-        self.assertIn("observe_tile(hnext_mxy)", MAP)
+        for source in tactical_sources():
+            self.assertNotIn("HideEnemiesOutsidePlayerView", source.read_text(encoding="utf-8-sig"))
+        worker = definition("void SpellMap::ViewRange::Worker()")
+        self.assertIn("IsNewEnemyContact(previous_contact)", worker)
+        self.assertIn("observe_tile(ref_mxy)", worker)
+        self.assertEqual(worker.count("observe_tile(next_mxy)"), 2)
+        self.assertIn("observe_tile(hnext_mxy)", worker)
         self.assertEqual(MAP.count("ReconcileEnemyContactsAtPhaseBoundary(this, unit_view)"), 2)
 
     def test_save_compatibility_and_shot_reveal(self):

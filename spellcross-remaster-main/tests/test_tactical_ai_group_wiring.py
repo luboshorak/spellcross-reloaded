@@ -555,9 +555,10 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("path_probes >= 12", movement)
         self.assertIn("require_shot_this_turn && !best_rank.shot_this_turn", movement)
         self.assertNotRegex(movement, r"(?:coor|action_points)\s*=(?!=)")
-        preview = MAP.split("bool SpellMap::ViewRange::HasFiringLineFrom(", 1)[1].split(
-            "int SpellMap::ViewRange::GetResults(", 1)[0]
-        self.assertIn("HasSightOrFireLineFrom(unit, from, pos, true)", preview)
+        entry = definition("bool SpellMap::ViewRange::HasFiringLineFrom(")
+        preview = definition("bool SpellMap::ViewRange::HasSightOrFireLineFrom(")
+        self.assertIn("HasSightOrFireLineFrom(unit, from, pos, true)", entry)
+        self.assertNotRegex(entry, r"(?:coor|action_points|attack_map|is_visible)\s*=(?!=)")
         self.assertIn("AIPositionWithinWeaponRange(ref_pos, pos, unit->GetFireRange()", preview)
         self.assertIn("SpellUnitRec::FIRE_NOT_SLOPES", preview)
         self.assertIn("if (indirect)", preview)

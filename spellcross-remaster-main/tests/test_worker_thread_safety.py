@@ -111,9 +111,8 @@ class WorkerSafetyContract(unittest.TestCase):
         self.assertIn("RefreshSelectedMovePreview();", options)
 
     def test_queue_inspection_uses_control_lock(self):
-        start = CODE.index("int SpellMap::ViewRange::isIdle()")
-        end = CODE.index("int SpellMap::ViewRange::WaitIdle()", start)
-        self.assertIn("std::lock_guard<std::mutex> guard(ctrl_lock)", CODE[start:end])
+        self.assertIn("std::lock_guard<std::mutex> guard(ctrl_lock)",
+                      definition("int SpellMap::ViewRange::isIdle()"))
 
         self.assertIn("std::lock_guard<std::mutex> guard(ctrl_lock)",
                       definition("void SpellMap::MoveRange::WaitIdle()"))

@@ -55,6 +55,7 @@ class SourceScopeTests(unittest.TestCase):
         for signature in ("void SpellMap::SetActiveGroup(",
                           "bool SpellMap::StartNextGroupMove(",
                           "void SpellMap::MoveRange::Worker()",
+                          "void SpellMap::ViewRange::Worker()",
                           "vector<AStarNode> SpellMap::MoveRange::FindPathInternal(",
                           "void SpellMap::RecordMissionLoss(",
                           "SpellMap::MissionLossStats SpellMap::GetMissionLossStats("):
@@ -63,6 +64,8 @@ class SourceScopeTests(unittest.TestCase):
         for signature in ("void StrategicLevelFrame::BuildStatsPage(",
                           "void StrategicLevelFrame::LoadRanksTable(",
                           "void StrategicLevelFrame::ApplyResourceTickEndTurn(",
+                          "void StrategicLevelFrame::EnsureResearchLoaded(",
+                          "void StrategicLevelFrame::ApplyResearchTickEndTurn(",
                           "void StrategicLevelFrame::ApplyCommanderRankPromotions(",
                           "void StrategicLevelFrame::SaveMissionStats("):
             with self.subTest(signature=signature):
