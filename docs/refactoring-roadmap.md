@@ -106,3 +106,8 @@ Stage IX/X native compilation found unqualified shared attack-range invalidation
 ### XI.C — strategic campaign progression
 
 `forms/strategic/level_campaign.cpp` owns 15 text-identical definitions: end-turn order, territory conquest and eligibility, mission event activation, deadlines, scripted/random counterattacks, event presentation, and chapter completion/transition. RNG, event order, persistence calls and conditions unchanged. Both native manifests register the module; seven source test files follow the owning definitions. Counts: form_level.cpp 6361 -> 5061; level_campaign.cpp 1385. Regression and native compile/link pending; no approved replay.
+
+
+### XI.D — strategic battle lifecycle
+
+`forms/strategic/level_battle.cpp` owns 11 text-identical definitions: mission-token and map-path resolution, tactical unit availability and identities, deployment roster, launch, outcome handling and survivor/loss reconciliation. No changes to mission selection, save payload, tactical launch sequence, commander progress or recovery formulas. Both native manifests register the module; six source test files follow the owning implementation. Counts: form_level.cpp 5061 -> 3875; level_battle.cpp 1273. Stage XI.A, XI.B and XI.C source regressions passed before this commit; full native builds pending at last check. Stage XI.D regression and compile/link pending; no approved replay.

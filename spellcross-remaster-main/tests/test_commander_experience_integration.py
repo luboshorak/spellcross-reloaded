@@ -40,9 +40,7 @@ class CommanderExperienceIntegrationTests(unittest.TestCase):
         )
 
     def test_count_only_once_per_surviving_deployed_commander(self):
-        collector = SOURCE.split(
-            "StrategicLevelFrame::CollectAndApplyBattleResults(bool success)", 1
-        )[1]
+        collector = definition("StrategicLevelFrame::LossBlock StrategicLevelFrame::CollectAndApplyBattleResults(", strategic_sources())
         self.assertIn("deployedStrategicUids.count(slot.assigned_unit_uid) == 0", collector)
         self.assertIn("returnedStrategicUids.count(slot.assigned_unit_uid) == 0", collector)
         self.assertIn("!countedCommanders.insert(slot.commander_uid).second", collector)
@@ -68,11 +66,7 @@ class CommanderExperienceIntegrationTests(unittest.TestCase):
         self.assertIn("commander.battles_fought, m_player.rank, m_ranks", rank_fn)
 
     def test_promotion_after_player_reward_even_at_chapter_end(self):
-        result_handler = SOURCE.split(
-            "void StrategicLevelFrame::HandleMissionResult(", 1
-        )[1].split(
-            "StrategicLevelFrame::LossBlock StrategicLevelFrame::CollectAndApplyBattleResults", 1
-        )[0]
+        result_handler = definition("void StrategicLevelFrame::HandleMissionResult(", strategic_sources())
         success = result_handler.index("RecomputePlayerRank();")
         promotion = result_handler.index("ApplyCommanderRankPromotions();")
         chapter_end = result_handler.index("if (isLevelComplete)")

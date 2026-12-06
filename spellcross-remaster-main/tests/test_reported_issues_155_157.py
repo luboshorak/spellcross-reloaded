@@ -23,15 +23,15 @@ import unittest
 from source_scope import definition, strategic_sources
 
 ROOT = Path(__file__).resolve().parents[1] / "source"
-STRATEGY = (ROOT / "forms" / "form_level.cpp").read_text(encoding="utf-8")
+STRATEGY = (ROOT / "forms" / "strategic" / "level_battle.cpp").read_text(encoding="utf-8")
 TACTICAL = (ROOT / "spell_units.cpp").read_text(encoding="utf-8")
 AFTERMATH = (ROOT / "strategic_battle_recovery_rules.h").read_text(encoding="utf-8")
 
 
 class ReportedIssues155157Tests(unittest.TestCase):
     def test_155_recovery_applies_to_both_existing_and_new_units(self):
-        self.assertIn('#include "../strategic_battle_recovery_rules.h"', STRATEGY)
-        results = STRATEGY.split("StrategicLevelFrame::LossBlock StrategicLevelFrame::CollectAndApplyBattleResults(", 1)[1]
+        self.assertIn('#include "../../strategic_battle_recovery_rules.h"', STRATEGY)
+        results = definition("StrategicLevelFrame::LossBlock StrategicLevelFrame::CollectAndApplyBattleResults(", strategic_sources())
         self.assertEqual(results.count("spellcross_strategy::RecoveredStrategicHealth("), 2)
         self.assertIn("survivor->wounded", results)
         self.assertIn("s->wounded", results)

@@ -28,11 +28,7 @@ MAIN = (ROOT / "source/main.cpp").read_text(encoding="utf-8")
 
 class ChapterCompletionEventOrderTest(unittest.TestCase):
     def test_final_victory_transitions_before_old_chapter_end_ok_events(self):
-        result = STRATEGY.split(
-            "void StrategicLevelFrame::HandleMissionResult(", 1
-        )[1].split(
-            "StrategicLevelFrame::LossBlock StrategicLevelFrame::CollectAndApplyBattleResults(", 1
-        )[0]
+        result = definition("void StrategicLevelFrame::HandleMissionResult(", strategic_sources())
         self.assertLess(result.index("if (isLevelComplete)"),
                         result.index("ActivateMissionEvent(mission->end_ok_event)"))
         self.assertLess(result.index("AdvanceToNextLevel();"),
@@ -42,11 +38,7 @@ class ChapterCompletionEventOrderTest(unittest.TestCase):
         self.assertIn("ConquestTerritory(territory_id);", result)
 
     def test_normal_mission_outcomes_still_trigger_events(self):
-        result = STRATEGY.split(
-            "void StrategicLevelFrame::HandleMissionResult(", 1
-        )[1].split(
-            "StrategicLevelFrame::LossBlock StrategicLevelFrame::CollectAndApplyBattleResults(", 1
-        )[0]
+        result = definition("void StrategicLevelFrame::HandleMissionResult(", strategic_sources())
         self.assertIn("ActivateMissionEvent(mission->end_ok_event);", result)
         self.assertIn("ActivateMissionEvent(mission->end_bad_event);", result)
         self.assertGreaterEqual(result.count("ProcessLevelEvents();"), 2)

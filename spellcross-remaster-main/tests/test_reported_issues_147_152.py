@@ -60,9 +60,7 @@ class ReportedIssuesRegression(unittest.TestCase):
         self.assertIn("int battles_fought = 0;", HEADER)
         self.assertIn('ParseJsonIntField(obj, "battles_fought", c.battles_fought)', SAVE)
         self.assertGreaterEqual(SAVE.count('<< c.battles_fought << "}";'), 2)
-        battle = STRATEGY.split(
-            "StrategicLevelFrame::LossBlock StrategicLevelFrame::CollectAndApplyBattleResults(", 1
-        )[1].split("// Mission-created allied units", 1)[0]
+        battle = definition("StrategicLevelFrame::LossBlock StrategicLevelFrame::CollectAndApplyBattleResults(", strategic_sources()).split("// Mission-created allied units", 1)[0]
         self.assertIn("RemoveCommandersHostedByDeadUnits(deadStrategicUids);", battle)
         self.assertIn("deployedStrategicUids.count(slot.assigned_unit_uid)", battle)
         self.assertIn("returnedStrategicUids.count(slot.assigned_unit_uid)", battle)
@@ -76,11 +74,7 @@ class ReportedIssuesRegression(unittest.TestCase):
         rules = (ROOT / "strategic_commander_experience_rules.h").read_text(
             encoding="utf-8"
         )
-        result_handler = STRATEGY.split(
-            "void StrategicLevelFrame::HandleMissionResult(", 1
-        )[1].split(
-            "StrategicLevelFrame::LossBlock StrategicLevelFrame::CollectAndApplyBattleResults", 1
-        )[0]
+        result_handler = definition("void StrategicLevelFrame::HandleMissionResult(", strategic_sources())
         self.assertIn("spellcross_strategy::CommanderRankForBattles(", promotion)
         self.assertIn("commander.battles_fought, m_player.rank, m_ranks", promotion)
         self.assertIn("record.actions_required", rules)

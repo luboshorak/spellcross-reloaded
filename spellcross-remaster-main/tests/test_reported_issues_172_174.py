@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1] / "source"
 LEVEL = (ROOT / "level.cpp").read_text(encoding="utf-8")
 STRATEGY = (ROOT / "forms/form_level.cpp").read_text(encoding="utf-8")
 CAMPAIGN = (ROOT / "forms/strategic/level_campaign.cpp").read_text(encoding="utf-8")
+BATTLE = (ROOT / "forms/strategic/level_battle.cpp").read_text(encoding="utf-8")
 TACTICAL = (ROOT / "map.cpp").read_text(encoding="utf-8")
 INFO = (ROOT / "forms/tactical_unit_info.h").read_text(encoding="utf-8")
 
@@ -40,10 +41,10 @@ class OriginalIssues172174(unittest.TestCase):
 
     def test_174_final_map_is_gated_both_in_ui_and_launch(self):
         gate = "FinalTerritoryResearchGateSatisfied("
-        self.assertGreaterEqual(STRATEGY.count(gate) + CAMPAIGN.count(gate), 2)
+        self.assertGreaterEqual(STRATEGY.count(gate) + CAMPAIGN.count(gate) + BATTLE.count(gate), 2)
         section = definition("bool StrategicLevelFrame::CanLaunchTerritoryBattle(", strategic_sources())
         self.assertLess(section.index(gate), section.index("if (!owned)"))
-        self.assertIn("Toto území zatím není přístupné.", STRATEGY)
+        self.assertIn("Toto území zatím není přístupné.", BATTLE)
 
     def test_174_scripted_noncombat_sector_cannot_launch_or_be_attacked(self):
         # LEVEL_09 retail marks territory 4 with SetSpecialTerritory(4).
@@ -55,7 +56,7 @@ class OriginalIssues172174(unittest.TestCase):
                         section.index("if (!owned)"))
         # Cover native button, wxWidgets launch path and both enemy-AI attack
         # producers; script-granted sector must not have a normal combat map.
-        self.assertIn("!CanLaunchTerritoryBattle(m_selectedTerritory)", STRATEGY)
+        self.assertIn("!CanLaunchTerritoryBattle(m_selectedTerritory)", BATTLE)
         self.assertIn("if (territory == m_level.territories.end() || territory->is_special)", CAMPAIGN)
         self.assertIn("return t.id == id && !t.is_special;", CAMPAIGN)
         self.assertIn("ca.completed = true;", CAMPAIGN)

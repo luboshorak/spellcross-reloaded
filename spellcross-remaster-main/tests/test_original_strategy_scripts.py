@@ -36,6 +36,7 @@ class OriginalStrategyScriptsTest(unittest.TestCase):
         cls.strat_h = STRAT_H.read_text(encoding="utf-8")
         cls.strat = STRAT_CPP.read_text(encoding="utf-8")
         cls.campaign = (STRAT_CPP.parent / "strategic/level_campaign.cpp").read_text(encoding="utf-8")
+        cls.battle = (STRAT_CPP.parent / "strategic/level_battle.cpp").read_text(encoding="utf-8")
         cls.render = (STRAT_CPP.parent / "strategic/level_original_render.cpp").read_text(encoding="utf-8")
         cls.input = (STRAT_CPP.parent / "strategic/level_original_input.cpp").read_text(encoding="utf-8")
         cls.save = (STRAT_CPP.parent / "strategic/level_save.cpp").read_text(encoding="utf-8")
@@ -47,13 +48,13 @@ class OriginalStrategyScriptsTest(unittest.TestCase):
         self.assertIn("int time_value = -1;", self.level_h)
 
     def test_both_mission_outcomes_activate_events(self):
-        self.assertIn("ActivateMissionEvent(mission->end_ok_event)", self.strat)
-        self.assertGreaterEqual(sum(source.count("ActivateMissionEvent(mission->end_bad_event)") for source in (self.strat, self.campaign)), 2)
+        self.assertIn("ActivateMissionEvent(mission->end_ok_event)", self.battle)
+        self.assertGreaterEqual(sum(source.count("ActivateMissionEvent(mission->end_bad_event)") for source in (self.battle, self.campaign)), 2)
         self.assertIn("m_activatedEvents.emplace(eventId, m_turn)", self.campaign)
         self.assertIn("ProcessLevelEvents();", self.strat)
 
     def test_expired_original_intro_variant_cannot_restart_its_time_limit(self):
-        resolver = self.strat.split(
+        resolver = self.battle.split(
             "std::string StrategicLevelFrame::ResolveMissionTokenForTerritory(", 1
         )[1].split(
             "std::wstring StrategicLevelFrame::ResolveMapDefPathForMissionToken(", 1
@@ -93,7 +94,7 @@ class OriginalStrategyScriptsTest(unittest.TestCase):
         self.assertIn("m_ownedTerritories.empty() && !m_campaignOwnershipInitialized", self.strat)
         self.assertIn("m_campaignOwnershipInitialized = hasExplicitOwnership;", self.save)
         self.assertIn('ownershipJson.find("\\\"owned_territories\\\"")', self.save)
-        for source in (self.strat, self.campaign, self.save, self.render, self.input):
+        for source in (self.strat, self.campaign, self.battle, self.save, self.render, self.input):
             self.assertNotIn("if (m_gameModeEnabled && m_ownedTerritories.empty())", source)
         self.assertIn("newWin->m_campaignOwnershipInitialized = true;", self.campaign)
 
@@ -103,7 +104,7 @@ class OriginalStrategyScriptsTest(unittest.TestCase):
         self.assertIn("attack.triggered && !attack.completed;", self.campaign)
         self.assertGreaterEqual(
             sum(source.count("CanLaunchTerritoryBattle(m_selectedTerritory)")
-                for source in (self.strat, self.campaign, self.render, self.input)), 4
+                for source in (self.strat, self.campaign, self.battle, self.render, self.input)), 4
         )
         self.assertIn("bool CanLaunchTerritoryBattle(int territoryId) const;", self.strat_h)
 
