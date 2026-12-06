@@ -17,7 +17,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from source_scope import definition, tactical_sources, strategic_sources
+from source_scope import definition, tactical_sources, strategic_sources, main_sources
 
 
 class SourceScopeTests(unittest.TestCase):
@@ -107,7 +107,15 @@ class SourceScopeTests(unittest.TestCase):
                           "SpellMap::MissionLossStats SpellMap::GetMissionLossStats("):
             with self.subTest(signature=signature):
                 self.assertIn(signature, definition(signature))
-        for signature in ("void StrategicLevelFrame::BuildStatsPage(",
+        for signature in ("void MainFrame::StartTacticalGame()",
+                          "void MainFrame::FinishDeployment()",
+                          "void MainFrame::DrawTacticalInfoPanel(",
+                          "void MainFrame::DrawQuickUnitPanel("):
+            with self.subTest(signature=signature):
+                self.assertIn(signature, definition(signature, main_sources()))
+        for signature in ("bool StrategicLevelFrame::LoadOriginalBigMapSaveFromPath(",
+                          "bool StrategicLevelFrame::PeekOriginalBigMapLevel(",
+                          "void StrategicLevelFrame::BuildStatsPage(",
                           "void StrategicLevelFrame::LoadRanksTable(",
                           "void StrategicLevelFrame::ApplyResourceTickEndTurn(",
                           "void StrategicLevelFrame::EnsureResearchLoaded(",

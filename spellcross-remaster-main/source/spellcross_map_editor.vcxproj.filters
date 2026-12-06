@@ -72,6 +72,9 @@
     <ClCompile Include="forms\strategic\level_save.cpp">
       <Filter>Source Files\forms</Filter>
     </ClCompile>
+    <ClCompile Include="forms\strategic\level_original_save.cpp">
+      <Filter>Source Files\forms</Filter>
+    </ClCompile>
     <ClCompile Include="forms\strategic\level_campaign.cpp">
       <Filter>Source Files\forms</Filter>
     </ClCompile>

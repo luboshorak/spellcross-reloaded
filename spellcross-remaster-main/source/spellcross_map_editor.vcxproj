@@ -51,6 +51,7 @@
     <ClCompile Include="forms\strategic\level_buy.cpp" />
     <ClCompile Include="forms\strategic\level_background.cpp" />
     <ClCompile Include="forms\strategic\level_save.cpp" />
+    <ClCompile Include="forms\strategic\level_original_save.cpp" />
     <ClCompile Include="forms\strategic\level_campaign.cpp" />
     <ClCompile Include="forms\strategic\level_battle.cpp" />
     <ClCompile Include="forms\strategic\level_legacy_map.cpp" />
