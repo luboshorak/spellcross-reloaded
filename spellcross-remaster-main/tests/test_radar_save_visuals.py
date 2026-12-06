@@ -20,6 +20,7 @@ radars (unit types 30 and 31) without requiring proprietary game assets.
 """
 from pathlib import Path
 import unittest
+from source_scope import definition
 
 
 SOURCE_ROOT = Path(__file__).resolve().parents[1] / "source"
@@ -68,7 +69,7 @@ class RadarSaveVisualRegressionTests(unittest.TestCase):
         self.assertIn("loc_frame, in_animation, altitude", render)
 
     def test_only_live_deployment_finishes_with_radar_flag(self):
-        tick = MAP.split("else if (unit->action_state == MapUnit::ACTION_STATE::RADAR_UP)", 1)[1].split(
+        tick = definition("int SpellMap::Tick()").split("else if (unit->action_state == MapUnit::ACTION_STATE::RADAR_UP)", 1)[1].split(
             "else if (unit->action_state == MapUnit::ACTION_STATE::RADAR_DOWN)", 1
         )[0]
         self.assertIn("unit->radar_up = true;", tick)

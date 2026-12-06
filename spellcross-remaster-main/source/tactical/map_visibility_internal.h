@@ -24,5 +24,8 @@ namespace spellcross_map_detail
 {
     // One shared contact mutation for view calculation and phase reconciliation.
     void MarkObservedUnit(MapUnit* unit);
+    void UpdateEnemyVisibilityFromPlayerView(SpellMap* map, SpellMap::ViewRange* view,
+        MapUnit* enemy, int* new_contact);
+    void FinishTemporaryEnemyReveal(SpellMap* map, SpellMap::ViewRange* view, MapUnit* enemy);
     void ReconcileEnemyContactsAtPhaseBoundary(SpellMap* map, SpellMap::ViewRange* view);
 }

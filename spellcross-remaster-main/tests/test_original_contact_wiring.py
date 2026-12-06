@@ -26,7 +26,7 @@ MAIN = (SOURCE / "main.cpp").read_text(encoding="utf-8")
 
 class OriginalContactWiring(unittest.TestCase):
     def test_move_charges_actual_step_and_stops_after_reaction(self):
-        step = MAP.split("unit->action_points -= (next_pos.g_cost - ap_prev);", 1)[1]
+        step = definition("int SpellMap::Tick()").split("unit->action_points -= (next_pos.g_cost - ap_prev);", 1)[1]
         step = step.split("++steps_this_tick;", 1)[0]
         self.assertIn("const bool movement_finished = contact_interrupt ||", step)
         self.assertLess(step.index("CheckReactionFire(unit, this_pos)"),

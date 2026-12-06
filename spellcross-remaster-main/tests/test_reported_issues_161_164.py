@@ -28,13 +28,14 @@ LEVEL = (ROOT / "forms/form_level.cpp").read_text(encoding="utf-8")
 
 class ReportedIssues161164Tests(unittest.TestCase):
     def test_161_off_selection_takeoff_runs_and_group_waits(self):
-        self.assertIn("spellcross_tactical::PendingUnitAnimation pending{", MAP)
-        self.assertIn("spellcross_tactical::ShouldAdvanceBackgroundAnimation(pending)", MAP)
+        tick = definition("int SpellMap::Tick()")
+        self.assertIn("spellcross_tactical::PendingUnitAnimation pending{", tick)
+        self.assertIn("spellcross_tactical::ShouldAdvanceBackgroundAnimation(pending)", tick)
         self.assertIn("spellcross_tactical::WaitForGroupMemberActions(",
                       definition("bool SpellMap::StartNextGroupMove("))
         self.assertLess(
-            MAP.index("spellcross_tactical::ShouldAdvanceBackgroundAnimation(pending)"),
-            MAP.index("if (!unit)", MAP.index("// Tactical actions belong to their original owner")),
+            tick.index("spellcross_tactical::ShouldAdvanceBackgroundAnimation(pending)"),
+            tick.index("if (!unit)", tick.index("// Tactical actions belong to their original owner")),
         )
 
     def test_162_video_blocks_tactical_tick(self):
@@ -57,7 +58,7 @@ class ReportedIssues161164Tests(unittest.TestCase):
         self.assertIn("spell_map->start = spell_map->counter_attack_post_player;", generated)
 
     def test_164_projectile_stays_owned_after_selection_change(self):
-        tick = MAP.split("int SpellMap::Tick()", 1)[1]
+        tick = definition("int SpellMap::Tick()")
         self.assertIn("owner->attack_target != nullptr", tick)
         self.assertIn("owner->attack_target_obj.IsSelected()", tick)
         self.assertIn("unit = owner;", tick)
