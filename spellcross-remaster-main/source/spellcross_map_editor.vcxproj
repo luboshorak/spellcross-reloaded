@@ -49,6 +49,8 @@
     <ClCompile Include="application\main_tactical_input.cpp" />
     <ClCompile Include="application\main_tactical_canvas.cpp" />
     <ClCompile Include="application\main_mission_flow.cpp" />
+    <ClCompile Include="application\main_save_context.cpp" />
+    <ClCompile Include="application\main_tutorial.cpp" />
     <ClCompile Include="map.cpp" />
     <ClCompile Include="forms\strategic\level_hierarchy.cpp" />
     <ClCompile Include="forms\strategic\level_units.cpp" />

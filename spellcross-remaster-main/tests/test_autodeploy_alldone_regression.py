@@ -53,8 +53,7 @@ class AutodeployAndAlldoneRegression(unittest.TestCase):
 
     def test_autodeploy_camera_targets_placed_units(self):
         deployment = definition("bool MainFrame::AutoDeployUnits()", main_sources())
-        camera = MAIN.split("void MainFrame::CenterDeploymentOnStartSquares()", 1)[1].split(
-            "void MainFrame::ShowTacticalWindow()", 1)[0]
+        camera = definition("void MainFrame::CenterDeploymentOnStartSquares()", main_sources())
         show = MAIN.split("void MainFrame::ShowTacticalWindow()", 1)[1].split(
             "void MainFrame::HideTacticalWindow()", 1)[0]
         paint = definition("void MainFrame::OnPaintCanvas(", main_sources()).split("// render map", 1)[0]

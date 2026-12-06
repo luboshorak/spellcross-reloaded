@@ -459,3 +459,80 @@ void MainFrame::FinishDeployment()
 
 
 
+
+void MainFrame::CenterDeploymentOnStartSquares()
+{
+    const bool manual = m_deployment_camera_pending && m_deployment_active;
+    const bool automatic = m_autoDeploymentCameraPending && !m_deployment_active;
+    if ((!manual && !automatic) ||
+        !spell_map || !spell_map->IsLoaded() || !canvas)
+        return;
+    const wxSize view = TacticalMapSize(canvas->GetClientSize());
+    if (view.x <= 0 || view.y <= 0)
+        return;
+
+    // Camera geometry from the visible viewport, not from the old map.
+    spell_map->scroller.SetSurface(view.x, view.y);
+    if (spell_map->RenderPrepare(&spell_map->scroller) != 0)
+        return;
+
+    struct StartPoint { int x, y; };
+    // Manual placement uses authored START crosses; automatic placement
+    // focuses only on companies actually deployed by this operation.
+    const std::vector<MapXY>& focusTiles =
+        automatic ? m_autoDeploymentFocusTiles : spell_map->start;
+    std::vector<StartPoint> starts;
+    starts.reserve(focusTiles.size());
+    for (MapXY tile : focusTiles)
+    {
+        if (tile.x < 0 || tile.y < 0 ||
+            tile.x >= spell_map->x_size || tile.y >= spell_map->y_size)
+            continue;
+        const auto [x, y] = spell_map->GetSurfPos(tile);
+        starts.push_back({x + 40, y});
+    }
+    if (starts.empty())
+        return;
+
+    // Find a screen-sized group containing the most deployment crosses.
+    // DEF order is not spatial: the first START tile can be a distant outlier.
+    const int halfW = std::max(80, view.x / 2 - 55);
+    const int halfH = std::max(70, view.y / 2 - 105);
+    size_t best = 0;
+    int bestCount = -1;
+    long long bestSpread = std::numeric_limits<long long>::max();
+    for (size_t i = 0; i < starts.size(); ++i)
+    {
+        int count = 0;
+        long long spread = 0;
+        for (const auto& p : starts)
+        {
+            const int dx = std::abs(p.x - starts[i].x);
+            const int dy = std::abs(p.y - starts[i].y);
+            if (dx <= halfW && dy <= halfH)
+            {
+                ++count;
+                spread += static_cast<long long>(dx) + dy;
+            }
+        }
+        if (count > bestCount || (count == bestCount && spread < bestSpread))
+        {
+            bestCount = count;
+            bestSpread = spread;
+            best = i;
+        }
+    }
+
+    // Direct world coordinates avoid stale surf_x_origin in ScrollToTile.
+    spell_map->scroller.SetPos(starts[best].x - view.x / 2,
+        starts[best].y - view.y / 2);
+    if (spell_map->RenderPrepare(&spell_map->scroller) != 0)
+        return;
+    // Clear only after a successful scroll; a not-yet-sized canvas retries
+    // on its first paint, rather than losing the pending camera request.
+    m_deployment_camera_pending = false;
+    m_autoDeploymentCameraPending = false;
+    m_autoDeploymentFocusTiles.clear();
+    canvas->Refresh();
+}
+

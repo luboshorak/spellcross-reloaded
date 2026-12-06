@@ -66,6 +66,12 @@
     <ClCompile Include="application\main_mission_flow.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="application\main_save_context.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="application\main_tutorial.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="map.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
