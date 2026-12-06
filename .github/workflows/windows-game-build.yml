@@ -1,0 +1,63 @@
+name: Windows native game build
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - 'spellcross-remaster-main/**'
+      - 'third_party/**'
+      - 'packaging/music/**'
+      - '.github/workflows/windows-game-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-game:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install x64 wxWidgets via vcpkg
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = $env:VCPKG_INSTALLATION_ROOT
+          if (!$root) { $root = $env:VCPKG_ROOT }
+          if (!$root) { throw 'Runner has no configured vcpkg installation' }
+          $vcpkg = Join-Path $root 'vcpkg.exe'
+          if (!(Test-Path -LiteralPath $vcpkg)) { throw "vcpkg not found: $vcpkg" }
+          & $vcpkg version
+          if ($LASTEXITCODE -ne 0) { throw 'vcpkg version failed' }
+          & git -C $root rev-parse HEAD
+          & $vcpkg install wxwidgets:x64-windows --classic
+          if ($LASTEXITCODE -ne 0) { throw 'wxWidgets dependency installation failed' }
+          $wxRoot = Join-Path $root 'installed/x64-windows'
+          if (!(Test-Path -LiteralPath (Join-Path $wxRoot 'include/wx/wx.h'))) {
+            throw "wxWidgets headers not found under $wxRoot"
+          }
+          "SPELLCROSS_WX_ROOT=$wxRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Compile and link the shipping Release x64 game
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $msbuild = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find 'MSBuild/Current/Bin/MSBuild.exe' | Select-Object -First 1
+          if (!$msbuild) { throw 'MSBuild with native C++ tools not found' }
+          $wxRoot = $env:SPELLCROSS_WX_ROOT.TrimEnd('\') + '\'
+          $binlog = Join-Path $env:RUNNER_TEMP 'spellcross-native-build.binlog'
+          & $msbuild 'spellcross-remaster-main/source/spellcross_map_editor.vcxproj' /m /t:Rebuild /p:Configuration=Release /p:Platform=x64 "/p:wxwin=$wxRoot" "/bl:$binlog" /v:minimal
+          if ($LASTEXITCODE -ne 0) { throw 'Native game build or link failed' }
+          $exe = 'spellcross-remaster-main/builds/x64/Release/Spellcross.exe'
+          if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Expected game executable missing: $exe" }
+          if ((Get-Item -LiteralPath $exe).Length -le 0) { throw 'Game executable is empty' }
+          Get-FileHash -LiteralPath $exe -Algorithm SHA256
+      - name: Preserve MSBuild diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spellcross-native-build-log
+          path: ${{ runner.temp }}/spellcross-native-build.binlog
+          if-no-files-found: warn
+          retention-days: 7

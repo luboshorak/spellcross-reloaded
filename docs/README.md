@@ -18,6 +18,11 @@ This is the entry point for developers and researchers working on the **current 
 12. [Repository structure and migration audit](repository-layout.md) — current layout, path dependencies and a safe cleanup sequence.
 13. [Needs verification](verification.md) — **centralized list of remaining uncertainties**.
 
+## Engineering work in progress
+
+- [Modular engine roadmap](refactoring-roadmap.md) — staged translation-unit migration and build gates.
+- [Regression evidence and headless harness](regression-strategy.md) — test evidence levels, deterministic replay and golden fixture policy.
+
 ## Existing focused documentation (retained)
 
 - [Original tactical AI groups](original-tactical-ai-groups.md) — DOS evidence for group strength, speed and order selection, and the Reloaded compatibility boundaries.

@@ -73,6 +73,6 @@ Run dependency-free Python source checks from the repository root:
 python -m unittest discover -s spellcross-remaster-main/tests -p 'test_*.py' -v
 ```
 
-`.github/workflows/strategy-regression.yml` compiles additional C++ gameplay tests; `.github/workflows/fullscreen-menu.yml` uses wxWidgets and Windows-specific GUI checks. The whole native game, retail-media integration tests and complete campaign must be tested separately on a suitable Windows machine. Repository path changes also require updating the workflow trigger filters and compiler commands.
+`.github/workflows/strategy-regression.yml` compiles additional C++ gameplay tests; `.github/workflows/fullscreen-menu.yml` uses wxWidgets and Windows-specific GUI checks. The new `.github/workflows/windows-game-build.yml` is intended to compile and link the shipping Release x64 game on Windows using vcpkg wxWidgets; its first successful run must be recorded before claiming native CI coverage. Retail-media integration, packaging and complete campaign acceptance still require separate testing. See [regression strategy](regression-strategy.md). Source/test path filters cover newly added modules; compiler commands and project entries still require review.
 
 The output ZIP/optional SFX installer has `Spellcross.exe`, `data/`, `locales/`, `Editor/spellcross_map_editor.exe` and editor `data/`. Release packages exclude personal configurations, saves and imported retail archives. Detailed verification is in [debugging.md](debugging.md) and [verification.md](verification.md).

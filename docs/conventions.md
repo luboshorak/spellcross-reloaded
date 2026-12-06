@@ -25,7 +25,7 @@ The repository's explicit restoration policy is [`packaging/restoration-developm
 
 - Name new variables by **space and identity** (`tileX`, `surfaceX`, `screenX`, `strategicUid`) instead of overloaded `x`/`id` when crossing subsystem boundaries.
 - Keep source-backed original evidence near a behavior change. Distinguish "original data demonstrates" from "Reloaded currently implements".
-- Prefer a narrow testable rule in a header/module over another untested block in `map.cpp` (~17k lines) or `forms/form_level.cpp` (~22k lines at review time).
+- Prefer a cohesive separately compiled implementation module over another block in `map.cpp` (21,646 lines) or `forms/form_level.cpp` (22,600 lines at the 2026-12-06 baseline). Keep short constexpr/template rules in headers where justified; see [modular engine roadmap](refactoring-roadmap.md).
 - Keep persistent models backward-readable, and centralize new conversion code rather than reimplementing scaling in multiple click handlers.
 - Preserve copyright/license attribution inherited from Stanislav Mašláň and the current MIT source license. Original game assets have separate owners.
 - Review changes touching project paths in `.vcxproj`, `.vcxproj.filters`, `packaging/Build-CombinedRelease.ps1`, `.github/workflows` and tests at the same time.

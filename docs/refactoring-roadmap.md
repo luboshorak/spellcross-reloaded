@@ -1,0 +1,38 @@
+# Modular engine and executable regression roadmap
+
+Status: preparation, not a completed migration. Baseline main: `a4b24ef338181b1d092a4bb539704a8728e94bd1` (2026-12-06).
+The current game remains the reference for behavior-preserving refactoring. EN retail and CZ 1.06 remain evidence for deliberate mechanical corrections; CZ 1.07 is historical only. Do not mix balance, RNG probability, save-format or UI changes with structural moves.
+
+## Phase 0 — establish trustworthy gates
+
+- [x] Inventory major translation units: map.cpp 21,646 lines, forms/form_level.cpp 22,600, main.cpp 9,313 (split-line counts at baseline).
+- [x] Define regression evidence levels and initial incident scenarios in [regression strategy](regression-strategy.md).
+- [x] Add full native game build workflow and broaden regression path filters to cover new source/test files.
+- [ ] Obtain a successful native Windows Release x64 compile/link of the baseline and of this branch. Record exact commit and job URL; workflow presence is not evidence of success.
+- [ ] Recover and sanitize incident fixtures, record provenance and hashes, obtain legally usable retail assets for local integration runs.
+- [ ] Add a module-aware source lookup for wiring tests before moving methods. Keep each assertion and its intended scope; never concatenate arbitrary files to make a check pass.
+- [ ] Make a deterministic headless tactical integration runner using actual production code and validated fixtures. See regression strategy.
+
+## Migration order
+
+Each numbered change is separately reviewable, builds the real game and runs applicable regressions. First move whole member definitions with their private access intact, then improve dependencies. No changes to class layout or save wire format are needed for the initial moves.
+
+| Step | Candidate modules (names provisional) | Boundaries / checks |
+| --- | --- | --- |
+| 1 | forms/strategic/level_stats.cpp; tactical/map_selection.cpp | Move cohesive methods plus required TU-local helpers; retain identical bodies. Check statistics and selection behavior. |
+| 2 | forms/strategic/level_buy.cpp, level_units.cpp, level_research.cpp, level_hierarchy.cpp, level_resources.cpp | Separate presentation from state gradually; preserve UID, cooldown and campaign economy semantics. |
+| 3 | tactical/map_ai_groups.cpp, map_ai.cpp, map_combat.cpp, map_movement.cpp | Preserve execution order, RNG call order and target selection; require incident replay for combat. |
+| 4 | tactical/map_move_range.cpp, map_view_range.cpp, map_render.cpp, map_hud.cpp, map_tick.cpp | Worker ownership, locking, visibility, pixel geometry and timer contracts; no new shared globals. |
+| 5 | tactical/map_save.cpp, map_io.cpp; forms/strategic/level_save.cpp, level_mission.cpp, level_events.cpp | Keep tactical SSCV v9, strategic JSON and legacy migrations compatible. Require round-trip and prior-save fixtures. |
+| 6 | main.cpp application/mission/UI responsibilities and large header implementations | Out-of-line non-template code, smaller include dependencies. Measure incremental and clean build time. |
+
+Use the existing project and filters files, not a second production build system. A new compilation unit must be registered in both. Preserve inherited notices and comply with [licensing](legal/LICENSING.md); do not relabel inherited code.
+
+## Guardrails and acceptance
+
+- Prefer 300–1,500 lines for ordinary implementation files, investigate above 3,000; cohesion takes priority over numeric quotas.
+- Keep short constexpr functions, templates and declarations in headers. Large non-template bodies belong in separately compiled units.
+- Shared helpers must have a defined owner; do not duplicate anonymous-namespace mutable state across TUs or include .cpp files.
+- Track moved definitions, header dependencies, module-level test commands and CI evidence in each PR. Preserve exact existing function bodies during initial moves, except necessary includes/linkage adaptations explicitly documented.
+- Maintain save compatibility, deployment, mission results, commander/roster identity, fog, AP, reaction fire, audio and worker shutdown. No gameplay change without project-owner approval.
+- A green source-text test is not runtime proof; a green native compile/link is not a successful playthrough. Record remaining gaps in [verification](verification.md).
