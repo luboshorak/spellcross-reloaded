@@ -24,21 +24,22 @@ import unittest
 
 SOURCE_ROOT = Path(__file__).resolve().parents[1] / "source"
 MAP = (SOURCE_ROOT / "map.cpp").read_text(encoding="utf-8")
+SAVE = (SOURCE_ROOT / "tactical/map_save.cpp").read_text(encoding="utf-8")
 HUD = (SOURCE_ROOT / "tactical/map_hud.cpp").read_text(encoding="utf-8")
 UNITS = (SOURCE_ROOT / "spell_units.cpp").read_text(encoding="utf-8")
 
 
 class RadarSaveVisualRegressionTests(unittest.TestCase):
     def test_disk_save_still_persists_radar_state_and_frame(self):
-        write = MAP.split("static void scsave_write_unit(", 1)[1].split(
+        write = SAVE.split("static void scsave_write_unit(", 1)[1].split(
             "static bool scsave_read_unit(", 1
         )[0]
         self.assertIn("scsave::write(os, (uint8_t)u->radar_up);", write)
         self.assertIn("scsave::write(os, (int32_t)u->frame);", write)
 
     def test_load_reattaches_deployed_radar_sprite_without_cost(self):
-        read = MAP.split("static bool scsave_read_unit(", 1)[1].split(
-            "// A click can follow a selection change", 1
+        read = SAVE.split("static bool scsave_read_unit(", 1)[1].split(
+            "bool SpellMap::CanSavePausedBattle()", 1
         )[0]
         self.assertIn("u->radar_up = radar_up;", read)
         self.assertIn("u->frame = frame;", read)

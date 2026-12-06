@@ -21,6 +21,7 @@ from source_scope import definition
 ROOT = Path(__file__).resolve().parents[1] / "source"
 HEADER = (ROOT / "map.h").read_text(encoding="utf-8")
 CODE = (ROOT / "map.cpp").read_text(encoding="utf-8")
+SAVE = (ROOT / "tactical/map_save.cpp").read_text(encoding="utf-8")
 EVENTS = (ROOT / "spell_map_event.cpp").read_text(encoding="utf-8")
 EVENT_HEADER = (ROOT / "spell_map_event.h").read_text(encoding="utf-8")
 
@@ -70,7 +71,7 @@ class WorkerSafetyContract(unittest.TestCase):
         game = CODE.split("int SpellMap::SetGameMode(", 1)[1].split(
             "// game mode", 1
         )[0]
-        save = CODE.split("int SpellMap::Saves::Save(", 1)[1].split(
+        save = SAVE.split("int SpellMap::Saves::Save(", 1)[1].split(
             "// load save position", 1
         )[0]
         self.assertIn("ResumeUnitRanging(true);", load)
@@ -137,7 +138,7 @@ class WorkerSafetyContract(unittest.TestCase):
                 self.assertLess(add.index(previous), add.index(following))
 
     def test_tactical_save_restoration_does_not_recursively_lock_map(self):
-        restore = CODE.split("int SpellMap::Saves::Load(", 1)[1].split(
+        restore = SAVE.split("int SpellMap::Saves::Load(", 1)[1].split(
             "// save initial state", 1
         )[0]
         self.assertLess(restore.index("map->HaltUnitRanging(true);"),
@@ -149,7 +150,7 @@ class WorkerSafetyContract(unittest.TestCase):
         self.assertIn("map->RecalculateTacticalFormations();", restore)
 
     def test_initial_snapshot_does_not_reenter_map_lock_via_events(self):
-        save = CODE.split("int SpellMap::Saves::Save(", 1)[1].split(
+        save = SAVE.split("int SpellMap::Saves::Save(", 1)[1].split(
             "// load save position", 1
         )[0]
         self.assertLess(save.index("map->HaltUnitRanging(true);"),
@@ -160,7 +161,7 @@ class WorkerSafetyContract(unittest.TestCase):
                         save.index("map->ResumeUnitRanging(false);"))
 
     def test_restore_events_do_not_reenter_map_lock(self):
-        restore = CODE.split("int SpellMap::Saves::Load(", 1)[1].split(
+        restore = SAVE.split("int SpellMap::Saves::Load(", 1)[1].split(
             "// save initial state", 1
         )[0]
         for safe, unsafe in (
@@ -201,8 +202,8 @@ class WorkerSafetyContract(unittest.TestCase):
         self.assertIn("map->events->RelinkUnitsAlreadyLocked();", unit_add)
 
     def test_tactical_load_logs_stage_boundaries(self):
-        body = CODE.split("int SpellMap::LoadGameStateFromFile(", 1)[1].split(
-            "SpellMap::~SpellMap()", 1
+        body = SAVE.split("int SpellMap::LoadGameStateFromFile(", 1)[1].split(
+            "// Map State Save", 1
         )[0]
         for stage in (
             "Tactical load stage: reloading base map",

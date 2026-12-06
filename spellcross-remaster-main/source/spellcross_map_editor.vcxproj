@@ -54,6 +54,7 @@
     <ClCompile Include="tactical\map_editor.cpp" />
     <ClCompile Include="tactical\map_terrain_edit.cpp" />
     <ClCompile Include="tactical\map_hud.cpp" />
+    <ClCompile Include="tactical\map_save.cpp" />
     <ClCompile Include="forms\strategic\level_research.cpp" />
     <ClCompile Include="tactical\map_view_range.cpp" />
     <ClCompile Include="forms\strategic\level_resources.cpp" />

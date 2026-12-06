@@ -112,6 +112,7 @@ class AttributionTest(unittest.TestCase):
             "tactical/map_editor.cpp",
             "tactical/map_terrain_edit.cpp",
             "tactical/map_hud.cpp",
+            "tactical/map_save.cpp",
             "tactical/map_mission.cpp",
             "map.h",
             "map_types.h",

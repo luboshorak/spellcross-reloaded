@@ -22,6 +22,7 @@ from source_scope import definition
 SOURCE = Path(__file__).resolve().parents[1] / "source"
 MAP_H = (SOURCE / "map.h").read_text(encoding="utf-8")
 MAP = (SOURCE / "map.cpp").read_text(encoding="utf-8")
+SAVE = (SOURCE / "tactical/map_save.cpp").read_text(encoding="utf-8")
 AI = (SOURCE / "tactical/map_ai_groups.cpp").read_text(encoding="utf-8")
 GROUP_STATE = "// --- ORIGINAL OTHER SIDE GROUP/ORDER STATE (v5+) ---"
 
@@ -38,10 +39,10 @@ class TacticalAIGroupWiring(unittest.TestCase):
                          [(name, str(i)) for i, name in enumerate(names)])
 
     def test_legacy_group_payload_layout_and_refresh(self):
-        self.assertIn("static constexpr uint32_t VERSION = 9;", MAP)
-        self.assertIn("if (version >= 9 && !scsave::read(is, healing)) return false;", MAP)
-        self.assertIn("if (ver >= 8)", MAP)  # v8 group layout remains readable
-        _, writer, reader = MAP.split(GROUP_STATE, 2)
+        self.assertIn("static constexpr uint32_t VERSION = 9;", SAVE)
+        self.assertIn("if (version >= 9 && !scsave::read(is, healing)) return false;", SAVE)
+        self.assertIn("if (ver >= 8)", SAVE)  # v8 group layout remains readable
+        _, writer, reader = SAVE.split(GROUP_STATE, 2)
         writer = writer.split("return", 1)[0]
         self.assertEqual(re.findall(r"scsave::write(?:_string)?\(f, ([^;]+)\);", writer), [
             "(uint8_t)(tmp.enemy_ai_groups_initialized ? 1 : 0)",
@@ -57,7 +58,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("if (ver >= 5)", reader)
         self.assertIn("? (AIGroupOrder)order : AIGroupOrder::NONE", reader)
         self.assertIn("tmp.enemy_ai_groups_initialized = false;", reader)
-        restored = MAP.split("// restore persistent Other Side tactical orders", 1)[1]
+        restored = SAVE.split("// restore persistent Other Side tactical orders", 1)[1]
         self.assertIn("map->RefreshEnemyAIGroupStats();",
                       restored.split("// AddUnit()", 1)[0])
 
@@ -265,15 +266,15 @@ class TacticalAIGroupWiring(unittest.TestCase):
         attack = MAP.split("// Being attacked is a real contact event.", 1)[1].split(
             "unit->attack_target = NULL;", 1)[0]
         self.assertIn("!(tracks_cohort && valid_target)", attack)
-        _, writer, reader = MAP.split(GROUP_STATE, 2)
+        _, writer, reader = SAVE.split(GROUP_STATE, 2)
         self.assertNotIn("alliance_target_members", writer)
         self.assertNotIn("alliance_target_members", reader.split("// apply saved state into current map", 1)[0])
-        snapshot = MAP.split("int SpellMap::Saves::Save(", 1)[1].split(
+        snapshot = SAVE.split("int SpellMap::Saves::Save(", 1)[1].split(
             "int SpellMap::Saves::LoadByID", 1)[0]
         self.assertIn("for (auto& group : save->enemy_ai_groups)", snapshot)
         self.assertIn("map->ReconcileAllianceTarget(group, alliance)", snapshot)
         self.assertNotIn("for (auto& group : map->enemy_ai_groups)", snapshot)
-        restored = MAP.split("// restore persistent Other Side tactical orders", 1)[1].split(
+        restored = SAVE.split("// restore persistent Other Side tactical orders", 1)[1].split(
             "// AddUnit()", 1)[0]
         self.assertIn("map->ReconcileAllianceTarget(group, alliance)", restored)
 
@@ -424,7 +425,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         step = definition("bool SpellMap::EnemyTurnStep()")
         self.assertIn("!_ptr_in_units_list(units, enemy) || !enemy->is_enemy", step)
         self.assertIn("!enemy->unit || enemy->isDead()", step)
-        snapshot = MAP.split("int SpellMap::Saves::Save(", 1)[1].split(
+        snapshot = SAVE.split("int SpellMap::Saves::Save(", 1)[1].split(
             "int SpellMap::Saves::LoadByID", 1)[0]
         self.assertIn("!map->ReconcileAllianceTarget(group, alliance)", snapshot)
         self.assertIn("map->SetAllianceRepresentative(group, -1);", snapshot)
