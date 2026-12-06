@@ -24,6 +24,7 @@ from source_scope import definition, strategic_sources
 
 ROOT = Path(__file__).resolve().parents[1] / "source"
 STRATEGY = (ROOT / "forms/form_level.cpp").read_text(encoding="utf-8")
+SAVE = (ROOT / "forms/strategic/level_save.cpp").read_text(encoding="utf-8")
 HEADER = (ROOT / "forms/form_level.h").read_text(encoding="utf-8")
 MAP = (ROOT / "map.cpp").read_text(encoding="utf-8")
 TEXT = (ROOT / "spell_texts.cpp").read_text(encoding="utf-8")
@@ -55,8 +56,8 @@ class ReportedIssuesRegression(unittest.TestCase):
 
     def test_148_commander_battles_are_persistent_and_rank_uses_retail_thresholds(self):
         self.assertIn("int battles_fought = 0;", HEADER)
-        self.assertIn('ParseJsonIntField(obj, "battles_fought", c.battles_fought)', STRATEGY)
-        self.assertGreaterEqual(STRATEGY.count('<< c.battles_fought << "}";'), 2)
+        self.assertIn('ParseJsonIntField(obj, "battles_fought", c.battles_fought)', SAVE)
+        self.assertGreaterEqual(SAVE.count('<< c.battles_fought << "}";'), 2)
         battle = STRATEGY.split(
             "StrategicLevelFrame::LossBlock StrategicLevelFrame::CollectAndApplyBattleResults(", 1
         )[1].split("// Mission-created allied units", 1)[0]

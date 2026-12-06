@@ -48,6 +48,7 @@
     <ClCompile Include="forms\strategic\level_units.cpp" />
     <ClCompile Include="forms\strategic\level_buy.cpp" />
     <ClCompile Include="forms\strategic\level_background.cpp" />
+    <ClCompile Include="forms\strategic\level_save.cpp" />
     <ClCompile Include="tactical\map_reaction_fire.cpp" />
     <ClCompile Include="tactical\map_ai_groups.cpp" />
     <ClCompile Include="tactical\map_render.cpp" />

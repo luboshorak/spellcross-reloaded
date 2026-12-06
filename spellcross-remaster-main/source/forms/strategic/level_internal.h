@@ -18,6 +18,8 @@
 #include <string>
 #include <filesystem>
 #include <cstddef>
+#include <vector>
+struct LevelData;
 #include <wx/colour.h>
 #include <wx/gdicmn.h>
 #include <wx/string.h>
@@ -53,6 +55,11 @@ namespace spellcross_level_detail
     std::string trim(std::string s);
     std::string to_upper(std::string s);
     std::string to_lower(std::string s);
+    std::vector<int> ChooseStartTerritories_NoBriefing(const LevelData& level, const SpellData* spellData = nullptr);
+    std::filesystem::path GetStrategicSaveSlotPath(const LevelData& level, int slot);
+    bool PeekStrategicSaveSummary(const std::filesystem::path& path, int& outMoney, int& outRank, int& outExp, std::string& outTs);
+    std::filesystem::path GetStrategicStatePath(const LevelData& level);
+    std::filesystem::path FindPreviousLevelSavePath(const LevelData& currentLevel);
     wxString LocalizedOriginalRankAbbrev(const SpellData* data, int rank);
     wxTextDropTarget* MakeHierarchyPoolDropTarget(StrategicLevelFrame* owner, std::string type);
     void BindListGridOverlay(wxListCtrl* list, const wxColour& gridColor = wxColour(0x40, 0x60, 0x38));

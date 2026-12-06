@@ -51,9 +51,7 @@ class HierarchyTransitionRegression(unittest.TestCase):
         self.assertIn("m_hierarchySlotIndex.find(rec.slot_id)", restore)
 
     def test_manual_load_from_previous_chapter_preserves_hierarchy_too(self):
-        load = CODE.split(
-            "void StrategicLevelFrame::LoadPlayerStateFromPreviousLevel()", 1
-        )[1].split("void StrategicLevelFrame::SaveStrategicState()", 1)[0]
+        load = definition("void StrategicLevelFrame::LoadPlayerStateFromPreviousLevel()", strategic_sources())
         self.assertIn("RestoreHierarchyAssignments(loadedHierarchy);", load)
         self.assertLess(load.index("RestoreHierarchyAssignments(loadedHierarchy);"),
                         load.index("SaveStrategicState();"))

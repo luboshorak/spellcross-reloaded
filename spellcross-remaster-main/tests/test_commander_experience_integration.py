@@ -23,6 +23,7 @@ from source_scope import definition, strategic_sources
 
 
 SOURCE = (Path(__file__).resolve().parents[1] / "source" / "forms" / "form_level.cpp").read_text(encoding="utf-8")
+SAVE = (Path(__file__).resolve().parents[1] / "source" / "forms" / "strategic" / "level_save.cpp").read_text(encoding="utf-8")
 
 
 class CommanderExperienceIntegrationTests(unittest.TestCase):
@@ -35,7 +36,7 @@ class CommanderExperienceIntegrationTests(unittest.TestCase):
     def test_original_import_reads_fight_counter(self):
         self.assertIn(
             "commander.battles_fought = spellcross_strategy::ReadOriginalCommanderBattles(raw, off);",
-            SOURCE,
+            SAVE,
         )
 
     def test_count_only_once_per_surviving_deployed_commander(self):
@@ -53,8 +54,8 @@ class CommanderExperienceIntegrationTests(unittest.TestCase):
         )
 
     def test_legacy_counter_minimum_migrates_safely_on_load(self):
-        self.assertIn("spellcross_strategy::RestoreMinimumCommanderBattles(", SOURCE)
-        load = SOURCE.split("m_playerCommanders = std::move(playerCmds);", 1)[1]
+        self.assertIn("spellcross_strategy::RestoreMinimumCommanderBattles(", SAVE)
+        load = SAVE.split("m_playerCommanders = std::move(playerCmds);", 1)[1]
         self.assertLess(
             load.index("RestoreMinimumCommanderBattles("),
             load.index("RestoreHierarchyAssignments(loadedHierarchy);"),
@@ -80,8 +81,8 @@ class CommanderExperienceIntegrationTests(unittest.TestCase):
         self.assertGreaterEqual(result_handler.count("ApplyCommanderRankPromotions();"), 2)
 
     def test_json_roundtrip_preserves_counter(self):
-        self.assertIn('ParseJsonIntField(obj, "battles_fought", c.battles_fought)', SOURCE)
-        self.assertIn('<< ", \\"battles_fought\\": " << c.battles_fought', SOURCE)
+        self.assertIn('ParseJsonIntField(obj, "battles_fought", c.battles_fought)', SAVE)
+        self.assertIn('<< ", \\"battles_fought\\": " << c.battles_fought', SAVE)
 
 
 if __name__ == "__main__":
