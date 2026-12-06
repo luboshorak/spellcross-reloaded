@@ -35,6 +35,7 @@ class OriginalStrategyScriptsTest(unittest.TestCase):
         cls.level_cpp = LEVEL_CPP.read_text(encoding="utf-8")
         cls.strat_h = STRAT_H.read_text(encoding="utf-8")
         cls.strat = STRAT_CPP.read_text(encoding="utf-8")
+        cls.save = (STRAT_CPP.parent / "strategic/level_save.cpp").read_text(encoding="utf-8")
 
     def test_mission_event_ids_preserved_from_def(self):
         self.assertIn("int end_ok_event = -1;", self.level_h)
@@ -81,15 +82,16 @@ class OriginalStrategyScriptsTest(unittest.TestCase):
         self.assertIn("ActivateMissionEvent(mission->end_bad_event)", portion)
 
     def test_imported_original_save_only_selects_currently_accessible_sector(self):
-        self.assertIn("firstAttackable < 0 && flags == 0x0D", self.strat)
-        self.assertNotIn("flags == 0x1D || flags == 0x0C", self.strat)
+        self.assertIn("firstAttackable < 0 && flags == 0x0D", self.save)
+        self.assertNotIn("flags == 0x1D || flags == 0x0C", self.save)
 
     def test_total_territory_loss_is_not_undone_by_autoload_or_visibility(self):
         self.assertIn("bool m_campaignOwnershipInitialized = false;", self.strat_h)
         self.assertIn("m_ownedTerritories.empty() && !m_campaignOwnershipInitialized", self.strat)
-        self.assertIn("m_campaignOwnershipInitialized = hasExplicitOwnership;", self.strat)
-        self.assertIn('ownershipJson.find("\\\"owned_territories\\\"")', self.strat)
-        self.assertNotIn("if (m_gameModeEnabled && m_ownedTerritories.empty())", self.strat)
+        self.assertIn("m_campaignOwnershipInitialized = hasExplicitOwnership;", self.save)
+        self.assertIn('ownershipJson.find("\\\"owned_territories\\\"")', self.save)
+        for source in (self.strat, self.save):
+            self.assertNotIn("if (m_gameModeEnabled && m_ownedTerritories.empty())", source)
         self.assertIn("newWin->m_campaignOwnershipInitialized = true;", self.strat)
 
     def test_safe_owned_territory_cannot_launch_an_attack(self):

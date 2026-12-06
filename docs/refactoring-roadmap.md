@@ -76,3 +76,10 @@ Stage 6 all non-native workflows passed; full native build still running at last
 - `forms/strategic/level_background.cpp`: composite background decoding, LZ/PAL/CLK/SSD loading, fallback screen assets and territory centroids; existing member/helper bodies preserved. One shared string helper and unchanged chrome height available in level_internal.h. The existing private border flag follows its sole writer. form_level.cpp 15379 -> 14532.
 
 Stage 6 all workflows including native build passed. Stage 7 all non-native workflows passed; full native build still pending at last verification. Stage 8 combined regression and full compile/link pending. No intended gameplay or save-format change. Keep PR draft; no merge or approved live replay yet.
+
+## Ninth extraction (tactical and strategic save persistence)
+
+- `ae9e369`: tactical `map_save.cpp` (1403 lines, disk serialization v9 and backward readers, saved state snapshots, file and memory load/save). Existing serialization bodies and field ordering retained. `70d28dc` updates contact/AI persistence source guards; corrected original-strategy regression passed.
+- `7fee655`: strategic `level_save.cpp` (3111 lines, 17 member definitions, original BIG_MAP.SAV import, JSON load/save and campaign transitions). All 17 member definitions verified text-identical against stage VIII. Private persistence views and their thread-local state remain together with their readers/writers. Four shared path/summary helpers and start-territory selection keep one implementation. Source guards follow the real owning files, including original campaign territory and counterattack cooldown tests. The strategic save module slightly exceeds the 3000-line guideline because persistence was moved as one reviewable, cohesive unit; separate retail import may be considered later.
+
+Counts: map.cpp 10021 -> 8713; form_level.cpp 14532 -> 11495. Combined reduction since baseline: 24040 lines; 19 extracted modules. Stages I–VIII complete all CI, including native Windows. Stage IX requires corrected regressions and full compile/link; no intended change in format or mechanics; no actual saved-game replay verified yet.
