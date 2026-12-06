@@ -45,6 +45,36 @@ class SourceScopeTests(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 definition("void SpellMap::Fire(", [moved, moved])
 
+    def test_strategic_negative_guard_detects_moved_forbidden_call(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "forms/strategic").mkdir(parents=True)
+            core = root / "forms/form_level.cpp"
+            core.write_text("void StrategicLevelFrame::Other()\n{\n}\n", encoding="utf-8")
+            moved = root / "forms/strategic/level_future.cpp"
+            moved.write_text(
+                "void StrategicLevelFrame::Restore()\n{\n    forbidden();\n}\n",
+                encoding="utf-8",
+            )
+            (root / "spellcross_map_editor.vcxproj").write_text(
+                '<Project><ItemGroup><ClCompile Include="forms/form_level.cpp"/>'
+                '<ClCompile Include="forms/strategic/level_future.cpp"/>'
+                '</ItemGroup></Project>', encoding="utf-8")
+            self.assertNotIn("forbidden();", core.read_text(encoding="utf-8"))
+            paths = strategic_sources(root)
+            self.assertEqual(set(paths), {core, moved})
+            # Demonstrate the false-green legacy check and the failing new
+            # guard when the forbidden call is relocated to a future module.
+            with self.assertRaises(AssertionError):
+                for path in paths:
+                    self.assertNotIn("forbidden();", path.read_text(encoding="utf-8"))
+            with self.assertRaises(AssertionError):
+                self.assertNotIn("forbidden();",
+                                 definition("void StrategicLevelFrame::Restore()", paths))
+            moved.write_text("void StrategicLevelFrame::Restore()\n{\n}\n", encoding="utf-8")
+            for path in paths:
+                self.assertNotIn("forbidden();", path.read_text(encoding="utf-8"))
+
     def test_nested_unindented_block_and_literal_braces(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "map.cpp"

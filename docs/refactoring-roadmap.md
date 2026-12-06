@@ -135,3 +135,11 @@ The two targeted monoliths total 5,879 lines, down from 44,248 (38,369 fewer lin
 ### Merge acceptance and ongoing CI policy (2026-12-06)
 
 The project owner reports that the refactored PR works in local gameplay. The four ordinary PR workflows passed on `cbe6264`; the full Windows CI job remained in wxWidgets dependency installation. With owner approval, ordinary PRs now skip the full native link unless labeled `native-build`. Main pushes and manual runs retain the full link and negative replay smoke. Cache packages as soon as installation succeeds. The final linked CI build and formal retail replay remain open evidence, and release validation must include the linked build. No change to game code in this CI-policy commit.
+
+## Post-merge verification (PR #260)
+
+Merged as `ebfcaaf0003216cd4afafbd4ffb676a2f022abad`. All four ordinary main workflows passed on that exact commit, including Windows translation-unit compilation. [Full Windows build #49](https://github.com/luboshorak/spellcross-reloaded/actions/runs/47652623435) started automatically on main; last observed at wxWidgets installation, not at link. Do not mark the native gate passed until the run actually succeeds. A duplicate manual dispatch on main would supersede that run because of concurrency.
+
+The next PR is restricted to tests/documentation: audit relocated negative source assertions, include future project-registered strategic modules, demonstrate detection of a relocated forbidden call. No production changes. Keep this verification branch separate from further extraction so the merged production source remains a stable replay candidate.
+
+Remaining architecture work: main.cpp (approximately 9.3k lines), cohesive level_save.cpp (3,111 lines), and dependency/interface decomposition of map.h and form_level.h. Do not split serialized save contracts solely to meet a numeric limit. Review source guards before further physical extraction. The full native link and at least one approved, non-vacuous engine replay remain open; the missing-fixture smoke and owner gameplay do not substitute for golden comparison.
