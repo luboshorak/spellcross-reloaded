@@ -12,7 +12,7 @@ external/map-editor/             Independent pinned Git submodule
 external/asset-converter/        Independent pinned Git submodule for asset conversion
 packaging/                       Release scripts, notes and provenance
 spellcross-remaster-main/
-  source/                        C++17/wxWidgets Spellcross.exe project and resource files
+  source/                        C++23/wxWidgets Spellcross.exe project and resource files
   data/                          Ancillary game assets and fallback-video manifest
   locales/                       CZ/EN UI text
   tests/                         26 C++/Python regression files, retained in place

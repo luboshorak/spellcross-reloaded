@@ -27,12 +27,22 @@ flowchart TD
 | --- | --- |
 | `main.cpp`, `main.h` | `MyApp::OnInit/OnExit`, `MainFrame`, user events (`OnTimer`, `OnCanvas*`), mission deployment, cutscene/strategic navigation, Continue. |
 | `spellcross.cpp`, `spellcross.h` | `SpellData::SpellData` imports and composes resources, `SpellDEF` parses tactical commands, edition-dependent text. |
-| `map.cpp`, `map.h` | `SpellMap::Load`, `Render`, `Tick`, `EnemyTurnStep`, `CheckReactionFire`, `SaveGameStateToFile`, terrain/unit/event ownership, background range/view workers. |
+| `map.cpp`, `map.h` | SpellMap core, unit roster and lifetime, map locking, shared helpers, movement commands and event editing; public class contract. |
+| `tactical/map_io.cpp`, `map_save.cpp` (same directory) | DTA/DEF load/create/close/export; separately, versioned tactical saves and snapshots. |
+| `tactical/map_tick.cpp`, `map_combat.cpp`, `map_reaction_fire.cpp`, `map_mission.cpp` | Tick and action animation, attack commands and morale, reaction scheduling, mission objectives/events/results. |
+| `tactical/map_ai_groups.cpp`, `map_ai_turn.cpp` | Group planning, contact, route and target choices; enemy/panic phase execution. |
+| `tactical/map_move_range.cpp`, `map_view_range.cpp` | AP-aware pathfinding, worker/cache ownership, LOS and weapon maps. |
+| `tactical/map_render.cpp`, `map_hud.cpp`, `map_selection.cpp` | Indexed composition, HUD, group selection and group commands. |
+| `tactical/map_editor.cpp`, `map_terrain_edit.cpp` | Inherited game-side editing and terrain helpers; not the external editor process. |
 | `spell_units.cpp`, `spell_units.h` | `SpellUnits::SpellUnits` parses type definitions; `MapUnit::DamageTarget`, `Heal`, `AddExperience`, `Render` and combat/animation state. |
 | `spell_map_event.cpp`, `spell_map_event.h` | `SpellMapEvents::AddMissionObjective`, `AddSpecialEvent`, `CheckEvent` and mission-trigger serialization. |
 | `level.cpp`, `level.h` | `LevelLoader::LoadLevelDef`, `LevelData`, `LevelMission`, `LevelEvent`; strategic DEF parsing, not tactical drawing. |
-| `forms/form_level.cpp`, `forms/form_level.h` | `StrategicLevelFrame` campaign economy, research, unit management, hierarchy, event flow, counterattacks, original and wx UI, JSON saves. |
-| `strategic_original_renderer.cpp`, `strategic_original_renderer.h` | Stateless-ish 640×480 original-screen static composition; assets/state in, RGB pixels out. Live labels and click mapping remain in `form_level.cpp`. |
+| `forms/form_level.cpp`, `forms/form_level.h` | StrategicLevelFrame construction, menu, common UI, roster selection, briefing and shared helpers; public class contract. |
+| `forms/strategic/level_campaign.cpp`, `level_battle.cpp` | Strategic turn, territory/event/counterattack/chapter progression; mission preparation, launch and aftermath. |
+| `forms/strategic/level_save.cpp`, `level_stats.cpp` | Strategic JSON/retail save import and campaign transitions; statistics and rank progression. |
+| `forms/strategic/level_resources.cpp`, `level_research.cpp`, `level_units.cpp`, `level_buy.cpp`, `level_hierarchy.cpp` | Economy, research, unit management, procurement and commander hierarchy. |
+| `forms/strategic/level_original_render.cpp`, `level_original_input.cpp`, `level_original_graphics.cpp`, `level_background.cpp`, `level_legacy_map.cpp` | Original strategic screen composition and input; shared graphics/background decoding; alternate wx map presentation. |
+| `strategic_original_renderer.cpp`, `strategic_original_renderer.h` | Stateless-ish 640×480 original-screen static composition; assets/state in, RGB pixels out. Live labels and click mapping live in `forms/strategic/level_original_render.cpp` and `level_original_input.cpp`. |
 | `sprites.cpp`, `sprites.h` | `Sprite::Decode/Render`, `Terrain::Load`, tile contexts, scenery objects and animation decoding. |
 | `spell_graphics.cpp`, `spell_graphics.h` | `SpellGraphics::AddICO/AddCUR/AddPNM`, generic indexed glyphs and projectiles. |
 | `fs_archive.cpp`, `fsu_archive.cpp`, `LZ_spell.cpp` | Archive reading, unit-sprite resources, LZ decompression. |
@@ -77,4 +87,4 @@ sequenceDiagram
 
 The native game and pinned editor are **separate processes and build projects**, even though the game source directory and MSVC project still carry the old editor name. `packaging/Build-CombinedRelease.ps1` builds both. The main game can launch the editor (`MainFrame::LaunchStandaloneMapEditor`), but the editor's implementation is a submodule and should be examined at its pinned revision for internal editor changes.
 
-Historical classes and compatibility helpers remain in place because save formats and original resources cross UI/model boundaries. Do not split `form_level.cpp` or `map.cpp` mechanically: first isolate tested interfaces, then update MSVC project, release paths and regression tests. See [repository layout audit](repository-layout.md).
+The existing classes retain their ownership and private member access across separately compiled translation units. At the end of PR #260's structural extraction, map.cpp is 2,884 lines and form_level.cpp 2,995 (split-line counts). This is physical modularization, not a fully decoupled model or a new engine. The MSVC project and filters are authoritative for registered source files. Shared internal headers declare existing single-owner helpers; do not duplicate state or include .cpp files. See [refactoring roadmap](refactoring-roadmap.md) and [repository layout](repository-layout.md).

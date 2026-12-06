@@ -2,7 +2,7 @@
 
 ## Tactical: actual frame path
 
-`MainFrame::OnPaintCanvas` ([`source/main.cpp`](../spellcross-remaster-main/source/main.cpp)) owns the wx paint event and calls `SpellMap::Render(m_buffer, ..., TacticalZoomPercent(), display_scale)`, then draws the resulting bitmap and optional mission-result overlay. `SpellMap::Render` is in [`source/map.cpp`](../spellcross-remaster-main/source/map.cpp). Tactical graphics are primarily **palette-indexed 8-bit software composition** followed by conversion to a wx RGB bitmap, not GPU layers.
+`MainFrame::OnPaintCanvas` ([`source/main.cpp`](../spellcross-remaster-main/source/main.cpp)) owns the wx paint event and calls `SpellMap::Render(m_buffer, ..., TacticalZoomPercent(), display_scale)`, then draws the resulting bitmap and optional mission-result overlay. `SpellMap::Render` is in [`source/tactical/map_render.cpp`](../spellcross-remaster-main/source/tactical/map_render.cpp). Tactical graphics are primarily **palette-indexed 8-bit software composition** followed by conversion to a wx RGB bitmap, not GPU layers.
 
 The following is the source-order sequence in `SpellMap::Render` (conditional on visibility flags and mode):
 
@@ -39,7 +39,7 @@ flowchart LR
 - `SpellUnits::SpellUnits`, `SpellUnitRec::Render`, `MapUnit::Render` (`source/spell_units.cpp`) load/render unit-specific sprite and HUD information.
 - `FSarchive::Append/LoadFile/FreeFileData` (`source/fs_archive.cpp`) controls optional eager `DELZ_ALL` resource decoding versus lazy `NO_LOAD`; `SpellData::SpellData` initializes archives and exports `COMMON.FS` into a verified `temp/` cache.
 - `SpellMap::RenderPrepare` keeps `pic` and `pic_y_buffer` between frames, reallocating when the render surface changes. `MainFrame::OnPaintCanvas` retains `m_buffer` until physical canvas size changes.
-- Range/view calculation runs in dedicated workers (`SpellMap::MoveRange`, `ViewRange` in `source/map.cpp`); paint locks results before reading them. Do not mutate/shared access without the established map locks.
+- Range/view calculation runs in dedicated workers (`SpellMap::MoveRange` and `ViewRange` in `source/tactical/map_move_range.cpp` and `map_view_range.cpp`); paint locks results before reading them. Do not mutate/shared access without the established map locks.
 
 `display_settings.h` controls 100/125% output, optional bilinear mode and gamma/brightness/color temperature; `tactical_zoom.h` controls independent gameplay zoom. See [coordinates](coordinates.md).
 
@@ -47,7 +47,7 @@ flowchart LR
 
 `StrategicOriginalRenderer` ([`source/strategic_original_renderer.cpp`](../spellcross-remaster-main/source/strategic_original_renderer.cpp)) accepts an `AssetLoader` callback, decoded original resource bytes and view state. Its `RenderStrategicMap`, `RenderHierarchy`, `RenderUnits`, `RenderBuy`, `RenderResearch`, `RenderInfo`, `RenderResources`, `RenderStats` and `RenderOptions` compose a **640×480 RGB image** from native `VM*_FULL`, `LEVEL`, `HMLA`, `SB_BG*`, `SB_BAR*` and other retail assets.
 
-`StrategicLevelFrame::RefreshOriginalStrategicView` (`source/forms/form_level.cpp`) supplies current territory visibility and asset loading (prefer live `COMMON.FS`, then extracted directories), calls the static renderer, and overlays live texts, company states, amounts, buttons and toolbar graphics. `OnOriginalStrategicPaint` scales/centers the cached bitmap; `OnOriginalStrategicLeftDown/RightDown/MouseWheel` remap mouse input into native 640×480 coordinates.
+`StrategicLevelFrame::RefreshOriginalStrategicView` (`source/forms/strategic/level_original_render.cpp`) supplies current territory visibility and asset loading (prefer live `COMMON.FS`, then extracted directories), calls the static renderer, and overlays live texts, company states, amounts, buttons and toolbar graphics. `OnOriginalStrategicPaint` scales/centers the cached bitmap; `OnOriginalStrategicLeftDown/RightDown/MouseWheel` remap mouse input into native 640×480 coordinates.
 
 The palette is **banked**: `BuildPalette` uses `_SHARED1.PAL` indexes 0–127, `LEVEL_XX.PAL` indexes 128–191 and `BIG_MAP.PAL` indexes 192–255. `BuildStrategyPalette` replaces the middle band with indexes 128–191 of `STRATEGY.PAL`. Do not apply one 256-color palette wholesale; that corrupts original chrome colors.
 
@@ -56,7 +56,7 @@ Source-verified example: `StrategicOriginalRenderer::BlitListChrome` composes `S
 ## Performance and restoration constraints
 
 - Prefer retained decoded original pixels and palette mappings over handmade replacements: see [health/status restoration](restoration-health-status-terrain.md).
-- `SpellMap::Render` currently copies whole tile/animation vectors per paint for editor previews (`map.cpp`; source comment notes the inefficiency); changing this requires range-worker and preview safety tests.
+- `SpellMap::Render` currently copies whole tile/animation vectors per paint for editor previews (`tactical/map_render.cpp`; source comment notes the inefficiency); changing this requires range-worker and preview safety tests.
 - Avoid an additional frame-local decompression/cache layer until measured: `FSarchive` already manages loaded bytes and `SpellData` has a disk cache.
 - Several draw elements depend on source edition (CZ/EN). Text/layout must be tested with both retail sets.
 - Any performance shortcut involving invisible enemies must preserve **each movement step's AP, triggers, collisions and reaction fire**. The historical plan in `docs/archive/regressions/HIDDEN_ENEMY_SIMULATION_REGRESSION.md` documents the necessary scenarios, but its branch-status header is not a current build assertion.

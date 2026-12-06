@@ -23,7 +23,7 @@ stateDiagram-v2
 
 ## Tactical timer and drawing
 
-`MainFrame::OnTimer` in `main.cpp` is the periodic tactical update handler (source comments state a 10 ms timer). It calls `SpellMap::Tick` only while the tactical frame is loaded **and shown**. Deployment, message dialogs, a latched mission end and visible result presentations stop simulation. `Tick` in [`source/map.cpp`](../spellcross-remaster-main/source/map.cpp) advances movement/animation, AI turns, events and reaction fire; it requests a repaint rather than directly drawing the battlefield. Actual drawing is `MainFrame::OnPaintCanvas` -> `SpellMap::Render` -> wx bitmap. The tactical game is therefore event-driven rather than an independent infinite rendering thread.
+`MainFrame::OnTimer` in `main.cpp` is the periodic tactical update handler (source comments state a 10 ms timer). It calls `SpellMap::Tick` only while the tactical frame is loaded **and shown**. Deployment, message dialogs, a latched mission end and visible result presentations stop simulation. `Tick` in [`source/tactical/map_tick.cpp`](../spellcross-remaster-main/source/tactical/map_tick.cpp) advances movement/animation, AI turns, events and reaction fire; it requests a repaint rather than directly drawing the battlefield. Actual drawing is `MainFrame::OnPaintCanvas` -> `SpellMap::Render` -> wx bitmap. The tactical game is therefore event-driven rather than an independent infinite rendering thread.
 
 Input handlers `MainFrame::OnCanvasLMouseDown`, `OnCanvasRMouse`, `OnCanvasMouseMove`, `OnCanvasKeyDown/Up` and `OnCanvasMouseWheel` convert input with `TacticalMousePoint`. Wheel zoom uses `spellcross_tactical::Zoom::Wheel` and `AnchoredScroll`; HUD buttons route through `MainFrame::OnHUDbuttonsClick` and `SpellMap::OnHUD*`.
 
@@ -31,7 +31,7 @@ Input handlers `MainFrame::OnCanvasLMouseDown`, `OnCanvasRMouse`, `OnCanvasMouse
 
 ## Strategic turns
 
-`StrategicLevelFrame::OnEndTurn` in `source/forms/form_level.cpp` is an **explicit turn commit**, independent of the tactical timer. Source order is:
+`StrategicLevelFrame::OnEndTurn` in `source/forms/strategic/level_campaign.cpp` is an **explicit turn commit**, independent of the tactical timer. Source order is:
 
 1. Validate current research allocation and unresolved enemy attacks.
 2. Adjust inaccessible territory deadlines, then increment `m_turn`.
