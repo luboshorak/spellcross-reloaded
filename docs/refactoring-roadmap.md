@@ -101,3 +101,8 @@ Stage IX/X native compilation found unqualified shared attack-range invalidation
 ### XI.B — tactical combat commands and morale
 
 `tactical/map_combat.cpp` owns 14 unchanged SpellMap definitions and four private morale helpers: terrain/range checks, player/AI attack initiation, morale specials, target eligibility, end-turn morale/dig effects, commander death morale and missing-target abort. All moved definitions and helpers retained verbatim; existing RNG calls and call ordering unchanged. The time-driven action state machine remains in map_tick.cpp. Both native manifests and the attribution allowlist register the new module. Four affected test files use function-scoped guards. Counts: map.cpp 5774 -> 5121; map_combat.cpp 750. Native compile/link and regression verification pending; no approved replay.
+
+
+### XI.C — strategic campaign progression
+
+`forms/strategic/level_campaign.cpp` owns 15 text-identical definitions: end-turn order, territory conquest and eligibility, mission event activation, deadlines, scripted/random counterattacks, event presentation, and chapter completion/transition. RNG, event order, persistence calls and conditions unchanged. Both native manifests register the module; seven source test files follow the owning definitions. Counts: form_level.cpp 6361 -> 5061; level_campaign.cpp 1385. Regression and native compile/link pending; no approved replay.

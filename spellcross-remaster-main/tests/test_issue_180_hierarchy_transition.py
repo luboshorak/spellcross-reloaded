@@ -23,9 +23,7 @@ CODE = (Path(__file__).resolve().parents[1] /
 
 class HierarchyTransitionRegression(unittest.TestCase):
     def test_chapter_transition_restores_uid_based_hierarchy_before_save(self):
-        transition = CODE.split(
-            "void StrategicLevelFrame::AdvanceToNextLevel()", 1
-        )[1]
+        transition = definition("void StrategicLevelFrame::AdvanceToNextLevel()", strategic_sources())
         transition = transition.split("\n    Destroy();", 1)[0]
 
         self.assertIn("newWin->RestoreHierarchyAssignments(CaptureHierarchyAssignments());",
@@ -38,9 +36,7 @@ class HierarchyTransitionRegression(unittest.TestCase):
                         transition.index("newWin->SaveStrategicState();"))
 
     def test_removed_temporary_units_are_not_reintroduced(self):
-        transition = CODE.split(
-            "void StrategicLevelFrame::AdvanceToNextLevel()", 1
-        )[1].split("\n    Destroy();", 1)[0]
+        transition = definition("void StrategicLevelFrame::AdvanceToNextLevel()", strategic_sources()).split("\n    Destroy();", 1)[0]
         self.assertIn("if (IsTemporaryUnitIndex(i))", transition)
         self.assertLess(transition.index("if (IsTemporaryUnitIndex(i))"),
                         transition.index("newWin->RestoreHierarchyAssignments("))

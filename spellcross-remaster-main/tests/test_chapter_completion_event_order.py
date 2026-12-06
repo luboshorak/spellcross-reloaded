@@ -19,6 +19,7 @@ still requires manual validation in the Windows build.
 """
 from pathlib import Path
 import unittest
+from source_scope import definition, strategic_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 STRATEGY = (ROOT / "source/forms/form_level.cpp").read_text(encoding="utf-8")
@@ -51,16 +52,12 @@ class ChapterCompletionEventOrderTest(unittest.TestCase):
         self.assertGreaterEqual(result.count("ProcessLevelEvents();"), 2)
 
     def test_next_chapter_intro_events_are_after_complete_cutscene_queue(self):
-        transition = STRATEGY.split(
-            "void StrategicLevelFrame::AdvanceToNextLevel()", 1
-        )[1]
+        transition = definition("void StrategicLevelFrame::AdvanceToNextLevel()", strategic_sources())
         self.assertIn("newWin->m_deferredChapterIntroEvents = newWin->m_gameModeEnabled", transition)
         self.assertNotIn("newWin->ProcessLevelEvents();", transition)
         self.assertIn("newWin->RunDeferredChapterIntroEvents();", transition)
         self.assertIn("!m_main->HasPendingStrategicCutscenes()", transition)
-        run_intro = STRATEGY.split(
-            "void StrategicLevelFrame::RunDeferredChapterIntroEvents()", 1
-        )[1].split("void StrategicLevelFrame::AdvanceToNextLevel()", 1)[0]
+        run_intro = definition("void StrategicLevelFrame::RunDeferredChapterIntroEvents()", strategic_sources())
         self.assertLess(run_intro.index("m_deferredChapterIntroEvents = false"),
                         run_intro.index("ProcessLevelEvents();"))
         self.assertIn("SaveStrategicState();", run_intro)

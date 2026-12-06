@@ -15,6 +15,7 @@
 """#181: the retail chapter-10 ending must drain every clip before completion."""
 from pathlib import Path
 import unittest
+from source_scope import definition, strategic_sources
 
 SRC = Path(__file__).resolve().parents[1] / "source"
 MAIN = (SRC / "main.cpp").read_text(encoding="utf-8")
@@ -24,7 +25,7 @@ HEADER = (SRC / "main.h").read_text(encoding="utf-8")
 
 class CampaignFinaleRegression(unittest.TestCase):
     def test_terminal_level_not_presented_as_a_stuck_strategy_map(self):
-        advance = LEVEL.split("void StrategicLevelFrame::AdvanceToNextLevel()", 1)[1]
+        advance = definition("void StrategicLevelFrame::AdvanceToNextLevel()", strategic_sources())
         final = advance.split("if (currentNumber == 10 && requestedNumber == 11)", 1)[1]
         final = final.split("\n        spellcross_dialog_ui::ShowThemedMessage(", 1)[0]
         self.assertIn("m_pendingMission.valid = false;", final)
@@ -84,7 +85,7 @@ class CampaignFinaleRegression(unittest.TestCase):
         self.assertIn("spellcross_menu_video::Defeat()", fail)
         self.assertIn("m_campaignDefeatPending = true;", fail)
         self.assertIn("m_mission_end_req.campaign_defeat", MAIN)
-        self.assertIn("m_ownedTerritories.empty() && m_main", LEVEL)
+        self.assertTrue(any("m_ownedTerritories.empty() && m_main" in path.read_text(encoding="utf-8-sig") for path in strategic_sources()))
 
 
 if __name__ == "__main__":

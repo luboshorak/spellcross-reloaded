@@ -35,6 +35,7 @@ class OriginalStrategyScriptsTest(unittest.TestCase):
         cls.level_cpp = LEVEL_CPP.read_text(encoding="utf-8")
         cls.strat_h = STRAT_H.read_text(encoding="utf-8")
         cls.strat = STRAT_CPP.read_text(encoding="utf-8")
+        cls.campaign = (STRAT_CPP.parent / "strategic/level_campaign.cpp").read_text(encoding="utf-8")
         cls.render = (STRAT_CPP.parent / "strategic/level_original_render.cpp").read_text(encoding="utf-8")
         cls.input = (STRAT_CPP.parent / "strategic/level_original_input.cpp").read_text(encoding="utf-8")
         cls.save = (STRAT_CPP.parent / "strategic/level_save.cpp").read_text(encoding="utf-8")
@@ -47,8 +48,8 @@ class OriginalStrategyScriptsTest(unittest.TestCase):
 
     def test_both_mission_outcomes_activate_events(self):
         self.assertIn("ActivateMissionEvent(mission->end_ok_event)", self.strat)
-        self.assertGreaterEqual(self.strat.count("ActivateMissionEvent(mission->end_bad_event)"), 2)
-        self.assertIn("m_activatedEvents.emplace(eventId, m_turn)", self.strat)
+        self.assertGreaterEqual(sum(source.count("ActivateMissionEvent(mission->end_bad_event)") for source in (self.strat, self.campaign)), 2)
+        self.assertIn("m_activatedEvents.emplace(eventId, m_turn)", self.campaign)
         self.assertIn("ProcessLevelEvents();", self.strat)
 
     def test_expired_original_intro_variant_cannot_restart_its_time_limit(self):
@@ -64,21 +65,21 @@ class OriginalStrategyScriptsTest(unittest.TestCase):
             flow,
         )
         self.assertNotIn("if (launches == 0 &&", resolver)
-        self.assertIn('m_territoryCurrentMission[t.id] = to_lower(mission->end_bad_mission)', self.strat)
+        self.assertIn('m_territoryCurrentMission[t.id] = to_lower(mission->end_bad_mission)', self.campaign)
         self.assertIn('L"Zbývající čas: %d tahů', self.strat)
 
     def test_timed_events_are_not_executed_as_immediate_runevents(self):
-        self.assertIn("target->time_value <= 0", self.strat)
-        self.assertIn("m_activatedEvents.emplace(run_id, m_turn)", self.strat)
-        self.assertIn("m_turn >= target_turn", self.strat)
+        self.assertIn("target->time_value <= 0", self.campaign)
+        self.assertIn("m_activatedEvents.emplace(run_id, m_turn)", self.campaign)
+        self.assertIn("m_turn >= target_turn", self.campaign)
 
     def test_original_intro_events_fire_and_condition_only_events_wait(self):
-        self.assertIn("evt.time_value == -1 && m_turn <= 1", self.strat)
-        self.assertIn("m_activatedEvents.count(evt.id) != 0", self.strat)
-        self.assertIn("if (should_fire && !evt.wait_for_territories.empty())", self.strat)
+        self.assertIn("evt.time_value == -1 && m_turn <= 1", self.campaign)
+        self.assertIn("m_activatedEvents.count(evt.id) != 0", self.campaign)
+        self.assertIn("if (should_fire && !evt.wait_for_territories.empty())", self.campaign)
 
     def test_mission_timeout_does_not_fake_territory_loss(self):
-        portion = self.strat.split("void StrategicLevelFrame::CheckTimeouts()", 1)[1].split(
+        portion = self.campaign.split("void StrategicLevelFrame::CheckTimeouts()", 1)[1].split(
             "void StrategicLevelFrame::SurrenderCounterAttack(", 1)[0]
         self.assertNotIn("m_stats.territories_lost++", portion)
         self.assertIn("ActivateMissionEvent(mission->end_bad_event)", portion)
@@ -92,27 +93,27 @@ class OriginalStrategyScriptsTest(unittest.TestCase):
         self.assertIn("m_ownedTerritories.empty() && !m_campaignOwnershipInitialized", self.strat)
         self.assertIn("m_campaignOwnershipInitialized = hasExplicitOwnership;", self.save)
         self.assertIn('ownershipJson.find("\\\"owned_territories\\\"")', self.save)
-        for source in (self.strat, self.save, self.render, self.input):
+        for source in (self.strat, self.campaign, self.save, self.render, self.input):
             self.assertNotIn("if (m_gameModeEnabled && m_ownedTerritories.empty())", source)
-        self.assertIn("newWin->m_campaignOwnershipInitialized = true;", self.strat)
+        self.assertIn("newWin->m_campaignOwnershipInitialized = true;", self.campaign)
 
     def test_safe_owned_territory_cannot_launch_an_attack(self):
-        self.assertIn("bool StrategicLevelFrame::CanLaunchTerritoryBattle(", self.strat)
-        self.assertIn("if (!owned)\n        return true;", self.strat)
-        self.assertIn("attack.triggered && !attack.completed;", self.strat)
+        self.assertIn("bool StrategicLevelFrame::CanLaunchTerritoryBattle(", self.campaign)
+        self.assertIn("if (!owned)\n        return true;", self.campaign)
+        self.assertIn("attack.triggered && !attack.completed;", self.campaign)
         self.assertGreaterEqual(
             sum(source.count("CanLaunchTerritoryBattle(m_selectedTerritory)")
-                for source in (self.strat, self.render, self.input)), 4
+                for source in (self.strat, self.campaign, self.render, self.input)), 4
         )
         self.assertIn("bool CanLaunchTerritoryBattle(int territoryId) const;", self.strat_h)
 
     def test_all_counterattack_declines_use_one_transition(self):
-        self.assertIn("void StrategicLevelFrame::SurrenderCounterAttack(", self.strat)
-        self.assertIn("SurrenderCounterAttack(ca)", self.strat)
-        self.assertIn("SurrenderCounterAttack(activeAttack)", self.strat)
-        self.assertIn("SurrenderCounterAttack(*attack)", self.strat)
-        self.assertIn("if (answer != wxYES)\n                return;", self.strat)
-        self.assertIn("attack.territory_lost = true;", self.strat)
+        self.assertIn("void StrategicLevelFrame::SurrenderCounterAttack(", self.campaign)
+        self.assertIn("SurrenderCounterAttack(ca)", self.campaign)
+        self.assertIn("SurrenderCounterAttack(activeAttack)", self.campaign)
+        self.assertIn("SurrenderCounterAttack(*attack)", self.campaign)
+        self.assertIn("if (answer != wxYES)\n                return;", self.campaign)
+        self.assertIn("attack.territory_lost = true;", self.campaign)
         self.assertIn("SurrenderCounterAttack(CounterAttackState& attack)", self.strat_h)
 
 

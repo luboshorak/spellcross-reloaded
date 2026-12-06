@@ -18,7 +18,7 @@ import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1] / "source"
-CPP = (ROOT / "forms" / "form_level.cpp").read_text(encoding="utf-8")
+CPP = (ROOT / "forms" / "strategic" / "level_campaign.cpp").read_text(encoding="utf-8")
 SAVE = (ROOT / "forms" / "strategic" / "level_save.cpp").read_text(encoding="utf-8")
 HEADER = (ROOT / "forms" / "form_level.h").read_text(encoding="utf-8")
 
