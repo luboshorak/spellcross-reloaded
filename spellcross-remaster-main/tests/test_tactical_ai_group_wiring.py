@@ -313,8 +313,8 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertLess(fire.index("enemy->attack_map[pos]"),
                         fire.index("AIAllianceRecentlyKnown(target->id)"))
         self.assertNotIn("HasPosition()", fire)
-        self.assertIn("save->ai_alliance_contacts = map->ai_alliance_contacts;", MAP)
-        self.assertIn("map->ai_alliance_contacts = save->ai_alliance_contacts;", MAP)
+        self.assertIn("save->ai_alliance_contacts = map->ai_alliance_contacts;", SAVE)
+        self.assertIn("map->ai_alliance_contacts = save->ai_alliance_contacts;", SAVE)
 
     def test_scout_goal_is_validated_once_and_terrain_reachable(self):
         scout = AI.split("MapXY SpellMap::PrepareEnemyScoutGoal(", 1)[1].split(

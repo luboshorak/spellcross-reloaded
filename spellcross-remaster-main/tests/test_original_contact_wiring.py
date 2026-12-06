@@ -19,6 +19,7 @@ from source_scope import definition, tactical_sources
 
 SOURCE = Path(__file__).resolve().parents[1] / "source"
 MAP = (SOURCE / "map.cpp").read_text(encoding="utf-8")
+SAVE = (SOURCE / "tactical/map_save.cpp").read_text(encoding="utf-8")
 MAIN = (SOURCE / "main.cpp").read_text(encoding="utf-8")
 
 
@@ -45,9 +46,9 @@ class OriginalContactWiring(unittest.TestCase):
         self.assertEqual(MAP.count("ReconcileEnemyContactsAtPhaseBoundary(this, unit_view)"), 2)
 
     def test_save_compatibility_and_shot_reveal(self):
-        self.assertIn("scsave::write(os, (uint8_t)u->was_seen)", MAP)
-        self.assertIn("scsave::write(os, (int32_t)u->is_visible)", MAP)
-        self.assertNotIn("scsave::write(os, (int32_t)u->attack_contact_restore)", MAP)
+        self.assertIn("scsave::write(os, (uint8_t)u->was_seen)", SAVE)
+        self.assertIn("scsave::write(os, (int32_t)u->is_visible)", SAVE)
+        self.assertNotIn("scsave::write(os, (int32_t)u->attack_contact_restore)", SAVE)
         self.assertIn("attacker->attack_contact_restore = attacker->is_visible", MAP)
         self.assertIn("FinishTemporaryEnemyReveal(this, unit_view, attacker)", MAP)
 
