@@ -21,7 +21,7 @@
 | `spellcross-legacy-tools/` | Archived research tools and reference evidence | [Tool guide](tools.md) |
 | `docs/` | Cross-cutting source documentation (this guide) | `README.md` |
 
-The source-root folder name is historical; it must not be mistaken for the standalone editor executable. The project also tracks example strategic saves and research/analysis files, but the shipping runtime is constructed explicitly by the packaging script, not by copying the whole repository.
+The source-root folder name is historical; it must not be mistaken for the standalone editor executable. The project tracks research/analysis files; player-generated strategic saves are local, ignored by Git, and not tracked. Reviewed regression fixtures may be kept separately under the fixture policy. The shipping runtime is constructed explicitly by the packaging script, not by copying the whole repository.
 
 ## Terms
 

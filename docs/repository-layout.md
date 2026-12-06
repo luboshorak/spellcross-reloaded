@@ -1,6 +1,6 @@
 # Repository layout audit and safe housekeeping
 
-This is the **post-cleanup layout** including the 2026-11-29 legacy tool consolidation. The working C++ game, pinned editor submodule, regression tests and their build paths are deliberately unchanged. The original review was of `main` at `d3f478ca` (2026-11-05); the cleanup follows that review.
+This is the **post-cleanup layout** including the 2026-11-29 legacy tool consolidation and the 2026-12-06 removal of tracked player saves. The working C++ game, pinned editor submodule, regression tests and their build paths are deliberately unchanged. The original review was of `main` at `d3f478ca` (2026-11-05); the cleanup follows that review.
 
 ## Active structure
 
@@ -15,9 +15,10 @@ spellcross-remaster-main/
   source/                        C++23/wxWidgets Spellcross.exe project and resource files
   data/                          Ancillary game assets and fallback-video manifest
   locales/                       CZ/EN UI text
-  tests/                         26 C++/Python regression files, retained in place
-  tools/                         Research helpers
-  save/                          Tracked strategic saves/sample data
+  tests/                         C++/Python regression tests
+  tools/                         Research helpers and Golden Replay utility
+    golden-replay/               Local batch replay and persistent diagnostics
+  save/                          Runtime player saves (local, ignored; not tracked)
 spellcross-legacy-tools/          Archived research scripts and reference evidence
 ```
 
@@ -37,9 +38,15 @@ That is **55 generated files / 28,509,045 bytes** removed from the *current Git 
 
 ## Deliberately retained
 
-- **All 26 game regression files** in `spellcross-remaster-main/tests/`, including their CI references. Moving them is not required to remove clutter.
+- **Game regression files** in `spellcross-remaster-main/tests/`, including their CI references. Moving them is not required to remove clutter.
 - `spellcross-legacy-tools/`: selected Python tools, historical UI layouts/graphics and strategic map reference evidence. Old executable copies and superseded scripts were removed; see [tool guide](tools.md).
-- Strategic save samples, locale resources, original-game research and the editor submodule.
+- Locale resources, original-game research and the editor submodule.
+
+## Player saves and regression fixtures
+
+The ten previously tracked strategic save JSON files have been removed from the current Git tree. Both root `save/` and `spellcross-remaster-main/save/` are local runtime directories ignored by Git; the engine's save/load paths and formats remain unchanged. Back up existing player saves before updating a checkout that previously tracked these files. Historical commits still contain the former samples; this is ordinary source-control cleanup, not a history rewrite.
+
+Reviewed synthetic regression fixtures may be versioned separately from runtime save directories, subject to the [fixture policy](regression-strategy.md). Keep private incident saves, original retail assets and local Golden Replay reports outside the public repository unless explicitly reviewed for publication.
 
 This is a source/tree cleanup, **not** a claim that the legacy toolbox is fully modernized or that research assets can be legally bundled with releases.
 

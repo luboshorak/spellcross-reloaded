@@ -70,6 +70,18 @@ class RepositoryLayoutTest(unittest.TestCase):
                 if layer and layer.get("file"):
                     self.assertTrue((layout.parent / layer["file"]).is_file(), str(layout) + ": " + layer["file"])
 
+    def test_runtime_player_saves_are_untracked_and_ignored(self):
+        files = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
+        for prefix in ("save/", GAME + "/save/"):
+            with self.subTest(prefix=prefix):
+                self.assertFalse([p for p in files if p.startswith(prefix)])
+                for relative in ("strategic/slot_01.json", "strategic/level_02/autosave.json", "battle.scsave"):
+                    result = subprocess.run(
+                        ["git", "check-ignore", "--no-index", "--", prefix + relative],
+                        cwd=ROOT, capture_output=True, text=True,
+                    )
+                    self.assertEqual(result.returncode, 0, prefix + relative + ": " + result.stderr)
+
     def test_packagers_use_new_game_root(self):
         for name in ("Build-CombinedRelease.ps1", "Build-UniversalNoRelease.ps1",
                      "Release.ps1", "Add-DistributionLicenses.ps1"):

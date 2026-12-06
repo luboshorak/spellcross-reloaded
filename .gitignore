@@ -31,6 +31,10 @@ spellcross-remaster-main.7z
 /dist/
 /game_data/
 /spellcross-remaster-main/game_data/
+
+# Player-generated runtime saves (reviewed fixtures belong outside save/)
+/save/
+/spellcross-remaster-main/save/
 # Local engineering notes, in this directory and all nested directories:
 /spellcross-remaster-main/**/*.md
 /spellcross-remaster-main/**/*.txt
