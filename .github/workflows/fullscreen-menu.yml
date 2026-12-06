@@ -186,37 +186,7 @@ jobs:
           [xml]$nativeProject = Get-Content -LiteralPath (Join-Path $source 'spellcross_map_editor.vcxproj') -Raw
           $modules = @($nativeProject.SelectNodes("//*[local-name()='ClCompile' and @Include]") |
             ForEach-Object { $_.GetAttribute('Include').Replace('\', '/') } |
-            Where-Object { $_ -match '^(tactical/map_[A-Za-z0-9_]+|forms/strategic/level_[A-Za-z0-9_]+|tactical_rng|tactical_replay)\.cpp
-            & cl.exe /nologo /c /std:c++23 /EHsc /MD /utf-8 /D_UNICODE /DUNICODE /D__WXMSW__ /DWXUSINGDLL /DNOMINMAX /D_HAS_STD_BYTE=0 /D_WINSOCKAPI_ /D__WINDOWS_DS__ /D_CRT_SECURE_NO_WARNINGS "/I$source" "/I$include" "/I$setupInclude" (Join-Path $source $file) "/Fo:$object"
-            if ($LASTEXITCODE -ne 0) { throw "Tactical source compilation failed: $file" }
-          }
-          $fontResource = Join-Path $env:RUNNER_TEMP 'game-menu-font.res'
-          Push-Location spellcross-remaster-main/source
-          try {
-            & rc.exe /nologo "/fo$fontResource" game_menu_font.rc
-            if ($LASTEXITCODE -ne 0) { throw 'Menu font resource compilation failed' }
-          } finally {
-            Pop-Location
-          }
-          & cl.exe /nologo /std:c++23 /EHsc /MD /D_UNICODE /DUNICODE /D__WXMSW__ /DWXUSINGDLL "/I$include" "/I$setupInclude" spellcross-remaster-main/tests/test_game_menu_bar.cpp "/Fe:$binary" /link $fontResource "/LIBPATH:$($core.DirectoryName)" wxmsw32u_core.lib wxbase32u.lib gdi32.lib user32.lib /SUBSYSTEM:WINDOWS
-          if ($LASTEXITCODE -ne 0) { throw 'Fullscreen test compilation failed' }
-          Get-ChildItem $wxRoot -Recurse -Filter '*.dll' | Copy-Item -Destination $env:RUNNER_TEMP -Force
-          $process = Start-Process $binary -PassThru
-          if (!$process.WaitForExit(60000)) {
-            $process.Kill()
-            throw 'Fullscreen test timed out'
-          }
-          if ($process.ExitCode -ne 0) {
-            if (Test-Path menu-test-failure.txt) { Get-Content menu-test-failure.txt }
-            throw "Fullscreen test failed: $($process.ExitCode)"
-          }
-      - name: Retain Windows strategic theme preview
-        uses: actions/upload-artifact@v4
-        with:
-          name: strategic-theme-windows
-          path: strategic-theme-preview.png
-          retention-days: 7
- })
+            Where-Object { $_ -match '^(tactical/map_[A-Za-z0-9_]+|forms/strategic/level_[A-Za-z0-9_]+|tactical_rng|tactical_replay)\.cpp$' })
           $compileFiles = @('main.cpp', 'map.cpp', 'spell_units.cpp', 'spell_map_event.cpp', 'forms/form_level.cpp', 'forms/form_video_box.cpp', 'forms/form_mmenu.cpp', 'forms/form_about.cpp', 'spell_midi.cpp', 'spellcross.cpp') + $modules
           foreach ($file in $compileFiles) {
             $object = Join-Path $env:RUNNER_TEMP ($file.Replace('/', '_') + '.obj')
