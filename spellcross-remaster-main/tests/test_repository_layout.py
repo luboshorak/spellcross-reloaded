@@ -16,6 +16,7 @@
 from pathlib import Path
 import subprocess
 import json
+import hashlib
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -81,6 +82,29 @@ class RepositoryLayoutTest(unittest.TestCase):
                         cwd=ROOT, capture_output=True, text=True,
                     )
                     self.assertEqual(result.returncode, 0, prefix + relative + ": " + result.stderr)
+
+    def test_golden_library_integrity(self):
+        library = ROOT / GAME / "tests/fixtures/golden"
+        self.assertTrue(library.is_dir(), library)
+        scenarios = sorted(p for p in library.glob("GR-*") if p.is_dir())
+        self.assertTrue(scenarios, "Golden library must not be empty")
+        for scenario in scenarios:
+            with self.subTest(scenario=scenario.name):
+                manifest_path = scenario / "manifest.json"
+                self.assertTrue(manifest_path.is_file(), manifest_path)
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                self.assertEqual(manifest["scenario"], scenario.name)
+                trace = manifest["trace"]
+                filename = trace["file"]
+                self.assertRegex(filename, r"^golden-[a-zA-Z0-9_-]+\.txt$")
+                self.assertRegex(trace["sha256"], r"^[0-9a-f]{64}$")
+                trace_path = scenario / filename
+                self.assertTrue(trace_path.is_file(), trace_path)
+                # Hash raw bytes, not text: CRLF/LF changes must be detected.
+                data = trace_path.read_bytes()
+                self.assertTrue(data, f"{trace_path}: empty trace")
+                self.assertEqual(hashlib.sha256(data).hexdigest(),
+                                 trace["sha256"], f"{trace_path}: SHA-256 mismatch")
 
     def test_packagers_use_new_game_root(self):
         for name in ("Build-CombinedRelease.ps1", "Build-UniversalNoRelease.ps1",
