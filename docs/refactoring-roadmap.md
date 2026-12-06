@@ -50,3 +50,7 @@ Split-line counts in this commit: map.cpp 21648 -> 20973; form_level.cpp 22600 -
 ## Third extraction
 
 `tactical/map_view_range.cpp` owns the complete view/attack range worker and LOS calculation. One shared MarkObservedUnit definition serves both visibility calculation and phase reconciliation. `forms/strategic/level_research.cpp` owns research loading, campaign unlocks, research progression, encyclopedia and their presentation; two shared path helpers retain one out-of-line implementation. Counts: map.cpp 20298 -> 18943; form_level.cpp 21834 -> 20775. No member bodies, save format, worker lock ordering or intended game mechanics changed. Native verification remains pending for the extracted modules.
+
+## Fourth extraction
+
+`tactical/map_reaction_fire.cpp` owns side-wide contact, initiative and reaction volleys; pointer membership remains a single shared implementation. `forms/strategic/level_hierarchy.cpp` owns hierarchy layout, drag/drop, persistence assignments, formation bonuses and commander host queries. Shared geometry constants remain identical, and a private factory creates the existing pool drop target. Counts: map.cpp 18943 -> 18748; form_level.cpp 20775 -> 18593. No intended gameplay or serialized-state changes. Full native builds passed for stages 1 and 2, and the stage 3 compile-only gate passed; full native verification for later stages is still pending.

@@ -15,6 +15,7 @@
 """#180: stable command/formation assignments must survive campaign chapter changes."""
 from pathlib import Path
 import unittest
+from source_scope import definition, strategic_sources
 
 CODE = (Path(__file__).resolve().parents[1] /
         "source/forms/form_level.cpp").read_text(encoding="utf-8")
@@ -44,9 +45,7 @@ class HierarchyTransitionRegression(unittest.TestCase):
         self.assertLess(transition.index("if (IsTemporaryUnitIndex(i))"),
                         transition.index("newWin->RestoreHierarchyAssignments("))
 
-        restore = CODE.split(
-            "void StrategicLevelFrame::RestoreHierarchyAssignments(", 1
-        )[1].split("void StrategicLevelFrame::ApplyHierarchyDrop(", 1)[0]
+        restore = definition("void StrategicLevelFrame::RestoreHierarchyAssignments(", strategic_sources())
         self.assertIn("FindUnitIndexByUid(uid)", restore)
         self.assertIn("findCommander(rec.commander_uid)", restore)
         self.assertIn("m_hierarchySlotIndex.find(rec.slot_id)", restore)

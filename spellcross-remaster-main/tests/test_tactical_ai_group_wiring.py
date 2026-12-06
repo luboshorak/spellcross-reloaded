@@ -258,8 +258,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
             "bool SpellMap::MoveEnemyToward", 1)[0]
         self.assertLess(fire.index("for (int id : group.alliance_target_members)"),
                         fire.index("for (auto* target : units)"))
-        step = MAP.split("bool SpellMap::EnemyTurnStep()", 1)[1].split(
-            "// Does the defending SIDE", 1)[0]
+        step = definition("bool SpellMap::EnemyTurnStep()")
         self.assertIn("ReconcileAllianceTarget(*group, BuildAllianceClusters())", step)
         self.assertIn("SelectAllianceMovementTarget(enemy, *group)", step)
         attack = MAP.split("// Being attacked is a real contact event.", 1)[1].split(
@@ -294,14 +293,13 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("if (!memory || !memory->HasPosition())", plan)
         self.assertIn("AIAlliancePlanningPosition(member)", plan)
         self.assertIn("principal->known && (!memory || !memory->HasPosition())", plan)
-        reaction = MAP.split("void SpellMap::CheckReactionFire(", 1)[1]
+        reaction = definition("void SpellMap::CheckReactionFire(")
         self.assertIn("if (defending_is_enemy && seen_now)", reaction)
         self.assertIn("ObserveAIAllianceContact(moving_unit);", reaction)
         attack = MAP.split("// Being attacked is a real contact event.", 1)[1].split(
             "unit->attack_target = NULL;", 1)[0]
         self.assertIn("ObserveAIAllianceContact(unit, false);", attack)
-        step = MAP.split("bool SpellMap::EnemyTurnStep()", 1)[1].split(
-            "// Does the defending SIDE", 1)[0]
+        step = definition("bool SpellMap::EnemyTurnStep()")
         self.assertIn("ObserveAIContactsFrom(enemy);", step)
         self.assertNotIn(".Age()", step)
         self.assertIn("goal = AIAlliancePlanningPosition(target);", step)
@@ -422,8 +420,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("if (queued == victim)", invalidate)
         self.assertIn("queued = nullptr;", invalidate)
         self.assertNotIn("enemy_turn_list.erase", invalidate)
-        step = MAP.split("bool SpellMap::EnemyTurnStep()", 1)[1].split(
-            "// Does the defending SIDE", 1)[0]
+        step = definition("bool SpellMap::EnemyTurnStep()")
         self.assertIn("!_ptr_in_units_list(units, enemy) || !enemy->is_enemy", step)
         self.assertIn("!enemy->unit || enemy->isDead()", step)
         snapshot = MAP.split("int SpellMap::Saves::Save(", 1)[1].split(
@@ -500,8 +497,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         route = MAP.split("bool SpellMap::UsesRoutedAIJoin(", 1)[1].split(
             "std::vector<int> SpellMap::BuildEnemyAIJoinDistances", 1)[0]
         self.assertIn("if (!u || !u->is_enemy || u->isDead())", route)
-        step = MAP.split("bool SpellMap::EnemyTurnStep()", 1)[1].split(
-            "// Does the defending SIDE", 1)[0]
+        step = definition("bool SpellMap::EnemyTurnStep()")
         self.assertIn("RefreshEnemyAIGroupStats(*group);", step)
         self.assertIn("GetUnit(deferred.unit_id)", step)
         self.assertIn("group->order != deferred.order", step)
@@ -587,8 +583,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("group.phase_waypoints_prepared = true;", flight)
         self.assertIn("group.phase_leader_goal.Clear();", flight)
         self.assertIn("group.phase_follower_goal.Clear();", flight)
-        step = MAP.split("bool SpellMap::EnemyTurnStep()", 1)[1].split(
-            "// Does the defending SIDE currently see this tile?", 1)[0]
+        step = definition("bool SpellMap::EnemyTurnStep()")
         self.assertLess(step.index("if (enemy->panic_turns == 1)"),
                         step.index("TryEnemyMagotarStance(enemy, *group)"))
         self.assertLess(step.index("AIGroupOrder::WAIT_CONTACT"),
@@ -625,8 +620,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertNotIn("healing", movement)
 
     def test_retail_healing_fallback_preserves_order_and_retry_priority(self):
-        step = MAP.split("bool SpellMap::EnemyTurnStep()", 1)[1].split(
-            "// Does the defending SIDE currently see this tile?", 1)[0]
+        step = definition("bool SpellMap::EnemyTurnStep()")
         self.assertLess(step.index("AIGroupOrder::WAIT_CONTACT"),
                         step.index("const auto try_idle_heal"))
         self.assertLess(step.index("StartAttack_NoHUD(enemy, attack_target)"),

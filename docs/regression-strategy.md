@@ -81,3 +81,5 @@ The second extraction scopes movement worker/cache/navigation and AI path-search
 Visibility-worker and research-unlock guards now check specific project-registered definitions, including contact discovery count and firing-line preview. These remain source guards, not gameplay execution evidence.
 
 The Windows fullscreen regression compile-only gate now discovers extracted tactical/strategic translation units and the RNG/replay modules from the native MSBuild project. Each is compiled independently; this is additional compilation evidence, not a substitute for the complete native link or a gameplay replay.
+
+Stage 4 scopes reaction and enemy-turn guards, hierarchy restoration, labels, and formation bonus checks to individual registered definitions. The hierarchy source extraction does not establish a successful behavioral replay. Stages 1 and 2 have successful full native build/link and negative replay startup smoke evidence.

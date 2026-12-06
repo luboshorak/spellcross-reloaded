@@ -63,7 +63,8 @@ class OriginalIssues172174(unittest.TestCase):
         self.assertIn("ca.completed = true;", STRATEGY)
 
     def test_172_stat_formula_consistent_in_strategic_and_tactical(self):
-        self.assertIn("FormationBonusForLevel(meta.formation_level)", STRATEGY)
+        self.assertIn("FormationBonusForLevel(meta.formation_level)",
+                      definition("StrategicLevelFrame::HierarchyBattleMeta StrategicLevelFrame::GetHierarchyBattleMeta(", strategic_sources()))
         self.assertIn("FormationBonusForLevel(level)", TACTICAL)
         self.assertIn("unit->formation_attack_bonus", INFO)
         self.assertIn("Bonus formace:", INFO)

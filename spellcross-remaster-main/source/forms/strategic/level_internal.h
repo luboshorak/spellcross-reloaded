@@ -19,11 +19,17 @@
 #include <filesystem>
 #include <wx/colour.h>
 class wxListCtrl;
+class wxTextDropTarget;
+class StrategicLevelFrame;
 
 namespace spellcross_level_detail
 {
+    inline constexpr int kStrategicScreenH = 480;
+    inline constexpr int kMapChromeW = 412;
+    inline constexpr int kCleanButtonHeight = 38;
     inline constexpr int kCleanUiMargin = 10;
     inline constexpr int kResourcesMetaTerritoryId = 0;
+    wxTextDropTarget* MakeHierarchyPoolDropTarget(StrategicLevelFrame* owner, std::string type);
     void BindListGridOverlay(wxListCtrl* list, const wxColour& gridColor = wxColour(0x40, 0x60, 0x38));
     std::filesystem::path GetStableBaseDir();
     int StrategicLevelNumberFromPath(const std::string& sourcePath);

@@ -20,6 +20,7 @@ COMMON.FS/terrain archives. Their source semantics were verified separately.
 from pathlib import Path
 import re
 import unittest
+from source_scope import definition, strategic_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 STRATEGY = (ROOT / "source/forms/form_level.cpp").read_text(encoding="utf-8")
@@ -36,9 +37,7 @@ class DivacBuyAndGoalRegressions(unittest.TestCase):
         # the original Alliance type boundary, not by deleting game data.
 
     def test_rearming_must_not_offer_tactical_only_forms(self):
-        rearm = STRATEGY.split(
-            "std::vector<int> StrategicLevelFrame::GetAvailableUnitTypesForUpgrade", 1
-        )[1].split("void StrategicLevelFrame::BuildHierarchyPage", 1)[0]
+        rearm = definition("std::vector<int> StrategicLevelFrame::GetAvailableUnitTypesForUpgrade(", strategic_sources())
         self.assertIn("IsStrategicPurchasableUnitType(i)", rearm)
         can_upgrade = STRATEGY.split("bool StrategicLevelFrame::CanUpgradeUnitTo", 1)[1]
         can_upgrade = can_upgrade.split("std::vector<int> StrategicLevelFrame::GetAvailableUpgradesForUnit", 1)[0]

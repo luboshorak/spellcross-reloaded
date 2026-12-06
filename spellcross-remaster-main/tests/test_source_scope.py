@@ -56,6 +56,8 @@ class SourceScopeTests(unittest.TestCase):
                           "bool SpellMap::StartNextGroupMove(",
                           "void SpellMap::MoveRange::Worker()",
                           "void SpellMap::ViewRange::Worker()",
+                          "void SpellMap::CheckReactionFire(",
+                          "bool SpellMap::ProcessReactionFire(",
                           "vector<AStarNode> SpellMap::MoveRange::FindPathInternal(",
                           "void SpellMap::RecordMissionLoss(",
                           "SpellMap::MissionLossStats SpellMap::GetMissionLossStats("):
@@ -65,6 +67,8 @@ class SourceScopeTests(unittest.TestCase):
                           "void StrategicLevelFrame::LoadRanksTable(",
                           "void StrategicLevelFrame::ApplyResourceTickEndTurn(",
                           "void StrategicLevelFrame::EnsureResearchLoaded(",
+                          "void StrategicLevelFrame::RestoreHierarchyAssignments(",
+                          "void StrategicLevelFrame::BuildHierarchyPage(",
                           "void StrategicLevelFrame::ApplyResearchTickEndTurn(",
                           "void StrategicLevelFrame::ApplyCommanderRankPromotions(",
                           "void StrategicLevelFrame::SaveMissionStats("):

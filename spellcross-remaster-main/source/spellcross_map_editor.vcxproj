@@ -44,6 +44,8 @@
     <ClCompile Include="LZ_spell.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="map.cpp" />
+    <ClCompile Include="forms\strategic\level_hierarchy.cpp" />
+    <ClCompile Include="tactical\map_reaction_fire.cpp" />
     <ClCompile Include="forms\strategic\level_research.cpp" />
     <ClCompile Include="tactical\map_view_range.cpp" />
     <ClCompile Include="forms\strategic\level_resources.cpp" />
@@ -140,6 +142,7 @@
     <ClInclude Include="LZ_spell.h" />
     <ClInclude Include="main.h" />
     <ClInclude Include="map.h" />
+    <ClInclude Include="tactical\map_unit_lookup_internal.h" />
     <ClInclude Include="tactical\map_visibility_internal.h" />
     <ClInclude Include="tactical\map_range_invalidation.h" />
     <ClInclude Include="forms\strategic\level_internal.h" />
