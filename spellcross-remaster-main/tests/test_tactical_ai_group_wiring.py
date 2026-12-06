@@ -22,6 +22,7 @@ from source_scope import definition
 SOURCE = Path(__file__).resolve().parents[1] / "source"
 MAP_H = (SOURCE / "map.h").read_text(encoding="utf-8")
 MAP = (SOURCE / "map.cpp").read_text(encoding="utf-8")
+AI = (SOURCE / "tactical/map_ai_groups.cpp").read_text(encoding="utf-8")
 GROUP_STATE = "// --- ORIGINAL OTHER SIDE GROUP/ORDER STATE (v5+) ---"
 
 
@@ -61,38 +62,38 @@ class TacticalAIGroupWiring(unittest.TestCase):
                       restored.split("// AddUnit()", 1)[0])
 
     def test_scripted_orders_and_join_scope(self):
-        start = MAP.split("// Original startup mapping recovered from SPELCROS.EXE.", 1)[1]
+        start = AI.split("// Original startup mapping recovered from SPELCROS.EXE.", 1)[1]
         start = start.split("used[seed] = 1;", 1)[0]
         for behavior, order in (("WaitForContact", "WAIT_CONTACT"),
                                 ("ToughDefence", "SUICIDE_DEFENCE"),
                                 ("PatrolUnit", "SCOUT")):
             self.assertRegex(start, rf"behavior == MapUnitType::{behavior}\)\s+"
                                     rf"group.order = AIGroupOrder::{order};")
-        planner = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+        planner = AI.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
             "MapXY SpellMap::ResolveEnemyGroupGoal", 1)[0]
         self.assertIn("if (group.order == AIGroupOrder::SUICIDE_DEFENCE)\n            continue;", planner)
         self.assertIn("SetGroupOrder(*best_group, AIGroupOrder::MOVE_TO, -1, -1, pi);", planner)
         join = planner.split("if (g.order == AIGroupOrder::JOIN)", 1)[1].split("const int source_id", 1)[0]
         self.assertIn("!routed_join && g.behavior == MapUnitType::NormalUnit && dst->behavior == MapUnitType::NormalUnit", join)
         self.assertIn("!CanEnemyAIGroupRendezvous(g, *dst) && !CanEnemyAIGroupRendezvous(*dst, g)", join)
-        reach = MAP.split("bool SpellMap::CanEnemyAIGroupRendezvous", 1)[1].split(
+        reach = AI.split("bool SpellMap::CanEnemyAIGroupRendezvous", 1)[1].split(
             "bool SpellMap::UsesRoutedAIJoin", 1)[0]
         self.assertIn("unit_range->FindPathToward(u, goal, max_ap)", reach)
         self.assertNotIn("action_points =", reach)
 
     def test_routed_join_selection_arrival_and_execution_agree(self):
-        scope = MAP.split("bool SpellMap::UsesRoutedAIJoin", 1)[1].split(
+        scope = AI.split("bool SpellMap::UsesRoutedAIJoin", 1)[1].split(
             "std::vector<int> SpellMap::BuildEnemyAIJoinDistances", 1)[0]
         self.assertIn("group.behavior != MapUnitType::NormalUnit", scope)
         self.assertIn("u->unit->isAir() || u->unit->isFly() || u->unit->usingTeleportMove()", scope)
-        selection = MAP.split("void SpellMap::ConsolidateIdleEnemyGroups()", 1)[1].split(
+        selection = AI.split("void SpellMap::ConsolidateIdleEnemyGroups()", 1)[1].split(
             "void SpellMap::PlanEnemyAIGroups()", 1)[0]
         self.assertIn("BuildEnemyAIJoinDistances(enemy_ai_groups[idle[i]])", selection)
         self.assertIn("AIJoinPairSteps(routes[ia][ib], routes[ib][ia])", selection)
         self.assertIn("if (steps >= 0)", selection)
         self.assertIn("ca.Distance(cb)", selection)
         self.assertIn("unit_ids.size() + b.unit_ids.size() > 20", selection)
-        planning = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+        planning = AI.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
             "// First resolve groups which already have contact", 1)[0]
         self.assertIn("UsesRoutedAIJoin(g) && UsesRoutedAIJoin(*dst)", planning)
         self.assertIn("HasReachedAIGroupApproach(", planning)
@@ -100,7 +101,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("if (!CanRouteEnemyAIJoin(g, *dst))", planning)
         self.assertIn("continue; // A route is permission to move, not evidence of arrival.", planning)
         self.assertIn("SetGroupOrder(*dst, AIGroupOrder::NONE, dst->target_unit_id);", planning)
-        goal = MAP.split("MapXY SpellMap::ResolveEnemyGroupGoal", 1)[1].split(
+        goal = AI.split("MapXY SpellMap::ResolveEnemyGroupGoal", 1)[1].split(
             "MapUnit* SpellMap::SelectGroupAttackTarget", 1)[0]
         self.assertIn("group.order == AIGroupOrder::JOIN && UsesRoutedAIJoin(group) && UsesRoutedAIJoin(*target_group)", goal)
         executor = MAP.split("bool SpellMap::EnemyTurnStep()", 1)[1].split(
@@ -109,7 +110,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("MoveEnemyToRefuge(enemy, goal, movement_ap_limit)", executor)
 
     def test_dos_group_score_uses_asymmetric_integer_contributions(self):
-        evaluator = MAP.split("double SpellMap::EstimateAIGroupStrengthRatio(", 1)[1].split(
+        evaluator = AI.split("double SpellMap::EstimateAIGroupStrengthRatio(", 1)[1].split(
             "bool SpellMap::CanEnemyAIGroupRendezvous", 1)[0]
         self.assertIn("int own_effect = 0;", evaluator)
         self.assertIn("int enemy_effect = 0;", evaluator)
@@ -124,7 +125,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertNotIn("rand(", evaluator)
 
     def test_original_group_power_and_movement_priority_leader(self):
-        stats = MAP.split("void SpellMap::RefreshEnemyAIGroupStats()", 1)[1].split(
+        stats = AI.split("void SpellMap::RefreshEnemyAIGroupStats()", 1)[1].split(
             "bool SpellMap::GroupHasDirectContact", 1)[0]
         self.assertIn("AICompanyPower(", stats)
         self.assertIn("group.strength += score;", stats)
@@ -133,12 +134,12 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertNotIn("experience_level", stats)
         self.assertNotIn("GetDefence()", stats)
         self.assertNotIn("u->man", stats)
-        planning = MAP.split("// DOS planner pass around 0x9a38a", 1)[1].split(
+        planning = AI.split("// DOS planner pass around 0x9a38a", 1)[1].split(
             "MapXY SpellMap::ResolveEnemyGroupGoal", 1)[0]
         self.assertIn("AICompanyPower(", planning)
 
     def test_late_battle_uses_single_group_contact_and_known_routes(self):
-        phase = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+        phase = AI.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
             "// Complete pending JOINs", 1)[0]
         self.assertIn("enemy_ai_groups.size() == 1", phase)
         self.assertIn("GroupHasDirectContact(enemy_ai_groups.front())", phase)
@@ -155,7 +156,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("SetGroupOrder(g, AIGroupOrder::KAMIKAZE_MOVE_ATTACK", phase)
 
     def test_idle_tactical_posts_and_assaults_rank_routes_and_claims(self):
-        plan = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+        plan = AI.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
             "MapXY SpellMap::ResolveEnemyGroupGoal", 1)[0]
         self.assertIn("idle_routes[i] = BuildEnemyAIJoinDistances(g);", plan)
         self.assertIn("if (!idle_route_ready[i])", plan)
@@ -187,14 +188,14 @@ class TacticalAIGroupWiring(unittest.TestCase):
         retreat = step.split("case AIGroupOrder::RETREAT:", 1)[1].split("case AIGroupOrder::FREE_ATTACK:", 1)[0]
         self.assertIn("MoveEnemyToSafeRefuge(enemy, goal)", retreat)
         self.assertNotIn("AIJoinLeaderMovementAP", retreat)
-        move = MAP.split("bool SpellMap::MoveEnemyToRefuge(", 1)[1].split(
+        move = AI.split("bool SpellMap::MoveEnemyToRefuge(", 1)[1].split(
             "bool SpellMap::MoveEnemyRandomly(", 1)[0]
         self.assertIn("path[i].g_cost > movement_ap_limit", move)
         self.assertIn("path[i].g_cost <= enemy->action_points", move)
         self.assertNotRegex(move, r"action_points\s*=(?!=)")
 
     def test_targeted_order_lifecycle_preserves_valid_attack_and_releases_invalid_target(self):
-        plan = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+        plan = AI.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
             "MapXY SpellMap::ResolveEnemyGroupGoal", 1)[0]
         phase = plan.split("// First resolve groups which already have contact", 1)[1]
         self.assertLess(phase.index("AIValidateAttackOrder("),
@@ -219,7 +220,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("group->order == AIGroupOrder::WAIT_CONTACT", attack)
 
     def test_attack_order_terrain_separation_and_mid_phase_target_loss(self):
-        plan = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+        plan = AI.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
             "MapXY SpellMap::ResolveEnemyGroupGoal", 1)[0]
         scope = plan.split("auto can_pursue =", 1)[1].split(
             "auto reachable_representative =", 1)[0]
@@ -242,19 +243,19 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertNotIn("enemy_turn_list.clear()", step)
 
     def test_alliance_cohort_identity_and_member_targeting(self):
-        reconcile = MAP.split("bool SpellMap::ReconcileAllianceTarget(", 1)[1].split(
+        reconcile = AI.split("bool SpellMap::ReconcileAllianceTarget(", 1)[1].split(
             "MapUnit* SpellMap::SelectAllianceMovementTarget", 1)[0]
         self.assertIn("AISelectAllianceTargetCluster(", reconcile)
         self.assertIn("group.alliance_target_members = std::move(ids[index]);", reconcile)
         self.assertIn("SetAllianceRepresentative(group, representative->id);", reconcile)
         self.assertNotIn("SetGroupOrder(", reconcile)
-        plan = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+        plan = AI.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
             "MapXY SpellMap::ResolveEnemyGroupGoal", 1)[0]
         self.assertIn("ReconcileAllianceTarget(group, alliance)", plan)
         self.assertIn("AIContainsAllianceMember(g.alliance_target_members, member->id)", plan)
         self.assertIn("for (auto* member : *principal->members)", plan)
         self.assertIn("if (!cohort_contact)", plan)
-        fire = MAP.split("MapUnit* SpellMap::SelectGroupAttackTarget(", 1)[1].split(
+        fire = AI.split("MapUnit* SpellMap::SelectGroupAttackTarget(", 1)[1].split(
             "bool SpellMap::MoveEnemyToward", 1)[0]
         self.assertLess(fire.index("for (int id : group.alliance_target_members)"),
                         fire.index("for (auto* target : units)"))
@@ -277,7 +278,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("map->ReconcileAllianceTarget(group, alliance)", restored)
 
     def test_contact_memory_uses_phase_cadence_and_actual_observations(self):
-        refresh = MAP.split("void SpellMap::RefreshAIAllianceContacts()", 1)[1].split(
+        refresh = AI.split("void SpellMap::RefreshAIAllianceContacts()", 1)[1].split(
             "bool SpellMap::AIAllianceRecentlyKnown", 1)[0]
         self.assertIn("entry.memory.Age();", refresh)
         self.assertIn("unit_view->HasDirectSight(observer, target->coor)", refresh)
@@ -286,7 +287,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
             "void SpellMap::EndEnemyTurn()", 1)[0]
         self.assertEqual(turn.count("RefreshAIAllianceContacts();"), 1)
         self.assertLess(turn.index("RefreshAIAllianceContacts();"), turn.index("PlanEnemyAIGroups();"))
-        plan = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+        plan = AI.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
             "MapXY SpellMap::PrepareEnemyScoutGoal", 1)[0]
         self.assertIn("AIAllianceRecentlyKnown(u->id)", plan)
         self.assertIn("FindAIAllianceContact(group.target_unit_id)", plan)
@@ -303,7 +304,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("ObserveAIContactsFrom(enemy);", step)
         self.assertNotIn(".Age()", step)
         self.assertIn("goal = AIAlliancePlanningPosition(target);", step)
-        fire = MAP.split("MapUnit* SpellMap::SelectGroupAttackTarget(", 1)[1].split(
+        fire = AI.split("MapUnit* SpellMap::SelectGroupAttackTarget(", 1)[1].split(
             "bool SpellMap::MoveEnemyToward", 1)[0]
         self.assertIn("if (AIAllianceRecentlyKnown(target->id))", fire)
         self.assertIn("unit_view->HasDirectSight(observer, target->coor)", fire)
@@ -315,7 +316,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("map->ai_alliance_contacts = save->ai_alliance_contacts;", MAP)
 
     def test_scout_goal_is_validated_once_and_terrain_reachable(self):
-        scout = MAP.split("MapXY SpellMap::PrepareEnemyScoutGoal(", 1)[1].split(
+        scout = AI.split("MapXY SpellMap::PrepareEnemyScoutGoal(", 1)[1].split(
             "MapXY SpellMap::ResolveEnemyGroupGoal", 1)[0]
         self.assertIn("if (group.phase_scout_checked)", scout)
         self.assertIn("group.phase_scout_checked = true;", scout)
@@ -328,13 +329,13 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("ai_scout_claimed_members.clear()", scout)
         self.assertIn("unit_range->FindScoutRange(leader)", scout)
         self.assertIn("AIScoutFrontier(reachable, leader->coor)", scout)
-        goal = MAP.split("MapXY SpellMap::ResolveEnemyGroupGoal", 1)[1].split(
+        goal = AI.split("MapXY SpellMap::ResolveEnemyGroupGoal", 1)[1].split(
             "MapUnit* SpellMap::SelectGroupAttackTarget", 1)[0]
         self.assertIn("return PrepareEnemyScoutGoal(group);", goal)
         self.assertIn("return AIAlliancePlanningPosition(target);", goal)
 
     def test_partial_knowledge_priority_and_scout_range_use_recovered_rules(self):
-        plan = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+        plan = AI.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
             "MapXY SpellMap::PrepareEnemyScoutGoal", 1)[0]
         self.assertIn("AIUnknownCompanyAverage(unknown_power, unknown_count)", plan)
         self.assertIn("AIEstimatedAlliancePower(marked_power, total, marked, unknown_average)", plan)
@@ -342,7 +343,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("if (!is_marked(u))", plan)
         self.assertIn("known_recently && representative", plan)
         self.assertIn("marked_representative ? marked_representative : fallback", plan)
-        evaluator = MAP.split("double SpellMap::EstimateAIGroupStrengthRatio(", 1)[1].split(
+        evaluator = AI.split("double SpellMap::EstimateAIGroupStrengthRatio(", 1)[1].split(
             "bool SpellMap::CanEnemyAIGroupRendezvous", 1)[0]
         self.assertNotIn("AIUnknownCompanyAverage", evaluator)
         self.assertNotIn("FindAIAllianceContact", evaluator)
@@ -377,14 +378,14 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("if (!enemy_turn_running)", contact)
         self.assertIn("EnsureEnemyAIGroups();", contact)
         self.assertIn("FindEnemyAIGroupForUnit(target)", contact)
-        movement = MAP.split("bool SpellMap::MoveEnemyToward(", 1)[1].split(
+        movement = AI.split("bool SpellMap::MoveEnemyToward(", 1)[1].split(
             "bool SpellMap::MoveEnemyToRefuge(", 1)[0]
         self.assertIn("AIIsKnownFiringObjective(AIAllianceRecentlyKnown(target->id)", movement)
         self.assertIn("if (stop_in_attack_range && !combat_target)", movement)
         self.assertIn("stop_in_attack_range = false;", movement)
         self.assertIn("if (enemy->unit->isActionKamikaze())", movement)
         self.assertIn("const bool preview_fire = stop_in_attack_range &&", movement)
-        hold = MAP.split("bool SpellMap::EnemyCanFireFromPosition(", 1)[1].split(
+        hold = AI.split("bool SpellMap::EnemyCanFireFromPosition(", 1)[1].split(
             "void SpellMap::PrepareEnemyGroupWaypoints(", 1)[0]
         self.assertIn("AIIsKnownFiringObjective(AIAllianceRecentlyKnown(target->id)", hold)
         flight = MAP.split("bool SpellMap::TryEnemyMagotarStance(", 1)[1].split(
@@ -395,11 +396,11 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("AIOrderAllowsLandingRelocation(order)", flight)
         self.assertIn("FindPath(enemy, candidate, apBudget)", flight)
         self.assertIn("StartMoveOnPreparedPath(enemy, cheapestPath)", flight)
-        late = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+        late = AI.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
             "// Complete pending JOINs", 1)[0]
         self.assertIn("g.order == AIGroupOrder::WAIT_CONTACT &&", late)
         self.assertIn("AILateAttackAllowed(static_cast<unsigned>(g.order), local_contact)", late)
-        goal = MAP.split("MapXY SpellMap::ResolveEnemyGroupGoal(", 1)[1].split(
+        goal = AI.split("MapXY SpellMap::ResolveEnemyGroupGoal(", 1)[1].split(
             "MapUnit* SpellMap::SelectGroupAttackTarget", 1)[0]
         self.assertIn("return AIAlliancePlanningPosition(GetUnit(group.target_unit_id));", goal)
 
@@ -431,7 +432,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertNotIn("for (auto& group : map->enemy_ai_groups)", snapshot)
 
     def test_shared_group_waypoints_are_phase_local_and_scoped(self):
-        prepare = MAP.split("void SpellMap::PrepareEnemyGroupWaypoints(", 1)[1].split(
+        prepare = AI.split("void SpellMap::PrepareEnemyGroupWaypoints(", 1)[1].split(
             "bool SpellMap::MoveEnemyGroupFollower(", 1)[0]
         self.assertIn("if (group.phase_waypoints_prepared)", prepare)
         self.assertIn("group.unit_ids.size() < 2 || group.speed <= 0", prepare)
@@ -442,7 +443,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("AISelectGroupWaypoints(", prepare)
         self.assertIn("group.phase_leader_goal = path[indices.leader].pos;", prepare)
         self.assertIn("group.phase_follower_goal = path[indices.followers].pos;", prepare)
-        follower = MAP.split("bool SpellMap::MoveEnemyGroupFollower(", 1)[1].split(
+        follower = AI.split("bool SpellMap::MoveEnemyGroupFollower(", 1)[1].split(
             "bool SpellMap::MoveEnemyRandomly(", 1)[0]
         self.assertIn("AISelectFollowerAdvance(path, leader->coor,", follower)
         self.assertIn("enemy->action_points, joining", follower)
@@ -450,7 +451,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("path.resize(static_cast<std::size_t>(index) + 1);", follower)
         self.assertIn("StartMoveOnPreparedPath(enemy, path)", follower)
         self.assertNotRegex(follower, r"action_points\s*=(?!=)")
-        reset = MAP.split("void SpellMap::SetGroupOrder(", 1)[1].split("}", 1)[0]
+        reset = AI.split("void SpellMap::SetGroupOrder(", 1)[1].split("}", 1)[0]
         turn = MAP.split("void SpellMap::StartEnemyTurn()", 1)[1].split(
             "void SpellMap::EndEnemyTurn()", 1)[0]
         for source in (reset, turn):
@@ -485,7 +486,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("AIGroupTileDistance(company->coor, goal)", turn)
         self.assertIn("ai_group_retry_pass_started = false;", turn)
         self.assertIn("ai_deferred_advances.clear();", turn)
-        stats = MAP.split("void SpellMap::RefreshEnemyAIGroupStats(AITacticalGroup& group)", 1)[1].split(
+        stats = AI.split("void SpellMap::RefreshEnemyAIGroupStats(AITacticalGroup& group)", 1)[1].split(
             "bool SpellMap::GroupHasDirectContact", 1)[0]
         self.assertIn("previous_leader != group.leader_unit_id || previous_speed != group.speed", stats)
         self.assertIn("group.phase_waypoints_prepared = false;", stats)
@@ -494,7 +495,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
             "bool SpellMap::TileIsVisible", 1)[0]
         self.assertIn("if (enemy_turn_running)", cleanup)
         self.assertIn("RefreshEnemyAIGroupStats();", cleanup)
-        route = MAP.split("bool SpellMap::UsesRoutedAIJoin(", 1)[1].split(
+        route = AI.split("bool SpellMap::UsesRoutedAIJoin(", 1)[1].split(
             "std::vector<int> SpellMap::BuildEnemyAIJoinDistances", 1)[0]
         self.assertIn("if (!u || !u->is_enemy || u->isDead())", route)
         step = definition("bool SpellMap::EnemyTurnStep()")
@@ -506,17 +507,17 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("++group->phase_motion_revision;", step)
         self.assertIn("if (!ai_group_retry_pass_started && IsTacticalMovementTile(goal)", step)
         self.assertNotIn("PlanEnemyAIGroups();", step)
-        prepare = MAP.split("void SpellMap::PrepareEnemyGroupWaypoints(", 1)[1].split(
+        prepare = AI.split("void SpellMap::PrepareEnemyGroupWaypoints(", 1)[1].split(
             "bool SpellMap::MoveEnemyGroupFollower(", 1)[0]
         self.assertIn("group.phase_waypoint_objective.IsEqual(goal.x, goal.y)", prepare)
         self.assertIn("group.phase_waypoint_revision == group.phase_motion_revision", prepare)
-        follower = MAP.split("bool SpellMap::MoveEnemyGroupFollower(", 1)[1].split(
+        follower = AI.split("bool SpellMap::MoveEnemyGroupFollower(", 1)[1].split(
             "bool SpellMap::MoveEnemyRandomly(", 1)[0]
         self.assertIn("MoveEnemyToRefuge(enemy, leader->coor)", follower)
         self.assertIn("if (index == 0)", follower)
 
     def test_defence_uses_real_fire_positions_and_keeps_anti_stall_exception(self):
-        plan = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+        plan = AI.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
             "MapXY SpellMap::ResolveEnemyGroupGoal", 1)[0]
         defend = plan.split("auto defensive_order = [&]()", 1)[1].split(
             "const unsigned attack_order", 1)[0]
@@ -525,7 +526,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("defender->GetWalkAP() > 0", defend)
         self.assertIn("AIChooseDefenceOrder(", defend)
         self.assertEqual(plan.count("SetGroupOrder(group, defensive_order(), target->id)"), 2)
-        fire = MAP.split("bool SpellMap::EnemyCanFireFromPosition(", 1)[1].split(
+        fire = AI.split("bool SpellMap::EnemyCanFireFromPosition(", 1)[1].split(
             "void SpellMap::PrepareEnemyGroupWaypoints(", 1)[0]
         self.assertIn("CanUnitFireFromTerrain(enemy)", fire)
         self.assertIn("enemy->unit->canAttack(target->unit)", fire)
@@ -540,7 +541,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertNotIn("dist > fire_range", mobile)
 
     def test_combat_position_preview_uses_weapon_ray_and_live_ap(self):
-        movement = MAP.split("bool SpellMap::MoveEnemyToward(", 1)[1].split(
+        movement = AI.split("bool SpellMap::MoveEnemyToward(", 1)[1].split(
             "bool SpellMap::MoveEnemyToRefuge(", 1)[0]
         self.assertIn("EnemyCanFireFromPosition(enemy, combat_target)", movement)
         self.assertIn("unit_view->HasFiringLineFrom(enemy, pos, goal)", movement)
@@ -593,9 +594,10 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("SelectGroupAttackTarget(enemy, *group)", step)
 
     def test_retail_target_evaluator_uses_whole_score_not_healing_priority(self):
-        selector = MAP.split("MapUnit* SpellMap::SelectGroupAttackTarget(", 1)[1].split(
+        selector = AI.split("MapUnit* SpellMap::SelectGroupAttackTarget(", 1)[1].split(
             "bool SpellMap::MoveEnemyToward", 1)[0]
         self.assertNotIn("AITargetWeight", MAP)
+        self.assertNotIn("AITargetWeight", AI)
         self.assertNotIn("AIGroupPairScore(", selector)
         for marker in ("effect.attack = enemy->GetAttack(target)", "effect.defence = target->GetDefence()",
                        "effect.target_next_ap = target->GetMaxAP()", "effect.target_ap_per_shot = target->GetAPperFire()",
@@ -614,7 +616,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         # Keep hit chance, movement allocation and group planning independent.
         combat = (SOURCE / "spell_units.cpp").read_text(encoding="utf-8")
         self.assertIn("HitModifier(healing, target->healing)", combat)
-        movement = MAP.split("MapUnit* SpellMap::SelectAllianceMovementTarget(", 1)[1].split(
+        movement = AI.split("MapUnit* SpellMap::SelectAllianceMovementTarget(", 1)[1].split(
             "bool SpellMap::CanFormInitialEnemyAIGroup", 1)[0]
         self.assertNotIn("TargetScore", movement)
         self.assertNotIn("healing", movement)
@@ -633,7 +635,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
                                r"\}\);\s*\}\s*else\s*try_idle_heal\(\);")
 
     def test_initial_short_route_is_scoped_to_new_normal_ground_groups(self):
-        route = MAP.split("bool SpellMap::CanFormInitialEnemyAIGroup(", 1)[1].split(
+        route = AI.split("bool SpellMap::CanFormInitialEnemyAIGroup(", 1)[1].split(
             "void SpellMap::BuildEnemyAIGroups()", 1)[0]
         self.assertIn("behavior != MapUnitType::NormalUnit || !mobile_ground(a) || !mobile_ground(b)", route)
         self.assertIn("!u->unit->isAir() && !u->unit->isFly()", route)
@@ -642,7 +644,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("if (!IsTacticalMovementTile(pos))", route)
         self.assertIn("IsMovementTerrainPassable(flag, a_hover, false, a_walk)", route)
         self.assertIn("IsMovementTerrainPassable(flag, b_hover, false, b_walk)", route)
-        builder, attach = MAP.split("void SpellMap::BuildEnemyAIGroups()", 1)[1].split(
+        builder, attach = AI.split("void SpellMap::BuildEnemyAIGroups()", 1)[1].split(
             "void SpellMap::AttachUnassignedEnemyUnits()", 1)
         self.assertIn("CanFormInitialEnemyAIGroup(alive[i], alive[j], behavior)", builder)
         reinforcement = attach.split("void SpellMap::EnsureEnemyAIGroups()", 1)[0]
@@ -654,14 +656,14 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("enemy_ai_groups.push_back(std::move(group))", reinforcement)
 
     def test_route_preview_never_changes_enemy_ap(self):
-        movement = MAP.split("bool SpellMap::MoveEnemyToward(", 1)[1].split(
+        movement = AI.split("bool SpellMap::MoveEnemyToward(", 1)[1].split(
             "bool SpellMap::MoveEnemyRandomly(", 1)[0]
         self.assertIn("unit_range->FindPath(enemy, dest, 200000)", movement)
         self.assertIn("path[i].g_cost > enemy->action_points", movement)
         self.assertNotRegex(movement, r"action_points\s*=(?!=)")
 
     def test_normal_retreat_uses_a_reachable_leader_and_preserves_fallback(self):
-        planner = MAP.split("// USTUP stores a friendly group as the destination.", 1)[1].split(
+        planner = AI.split("// USTUP stores a friendly group as the destination.", 1)[1].split(
             "// DOS planner pass around 0x9a243", 1)[0]
         self.assertIn("if (group.behavior == MapUnitType::NormalUnit)", planner)
         self.assertIn("SelectAIRetreatRefuge(enemy_ai_groups,", planner)
@@ -673,20 +675,20 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("ensure_retreat_threat();", planner)
         self.assertNotIn("FindPathToNeighbor(leader, goal, max_ap)", planner)
         self.assertIn("SetGroupOrder(group, defensive_order(), target->id)", planner)
-        goal = MAP.split("MapXY SpellMap::ResolveEnemyGroupGoal", 1)[1].split(
+        goal = AI.split("MapXY SpellMap::ResolveEnemyGroupGoal", 1)[1].split(
             "MapUnit* SpellMap::SelectGroupAttackTarget", 1)[0]
         self.assertIn("group.order == AIGroupOrder::RETREAT && group.behavior == MapUnitType::NormalUnit", goal)
         self.assertIn("GetAIGroupLeaderPosition(*target_group)", goal)
         self.assertIn("GetAIGroupCenter(*target_group)", goal)
 
     def test_retreat_threat_map_uses_alliance_fire_maps_once_without_live_ap_changes(self):
-        plan = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
+        plan = AI.split("void SpellMap::PlanEnemyAIGroups()", 1)[1].split(
             "MapXY SpellMap::ResolveEnemyGroupGoal", 1)[0]
         cache = plan.split("auto ensure_retreat_threat = [&]() {", 1)[1].split(
             "// First resolve groups which already have contact", 1)[0]
         self.assertIn("if (retreat_threat_ready)", cache)
         self.assertIn("retreat_threat = BuildEnemyRetreatThreat();", cache)
-        build = MAP.split("std::vector<int> SpellMap::BuildEnemyRetreatThreat()", 1)[1].split(
+        build = AI.split("std::vector<int> SpellMap::BuildEnemyRetreatThreat()", 1)[1].split(
             "void SpellMap::PlanEnemyAIGroups()", 1)[0]
         self.assertIn("std::vector<int> retreat_threat(tiles.size(), 0)", build)
         self.assertIn("shooter->is_enemy || shooter->isDead()", build)
@@ -703,7 +705,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         approach = definition("vector<AStarNode> SpellMap::MoveRange::FindPathToNeighbor(")
         self.assertIn("FindPathInternal(unit, target, max_ap, false, spellcross_tactical::kAIGroupApproachRadius)",
                       approach)
-        move = MAP.split("bool SpellMap::MoveEnemyToRefuge(", 1)[1].split(
+        move = AI.split("bool SpellMap::MoveEnemyToRefuge(", 1)[1].split(
             "bool SpellMap::MoveEnemyRandomly(", 1)[0]
         self.assertIn("unit_range->FindPathToNeighbor(enemy, goal, spellcross_tactical::kAIRetreatRouteBudget)", move)
         self.assertIn("path[i].g_cost <= enemy->action_points", move)
@@ -717,7 +719,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("AIThreatTileClear(*threat, n_idx)", search)
         self.assertLess(search.index("AIThreatTileClear(*threat, n_idx)"),
                         search.index("AStarNode* neighbor_node"))
-        move = MAP.split("bool SpellMap::MoveEnemyToSafeRefuge(", 1)[1].split(
+        move = AI.split("bool SpellMap::MoveEnemyToSafeRefuge(", 1)[1].split(
             "// Test the nominal current firing position", 1)[0]
         self.assertIn("BuildEnemyRetreatThreat()", move)
         self.assertIn("FindSafePathToNeighbor(enemy, goal,", move)
@@ -732,7 +734,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertNotIn("FindPath(", prepared)
 
     def test_advance_fallback_and_endpoint_history_are_phase_local(self):
-        move = MAP.split("bool SpellMap::MoveEnemyToward(", 1)[1].split(
+        move = AI.split("bool SpellMap::MoveEnemyToward(", 1)[1].split(
             "bool SpellMap::MoveEnemyToRefuge(", 1)[0]
         self.assertIn("ai_advance_unit_id != enemy->id", move)
         self.assertIn("!ai_advance_goal.IsEqual(goal.x, goal.y)", move)
@@ -747,7 +749,7 @@ class TacticalAIGroupWiring(unittest.TestCase):
         self.assertIn("ai_advance_visited.clear()", turn)
 
     def test_normal_retreat_cannot_complete_by_group_centres_or_replan_after_arrival(self):
-        planning = MAP.split("void SpellMap::PlanEnemyAIGroups()", 1)[1]
+        planning = AI.split("void SpellMap::PlanEnemyAIGroups()", 1)[1]
         legacy, active = planning.split("// First resolve groups which already have contact", 1)
         self.assertIn("(g.order != AIGroupOrder::RETREAT || g.behavior == MapUnitType::NormalUnit)", legacy)
         active = active.split("if (group.order == AIGroupOrder::RETREAT && group.behavior == MapUnitType::NormalUnit)",
