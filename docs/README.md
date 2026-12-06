@@ -1,6 +1,6 @@
 # Spellcross Reloaded — developer documentation
 
-This is the entry point for developers and researchers working on the **current source tree**, not a substitute for the retail game manual. The source was surveyed on **2026-11-05** at `main` commit `d3f478ca`. Paths in these pages are relative to the repository root; for readability, references written as `source/...`, `forms/...` or `tests/...` **inside a game module discussion** abbreviate `spellcross-remaster-main/source/...`, `spellcross-remaster-main/source/forms/...` and `spellcross-remaster-main/tests/...` respectively. For historical/original-game behavior, see [evidence and verification](verification.md) before treating a reconstruction as definitive.
+This is the entry point for developers and researchers working on the **current source tree**, not a substitute for the retail game manual. The initial survey was on **2026-11-05** at `main` commit `d3f478ca`; the source ownership and current AI specification were updated for the modular PR #260 on 2026-12-06. Paths in these pages are relative to the repository root; for readability, references written as `source/...`, `forms/...` or `tests/...` **inside a game module discussion** abbreviate `spellcross-remaster-main/source/...`, `spellcross-remaster-main/source/forms/...` and `spellcross-remaster-main/tests/...` respectively. For historical/original-game behavior, see [evidence and verification](verification.md) before treating a reconstruction as definitive.
 
 ## Recommended reading order
 
@@ -23,9 +23,9 @@ This is the entry point for developers and researchers working on the **current 
 - [Modular engine roadmap](refactoring-roadmap.md) — staged translation-unit migration and build gates.
 - [Regression evidence and headless harness](regression-strategy.md) — test evidence levels, deterministic replay and golden fixture policy.
 
-## Existing focused documentation (retained)
+## Focused specifications and evidence
 
-- [Original tactical AI groups](original-tactical-ai-groups.md) — DOS evidence for group strength, speed and order selection, and the Reloaded compatibility boundaries.
+- [Original tactical AI groups](original-tactical-ai-groups.md) — current original/Reloaded contract, intentional differences and linked chronological research.
 - [Tactical reaction fire and initiative (issue #188)](issue-188-tactical-reaction-fire.md) — movement-time trigger, initiative probability, candidate priority, and why artillery rarely reacts while Commando often fires first.
 - [Commander casualty information](commander-death-notifications.md) — original language tokens, queueing and save behavior.
 - [Original tactical healing (#250)](issue-250-tactical-healing.md) — executable evidence, phase lifetime, save compatibility and test boundaries.
@@ -40,6 +40,8 @@ This is the entry point for developers and researchers working on the **current 
 See [licensing scope](legal/LICENSING.md), [authors](legal/AUTHORS.md), [attribution notice](legal/NOTICE.md), [third-party notices](legal/THIRD_PARTY_NOTICES.md), [dated changes](legal/CHANGES.md) and [contributing](../.github/CONTRIBUTING.md).
 
 ## Scope and evidence rules
+
+Use [reverse-engineering address conventions](reverse-engineering-addresses.md) for executable offsets, mapped LE addresses and record fields. EN retail and CZ 1.06 are reference editions; CZ 1.07 is historical only.
 
 The **shipping game** is compiled from `spellcross-remaster-main/source/spellcross_map_editor.vcxproj`; despite the historic project filename its x64 output is `Spellcross.exe`. The **standalone editor** is a separate pinned submodule in `external/map-editor`. The [Asset Converter](https://github.com/luboshorak/spellcross-asset-converter) is pinned in `external/asset-converter`. Code under `spellcross-legacy-tools/` is archived research tooling, not part of the game build.
 

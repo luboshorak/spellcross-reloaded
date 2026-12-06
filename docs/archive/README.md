@@ -2,6 +2,10 @@
 
 This directory retains historical project evidence without leaving orphan documentation folders inside the active C++ game tree. These files are **archived**, not current regression test results.
 
+## Reverse engineering history
+
+- [Tactical AI group research and changelog](original-tactical-ai-groups-history.md) — complete chronological evidence retained from the pre-consolidation document. For current behavior see [the specification](../original-tactical-ai-groups.md).
+
 ## Regression investigations
 
 - [Hidden enemy movement](regressions/HIDDEN_ENEMY_SIMULATION_REGRESSION.md) — old experimental branch and manual acceptance plan.
