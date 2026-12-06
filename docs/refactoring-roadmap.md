@@ -69,3 +69,10 @@ Split-line counts in this commit: map.cpp 21648 -> 20973; form_level.cpp 22600 -
 - `bce6ce0`: `forms/strategic/level_buy.cpp` — 20 member definitions (unit costs, original buy rows, legacy buy/sell UI, commander offer generation and purchase/sale), 1485 lines; form_level.cpp 16798 -> 15379. Existing member bodies and random draw order remain verbatim. Five private shared helpers keep their existing implementations, with declarations in level_internal.h. Cost data loading and commander name file lookup are private to the new module. Both project manifests register both modules; localization and purchase rules retain their checks across the actual owning sources.
 
 Stage 6 all non-native workflows passed; full native build still running at last check. Stage 7 requires fresh regression and native compile/link confirmation; no changes to intended gameplay or save layout. Combined original-file reduction since baseline: 14431 lines; 13 extracted modules.
+
+## Eighth extraction (editor, HUD and strategic background assets)
+
+- `f78e309`: `tactical/map_editor.cpp` (55 definitions, 1306 lines), `tactical/map_terrain_edit.cpp` (24 definitions, 2320 lines), `tactical/map_hud.cpp` (26 definitions, 915 lines). Bodies preserved; shared neighbor queries remain in map.cpp. Original provenance notices and project registrations retained; HUD guards updated. map.cpp 14438 -> 10021. Original strategy regression passed on first run.
+- `forms/strategic/level_background.cpp`: composite background decoding, LZ/PAL/CLK/SSD loading, fallback screen assets and territory centroids; existing member/helper bodies preserved. One shared string helper and unchanged chrome height available in level_internal.h. The existing private border flag follows its sole writer. form_level.cpp 15379 -> 14532.
+
+Stage 6 all workflows including native build passed. Stage 7 all non-native workflows passed; full native build still pending at last verification. Stage 8 combined regression and full compile/link pending. No intended gameplay or save-format change. Keep PR draft; no merge or approved live replay yet.

@@ -37,6 +37,7 @@ namespace spellcross_level_detail
     inline constexpr int kCleanUiGap = 7;
     inline constexpr int kCleanSidebarWidth = 204;
     inline constexpr int kMapChromeW = 412;
+    inline constexpr int kMapChromeH = 299;
     inline constexpr int kCleanButtonHeight = 38;
     inline constexpr int kCleanUiMargin = 10;
     inline constexpr int kResourcesMetaTerritoryId = 0;
@@ -51,6 +52,7 @@ namespace spellcross_level_detail
     bool ParseJsonStringField(const std::string& obj, const char* key, std::string& outValue);
     std::string trim(std::string s);
     std::string to_upper(std::string s);
+    std::string to_lower(std::string s);
     wxString LocalizedOriginalRankAbbrev(const SpellData* data, int rank);
     wxTextDropTarget* MakeHierarchyPoolDropTarget(StrategicLevelFrame* owner, std::string type);
     void BindListGridOverlay(wxListCtrl* list, const wxColour& gridColor = wxColour(0x40, 0x60, 0x38));
