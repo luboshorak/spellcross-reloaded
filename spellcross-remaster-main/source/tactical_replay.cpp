@@ -58,10 +58,15 @@ struct TacticalReplayAccess
             << " mission_pending=" << map.m_mission_end_req.pending
             << " mission_success=" << map.m_mission_end_req.success
             << " campaign_defeat=" << map.m_mission_end_req.campaign_defeat << '\n';
+        const auto liveId = [&](const MapUnit* unit)
+        {
+            if (!unit || std::find(map.units.begin(), map.units.end(), unit) == map.units.end())
+                throw std::runtime_error("reaction queue references a missing tactical unit");
+            return unit->id;
+        };
         for (const auto& shot : map.reaction_fire_queue)
-            out << "queued " << (shot.shooter ? shot.shooter->id : -1)
-                << ' ' << (shot.target ? shot.target->id : -1)
-                << ' ' << shot.priority << '\n';
+            out << "queued " << liveId(shot.shooter)
+                << ' ' << liveId(shot.target) << ' ' << shot.priority << '\n';
 
         std::vector<const MapUnit*> units;
         for (const auto* unit : map.units)

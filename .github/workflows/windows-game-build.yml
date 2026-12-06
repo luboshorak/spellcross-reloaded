@@ -33,10 +33,17 @@ jobs:
           & git -C $root rev-parse HEAD
           & $vcpkg install wxwidgets:x64-windows --classic
           if ($LASTEXITCODE -ne 0) { throw 'wxWidgets dependency installation failed' }
+          # The installed headers alone are not sufficient: vcpkg's wxWidgets
+          # package uses MSBuild integration to supply its import libraries.
+          & $vcpkg integrate install
+          if ($LASTEXITCODE -ne 0) { throw 'vcpkg MSBuild integration failed' }
           $wxRoot = Join-Path $root 'installed/x64-windows'
           if (!(Test-Path -LiteralPath (Join-Path $wxRoot 'include/wx/wx.h'))) {
             throw "wxWidgets headers not found under $wxRoot"
           }
+          $wxLibraries = @(Get-ChildItem (Join-Path $wxRoot 'lib') -Filter 'wx*.lib' -File)
+          if (!$wxLibraries.Count) { throw "wxWidgets import libraries not found in $wxRoot/lib" }
+          $wxLibraries | Select-Object Name, Length | Format-Table
           "SPELLCROSS_WX_ROOT=$wxRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Compile and link the shipping Release x64 game
         shell: pwsh
@@ -47,12 +54,39 @@ jobs:
           if (!$msbuild) { throw 'MSBuild with native C++ tools not found' }
           $wxRoot = $env:SPELLCROSS_WX_ROOT.TrimEnd('\') + '\'
           $binlog = Join-Path $env:RUNNER_TEMP 'spellcross-native-build.binlog'
-          & $msbuild 'spellcross-remaster-main/source/spellcross_map_editor.vcxproj' /m /t:Rebuild /p:Configuration=Release /p:Platform=x64 "/p:wxwin=$wxRoot" "/bl:$binlog" /v:minimal
+          & $msbuild 'spellcross-remaster-main/source/spellcross_map_editor.vcxproj' /m /t:Rebuild /p:Configuration=Release /p:Platform=x64 "/p:wxwin=$wxRoot" /p:VcpkgEnabled=true /p:VcpkgAutoLink=true /p:VcpkgTriplet=x64-windows /p:VcpkgApplocalDeps=true "/bl:$binlog" /v:minimal
           if ($LASTEXITCODE -ne 0) { throw 'Native game build or link failed' }
           $exe = 'spellcross-remaster-main/builds/x64/Release/Spellcross.exe'
           if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Expected game executable missing: $exe" }
           if ((Get-Item -LiteralPath $exe).Length -le 0) { throw 'Game executable is empty' }
           Get-FileHash -LiteralPath $exe -Algorithm SHA256
+      - name: Smoke-test native replay rejection without retail assets
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path 'spellcross-remaster-main/builds/x64/Release/Spellcross.exe').Path
+          $scratch = Join-Path $env:RUNNER_TEMP ('replay-negative-' + [guid]::NewGuid().ToString('N'))
+          $missing = Join-Path $env:RUNNER_TEMP ('missing-save-' + [guid]::NewGuid().ToString('N') + '.scsave')
+          $env:PATH = (Join-Path $env:SPELLCROSS_WX_ROOT 'bin') + ';' + $env:PATH
+          $start = [System.Diagnostics.ProcessStartInfo]::new()
+          $start.FileName = $exe
+          $start.UseShellExecute = $false
+          foreach ($arg in @('--tactical-replay', $missing, $env:RUNNER_TEMP, $env:RUNNER_TEMP, $env:RUNNER_TEMP, $scratch, '197', '10', 'enhanced')) {
+            $start.ArgumentList.Add($arg)
+          }
+          $process = [System.Diagnostics.Process]::Start($start)
+          if (!$process.WaitForExit(30000)) {
+            $process.Kill()
+            throw 'Replay rejection smoke test timed out'
+          }
+          if ($process.ExitCode -ne 1) { throw "Expected missing-fixture rejection (exit 1), got $($process.ExitCode)" }
+          $report = Join-Path $scratch 'replay.txt'
+          if (!(Test-Path -LiteralPath $report)) { throw 'Replay did not produce its report' }
+          $contents = Get-Content -LiteralPath $report -Raw
+          if ($contents -notmatch 'error=missing save or resource directory' -or $contents -match 'result=') {
+            throw "Unexpected replay rejection report: $contents"
+          }
+          Get-Content -LiteralPath $report
       - name: Preserve MSBuild diagnostics
         if: always()
         uses: actions/upload-artifact@v4

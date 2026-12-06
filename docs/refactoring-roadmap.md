@@ -8,7 +8,7 @@ The current game remains the reference for behavior-preserving refactoring. EN r
 - [x] Inventory major translation units: map.cpp 21,646 lines, forms/form_level.cpp 22,600, main.cpp 9,313 (split-line counts at baseline).
 - [x] Define regression evidence levels and initial incident scenarios in [regression strategy](regression-strategy.md).
 - [x] Add full native game build workflow and broaden regression path filters to cover new source/test files.
-- [ ] Obtain a successful native Windows Release x64 compile/link of the baseline and of this branch. Record exact commit and job URL; workflow presence is not evidence of success.
+- [ ] Obtain a successful native Windows Release x64 compile/link of the baseline and of this branch. [First run](https://github.com/luboshorak/spellcross-reloaded/actions/runs/47632491537) of commit `5c00be68` compiled the game but failed linking (2,006 wxWidgets unresolved symbols, LNK1120). The workflow now explicitly enables vcpkg MSBuild integration; rerun evidence is pending.
 - [ ] Recover and sanitize incident fixtures, record provenance and hashes, obtain legally usable retail assets for local integration runs.
 - [x] Add an initial module-aware source lookup for wiring tests (reaction-fire guards migrated; other guards still pending). Keep each assertion and its intended scope; never concatenate arbitrary files to make a check pass.
 - [ ] Make a deterministic headless tactical integration runner using actual production code and validated fixtures. Experimental native replay entry point added; compile/link, live fixture execution and deterministic golden comparison still pending. See regression strategy.
