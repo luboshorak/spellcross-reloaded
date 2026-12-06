@@ -15,7 +15,7 @@
 """The three presentation modes must share exactly one logical tile commit."""
 from pathlib import Path
 import unittest
-from source_scope import definition, strategic_sources
+from source_scope import definition, strategic_sources, main_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 def read(path):
@@ -39,11 +39,13 @@ class MovementPresentation(unittest.TestCase):
         self.assertIn("contact_interrupt ||", code)
 
     def test_persistent_preferences_in_native_options(self):
+        init = definition("bool MyApp::OnInit()", main_sources())
+        exit = definition("int MyApp::OnExit()", main_sources())
         main = read("source/main.cpp")
         for key in ("movement_alliance", "movement_other_side"):
-            self.assertIn(f'ini.GetLongValue("STATE", "{key}", 2)', main)
-            self.assertIn(f'ini.SetLongValue("STATE", "{key}",', main)
-        for path in (ROOT / "source/main.cpp", ROOT / "source/forms/form_mmenu.cpp", *strategic_sources()):
+            self.assertIn(f'ini.GetLongValue("STATE", "{key}", 2)', init)
+            self.assertIn(f'ini.SetLongValue("STATE", "{key}",', exit)
+        for path in (*main_sources(), ROOT / "source/forms/form_mmenu.cpp", *strategic_sources()):
             with self.subTest(path=path.name):
                 self.assertNotIn("spellcross_movement_ui::AddMenu(", path.read_text(encoding="utf-8-sig"))
         panel = read("source/forms/form_map_options.cpp")

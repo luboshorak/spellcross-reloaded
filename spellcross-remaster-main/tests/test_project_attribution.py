@@ -102,6 +102,7 @@ class AttributionTest(unittest.TestCase):
             "fsu_archive.h",
             "main.cpp",
             "application/main_deployment.cpp",
+            "application/main_startup.cpp",
             "application/main_tactical_panels.cpp",
             "main.h",
             "map.cpp",

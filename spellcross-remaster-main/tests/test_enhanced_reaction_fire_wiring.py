@@ -15,7 +15,7 @@
 """Static integration guard for the opt-in Enhanced defensive fire mode."""
 from pathlib import Path
 import unittest
-from source_scope import definition, strategic_sources
+from source_scope import definition, strategic_sources, main_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 def source(relative):
@@ -43,11 +43,13 @@ class TestEnhancedReactionFireWiring(unittest.TestCase):
 
     def test_enhanced_is_default_and_preference_is_persisted(self):
         code = source("source/main.cpp")
-        self.assertIn('ini.GetLongValue("STATE", "reaction_fire_mode", 1)', code)
-        self.assertIn('ini.SetLongValue("STATE", "reaction_fire_mode",', code)
+        init = definition("bool MyApp::OnInit()", main_sources())
+        exit = definition("int MyApp::OnExit()", main_sources())
+        self.assertIn('ini.GetLongValue("STATE", "reaction_fire_mode", 1)', init)
+        self.assertIn('ini.SetLongValue("STATE", "reaction_fire_mode",', exit)
         # A saved value of 0 is still an explicit Original selection.
-        self.assertIn('ini.GetLongValue("STATE", "reaction_fire_mode", 1) == 1 ?', code)
-        self.assertIn('spellcross_tactical::ReactionFireMode::Original);', code)
+        self.assertIn('ini.GetLongValue("STATE", "reaction_fire_mode", 1) == 1 ?', init)
+        self.assertIn('spellcross_tactical::ReactionFireMode::Original);', init)
         header = source("source/map.h")
         self.assertIn('spellcross_tactical::ReactionFireMode reaction_fire_mode =\n'
                       '            spellcross_tactical::ReactionFireMode::Enhanced;',

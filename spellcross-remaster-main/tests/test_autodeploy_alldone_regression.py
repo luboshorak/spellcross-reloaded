@@ -29,8 +29,8 @@ HOME = (ROOT / "source/forms/form_mmenu.cpp").read_text(encoding="utf-8")
 class AutodeployAndAlldoneRegression(unittest.TestCase):
     def test_off_by_default_and_persistent(self):
         self.assertIn("static bool enabled = false;", HEADER)
-        self.assertIn('ini.GetBoolValue("STATE", "autodeploy", false)', MAIN)
-        self.assertIn('ini.SetBoolValue("STATE", "autodeploy"', MAIN)
+        self.assertIn('ini.GetBoolValue("STATE", "autodeploy", false)', definition("bool MyApp::OnInit()", main_sources()))
+        self.assertIn('ini.SetBoolValue("STATE", "autodeploy"', definition("int MyApp::OnExit()", main_sources()))
         self.assertIn("autodeploy = false",
             (ROOT / "source/config.example.ini").read_text(encoding="utf-8"))
 

@@ -20,7 +20,7 @@ No commercial game files or third-party packages are needed.
 from pathlib import Path
 import re
 import unittest
-from source_scope import strategic_sources, main_sources
+from source_scope import definition, strategic_sources, main_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCALES = ROOT / "locales"
@@ -67,7 +67,7 @@ class LocalizationCatalogTests(unittest.TestCase):
             self.assertFalse(missing, f"Missing {lang} keys: {sorted(missing)}")
 
     def test_edition_selection_and_fallback(self):
-        app = (ROOT / "source" / "main.cpp").read_text(encoding="utf-8")
+        app = definition("bool MyApp::OnInit()", main_sources())
         helper = (ROOT / "source" / "spell_ui_locale.h").read_text(encoding="utf-8")
         self.assertIn("spellcross_ui_locale::SetLanguageFromEdition(", app)
         self.assertIn('SetLanguage(englishRetailEdition ? "en" : "cs")', helper)
@@ -211,7 +211,7 @@ class LocalizationCatalogTests(unittest.TestCase):
         self.assertIn('unit->name', loader)
 
     def test_imports_cannot_mix_archives_from_previous_editions(self):
-        source = (ROOT / "source" / "main.cpp").read_text(encoding="utf-8")
+        source = (ROOT / "source" / "application" / "main_startup.cpp").read_text(encoding="utf-8")
         # The new edition must be selected as a complete set of sources.
         self.assertIn("for (const auto& fresh : extracted)", source)
         self.assertIn("bool infoImported = false;", source)
@@ -221,7 +221,7 @@ class LocalizationCatalogTests(unittest.TestCase):
         self.assertNotIn("autoDiscoverFrom(dataPath);", source)
 
     def test_imports_are_isolated_and_failed_attempts_are_cleaned(self):
-        source = (ROOT / "source" / "main.cpp").read_text(encoding="utf-8")
+        source = (ROOT / "source" / "application" / "main_startup.cpp").read_text(encoding="utf-8")
         self.assertIn('runtime_root / "game_data" / "imports"', source)
         self.assertIn("fs::create_directory(candidate, dirError)", source)
         self.assertIn("const auto cleanupFailedImport", source)
@@ -232,13 +232,13 @@ class LocalizationCatalogTests(unittest.TestCase):
         self.assertIn("for (const auto& fresh : extracted)", source)
 
     def test_skipped_optional_audio_cannot_be_rediscovered_from_old_install(self):
-        source = (ROOT / "source" / "main.cpp").read_text(encoding="utf-8")
+        source = (ROOT / "source" / "application" / "main_startup.cpp").read_text(encoding="utf-8")
         self.assertIn('ini.GetBoolValue("FILES", req.skip_key, false)', source)
         self.assertIn('ini.SetValue("FILES", req.key, "");', source)
         self.assertIn('ini.SetBoolValue("FILES", req.skip_key, true, nullptr, true)', source)
 
     def test_force_edition_selection_with_existing_valid_archives(self):
-        source = (ROOT / "source" / "main.cpp").read_text(encoding="utf-8")
+        source = (ROOT / "source" / "application" / "main_startup.cpp").read_text(encoding="utf-8")
         self.assertIn('wxString(argv[i]) == "--select-game-data"', source)
         self.assertIn("if (missingRequired || forceSourceSelection)", source)
         self.assertIn("runtime_root, executable_dir, forceSourceSelection)", source)
