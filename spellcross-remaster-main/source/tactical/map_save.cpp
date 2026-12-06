@@ -1027,7 +1027,7 @@ int SpellMap::LoadGameStateFromFile(const std::wstring& path)
 		// refresh selection/range state
 		unit_selection_mod = true;
 		if (unit_selection)
-			g_attack_map_dirty_for = unit_selection;
+			spellcross_map_detail::g_attack_map_dirty_for = unit_selection;
 
 		// rebuild event trigger links from loaded state
 		// NOTE: Do NOT call events->ResetEvents() here!

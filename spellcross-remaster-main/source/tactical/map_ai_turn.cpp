@@ -317,7 +317,7 @@ void SpellMap::EndEnemyTurn()
 	if (!panic_units.empty())
 	{
 		StartPanicTurn(panic_units, desired_selection);
-		g_attack_map_dirty_for = nullptr;
+		spellcross_map_detail::g_attack_map_dirty_for = nullptr;
 		enemy_turn_prev_selection = nullptr;
 		enemy_turn_prev_sel_mod = false;
 		ReleaseMap();
@@ -331,7 +331,7 @@ void SpellMap::EndEnemyTurn()
 	// v8: selection restored -> refresh attack map before player acts
 	if (unit_selection)
 		unit_view->CalcAttackRange(unit_selection, true);
-	g_attack_map_dirty_for = nullptr;enemy_turn_prev_selection = nullptr;
+	spellcross_map_detail::g_attack_map_dirty_for = nullptr;enemy_turn_prev_selection = nullptr;
 	enemy_turn_prev_sel_mod = false;
 
 	ReleaseMap();
@@ -363,7 +363,7 @@ void SpellMap::EndPanicTurn()
 	if (unit_selection)
 		unit_view->CalcAttackRange(unit_selection, true);
 
-	g_attack_map_dirty_for = nullptr;
+	spellcross_map_detail::g_attack_map_dirty_for = nullptr;
 	panic_turn_restore_selection = nullptr;
 
 	InvalidateHUDbuttons();
@@ -917,7 +917,7 @@ bool SpellMap::EnemyTurnStep()
             {
                 unit_selection = enemy;
                 unit_selection_mod = true;
-                g_attack_map_dirty_for = enemy;
+                spellcross_map_detail::g_attack_map_dirty_for = enemy;
             }
 
             ReleaseMap();
