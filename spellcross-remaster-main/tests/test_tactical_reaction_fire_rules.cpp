@@ -21,7 +21,7 @@
 
 struct Observer
 {
-    bool is_enemy = false;
+    int is_enemy = 0;
     bool dead = false;
     int unit_present = 1;
     int* unit = &unit_present;
@@ -39,7 +39,7 @@ int main()
     Observer scout;
     scout.new_sight = true; // An allied forward observer spots the mover.
     Observer enemy;
-    enemy.is_enemy = true;
+    enemy.is_enemy = 1;
     enemy.old_sight = true;
     enemy.new_sight = true;
     std::vector<Observer*> observers{&artillery, &scout, &enemy};
@@ -57,6 +57,12 @@ int main()
     scout.new_sight = false;
     assert(!SideHasSight(observers, false, new_sight));
     assert(SideHasSight(observers, true, new_sight));
+
+    // Preserve exact integer-side comparison even for a noncanonical ID.
+    enemy.is_enemy = 2;
+    assert(!SideHasSight(observers, true, new_sight));
+    assert(!SideHasSight(observers, false, new_sight));
+    enemy.is_enemy = 1;
 
     // A mover already visible to the defending side is not a new contact,
     // even when an additional member first gains direct sight on this step.

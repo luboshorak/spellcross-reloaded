@@ -28,7 +28,8 @@ namespace spellcross_tactical
         {
             if (!observer || !observer->unit || observer->isDead())
                 continue;
-            if (observer->is_enemy != observer_is_enemy)
+            // Compare the stored integer side ID exactly, as before.
+            if (observer->is_enemy != static_cast<int>(observer_is_enemy))
                 continue;
             if (sees_tile(observer))
                 return true;

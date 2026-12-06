@@ -191,9 +191,10 @@ jobs:
             ForEach-Object { $_.GetAttribute('Include').Replace('\', '/') } |
             Where-Object { $_ -match '^(application/main_[A-Za-z0-9_]+|tactical/map_[A-Za-z0-9_]+|forms/strategic/level_[A-Za-z0-9_]+|tactical_rng|tactical_replay)\.cpp$' })
           $compileFiles = @('main.cpp', 'map.cpp', 'spell_units.cpp', 'spell_map_event.cpp', 'forms/form_level.cpp', 'forms/form_video_box.cpp', 'forms/form_mmenu.cpp', 'forms/form_about.cpp', 'spell_midi.cpp', 'spellcross.cpp') + $modules
+          # Include Winsock 2 before Windows/wx headers; let the SDK own its guards.
           foreach ($file in $compileFiles) {
             $object = Join-Path $env:RUNNER_TEMP ($file.Replace('/', '_') + '.obj')
-            & cl.exe /nologo /c /std:c++23 /EHsc /MD /utf-8 /D_UNICODE /DUNICODE /D__WXMSW__ /DWXUSINGDLL /DNOMINMAX /D_HAS_STD_BYTE=0 /D_WINSOCKAPI_ /D__WINDOWS_DS__ /D_CRT_SECURE_NO_WARNINGS "/I$source" "/I$include" "/I$setupInclude" (Join-Path $source $file) "/Fo:$object"
+            & cl.exe /nologo /c /std:c++23 /EHsc /MD /utf-8 /D_UNICODE /DUNICODE /D__WXMSW__ /DWXUSINGDLL /DNOMINMAX /D_HAS_STD_BYTE=0 /FIwinsock2.h /D__WINDOWS_DS__ /D_CRT_SECURE_NO_WARNINGS "/I$source" "/I$include" "/I$setupInclude" (Join-Path $source $file) "/Fo:$object"
             if ($LASTEXITCODE -ne 0) { throw "Tactical source compilation failed: $file" }
           }
           $fontResource = Join-Path $env:RUNNER_TEMP 'game-menu-font.res'

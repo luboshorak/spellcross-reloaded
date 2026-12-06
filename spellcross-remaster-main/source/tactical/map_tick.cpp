@@ -363,12 +363,12 @@ int SpellMap::Tick()
 				continue;
 			const spellcross_tactical::PendingUnitAnimation pending{
 				!owner->isDead(),
-				owner->is_enemy,
+				static_cast<bool>(owner->is_enemy),
 				owner->move_state != MapUnit::MOVE_STATE::IDLE,
 				owner->attack_state != MapUnit::ATTACK_STATE::IDLE,
 				owner->action_state != MapUnit::ACTION_STATE::IDLE,
 				owner->attack_target != nullptr,
-				owner->attack_target_obj.IsSelected()
+				static_cast<bool>(owner->attack_target_obj.IsSelected())
 			};
 			if (!spellcross_tactical::ShouldAdvanceBackgroundAnimation(pending))
 				continue;
