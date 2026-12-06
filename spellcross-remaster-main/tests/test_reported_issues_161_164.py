@@ -18,7 +18,7 @@ These regressions check wiring, not Windows runtime graphics and save loading.
 """
 from pathlib import Path
 import unittest
-from source_scope import definition
+from source_scope import definition, strategic_sources
 
 ROOT = Path(__file__).resolve().parents[1] / "source"
 MAIN = (ROOT / "main.cpp").read_text(encoding="utf-8")
@@ -108,9 +108,11 @@ class ReportedIssues161164Tests(unittest.TestCase):
     def test_156_duplicate_officers_are_normalized_before_hierarchy_restore(self):
         self.assertIn("void StrategicLevelFrame::NormalizeCommanderIdentities()", LEVEL)
         self.assertIn("spellcross_strategy::EnsureUniqueCommanderUids(", LEVEL)
-        self.assertIn("std::unordered_set<uint32_t> restoredCommanderIds;", LEVEL)
-        self.assertIn("restoredCommanderIds.insert(c->uid).second", LEVEL)
-        self.assertGreaterEqual(LEVEL.count("NormalizeCommanderIdentities();"), 5)
+        restore = definition("void StrategicLevelFrame::RestoreHierarchyAssignments(", strategic_sources())
+        self.assertIn("std::unordered_set<uint32_t> restoredCommanderIds;", restore)
+        self.assertIn("restoredCommanderIds.insert(c->uid).second", restore)
+        self.assertGreaterEqual(sum(path.read_text(encoding="utf-8-sig").count("NormalizeCommanderIdentities();")
+                                    for path in strategic_sources()), 5)
 
 
 if __name__ == "__main__":
