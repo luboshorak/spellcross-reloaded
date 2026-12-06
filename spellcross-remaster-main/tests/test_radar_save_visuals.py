@@ -24,6 +24,7 @@ import unittest
 
 SOURCE_ROOT = Path(__file__).resolve().parents[1] / "source"
 MAP = (SOURCE_ROOT / "map.cpp").read_text(encoding="utf-8")
+HUD = (SOURCE_ROOT / "tactical/map_hud.cpp").read_text(encoding="utf-8")
 UNITS = (SOURCE_ROOT / "spell_units.cpp").read_text(encoding="utf-8")
 
 
@@ -53,7 +54,7 @@ class RadarSaveVisualRegressionTests(unittest.TestCase):
         self.assertNotIn("PlayAction()", restore)
 
     def test_live_radar_and_renderer_use_same_action_sprite(self):
-        toggle = MAP.split("void SpellMap::OnHUDradarToggle()", 1)[1].split(
+        toggle = HUD.split("void SpellMap::OnHUDradarToggle()", 1)[1].split(
             "// aircraft land/takeoff HUD button pressed", 1
         )[0]
         self.assertIn("unit->in_animation = unit->unit->gr_action;", toggle)
