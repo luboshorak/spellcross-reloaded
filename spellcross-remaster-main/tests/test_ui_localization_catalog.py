@@ -278,13 +278,15 @@ class LocalizationCatalogTests(unittest.TestCase):
 
     def test_research_upgrades_and_objects_do_not_prefer_stale_czech_sources(self):
         engine = (ROOT / "source" / "spellcross.cpp").read_text(encoding="utf-8")
-        ui = (ROOT / "source" / "forms" / "form_level.cpp").read_text(encoding="utf-8")
+        sources = [path.read_text(encoding="utf-8-sig")
+                   for path in strategic_sources(ROOT / "source")]
         for group in ("MURY", "MOSTY", "SPECOBJ"):
             self.assertIn('applyObjectNames("' + group + '"', engine)
-        self.assertIn('GetOriginalText("RESEARCH"', ui)
-        self.assertIn('GetOriginalText("UPGRADES"', ui)
-        self.assertNotIn('for (const char* name : { "RESEARCH.CZ", "RESEARCH.ENG" })', ui)
-        self.assertNotIn('for (const char* titleFile : { "UPGRADES.CZ", "UPGRADES.ENG" })', ui)
+        for group in ("RESEARCH", "UPGRADES"):
+            self.assertTrue(any(f'GetOriginalText("{group}"' in ui for ui in sources), group)
+        for ui in sources:
+            self.assertNotIn('for (const char* name : { "RESEARCH.CZ", "RESEARCH.ENG" })', ui)
+            self.assertNotIn('for (const char* titleFile : { "UPGRADES.CZ", "UPGRADES.ENG" })', ui)
 
     def test_original_strategic_screen_uses_retail_labels(self):
         ui = (ROOT / "source" / "forms" / "form_level.cpp").read_text(encoding="utf-8")
