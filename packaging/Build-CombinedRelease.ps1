@@ -75,7 +75,7 @@ $versionMatch = [regex]::Match($versionText,
 if (-not $versionMatch.Success) { throw "Cannot read SPELLCROSS_VERSION_STRING from $versionHeader" }
 $releaseVersion = $versionMatch.Groups[1].Value
 
-# Windows FileVersion remains numeric, while release asset names can be RC1.
+# Windows FileVersion remains numeric, while public labels may include -betaN or -RCN.
 # Verify that the source version, release label and tag all describe one build.
 $releaseLabelMatch = [regex]::Match($versionText,
     '(?m)^\s*#define\s+SPELLCROSS_RELEASE_LABEL\s+"([A-Za-z0-9][A-Za-z0-9.-]*)"\s*$')
@@ -83,13 +83,23 @@ $releaseTagMatch = [regex]::Match($versionText,
     '(?m)^\s*#define\s+SPELLCROSS_RELEASE_TAG\s+"(v[A-Za-z0-9][A-Za-z0-9.-]*)"\s*$')
 $packageVersion = if ($releaseLabelMatch.Success) { $releaseLabelMatch.Groups[1].Value } else { $releaseVersion }
 $releaseTag = if ($releaseTagMatch.Success) { $releaseTagMatch.Groups[1].Value } else { 'v' + $packageVersion }
-$baseVersion = ($releaseVersion -split '\.')[0..2] -join '.'
-if ($packageVersion -ne $releaseVersion -and
-    $packageVersion -ne $baseVersion -and
-    -not $packageVersion.StartsWith($baseVersion + '-')) {
+# Release.ps1 pads omitted builds with zero, but preserves an explicit fourth
+# component in the label. Compare the numeric parts before checking the tag.
+$labelPattern = '^(?<core>[0-9]+\.[0-9]+\.[0-9]+)(?:\.(?<build>[0-9]+))?(?:-(?:RC|beta)(?:0|[1-9][0-9]*))?$'
+$labelMatch = [regex]::Match($packageVersion, $labelPattern)
+if (-not $labelMatch.Success) {
+    throw "Invalid release label '$packageVersion'."
+}
+$labelVersion = $labelMatch.Groups['core'].Value
+if ($labelMatch.Groups['build'].Success) {
+    $labelVersion += '.' + $labelMatch.Groups['build'].Value
+} elseif ($releaseVersion.Split('.').Length -eq 4) {
+    $labelVersion += '.0'
+}
+if ($labelVersion -ne $releaseVersion) {
     throw "Release label '$packageVersion' is not based on numeric version '$releaseVersion'."
 }
-if ($releaseTag -ne ('v' + $packageVersion)) {
+if ($releaseTag -cne ('v' + $packageVersion)) {
     throw "Release tag '$releaseTag' does not match release label '$packageVersion'."
 }
 Write-Host "Preparing $releaseTag (Windows FileVersion $releaseVersion)" -ForegroundColor Cyan
