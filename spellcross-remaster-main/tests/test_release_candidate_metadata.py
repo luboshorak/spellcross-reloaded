@@ -31,6 +31,11 @@ def macro(name):
     return match.group(1)
 
 
+def label_matches_version(label, version):
+    match = re.fullmatch(r"([0-9]+\.[0-9]+\.[0-9]+)(?:\.([0-9]+))?(?:-(?:RC|beta)(?:0|[1-9][0-9]*))?", label)
+    return bool(match and match[1] + "." + (match[2] or "0") == version)
+
+
 class ReleaseMetadataTest(unittest.TestCase):
     def test_numeric_windows_resource_matches_header(self):
         # The release version changes frequently; verify that its four numeric
@@ -54,13 +59,20 @@ class ReleaseMetadataTest(unittest.TestCase):
 
     def test_release_label_and_tag(self):
         version = macro("SPELLCROSS_VERSION_STRING")
-        # Stable x.y.z builds use a numeric Windows-only trailing zero, while
-        # hotfix releases such as 0.9.6.1 keep their fourth component in the
-        # public label and tag as well.
-        expected_label = version[:-2] if version.endswith(".0") else version
-        self.assertEqual(macro("SPELLCROSS_RELEASE_LABEL"), expected_label)
-        self.assertEqual(macro("SPELLCROSS_RELEASE_TAG"), "v" + macro("SPELLCROSS_RELEASE_LABEL"))
+        label = macro("SPELLCROSS_RELEASE_LABEL")
+        self.assertTrue(label_matches_version(label, version), (label, version))
+        self.assertEqual(macro("SPELLCROSS_RELEASE_TAG"), "v" + label)
         self.assertIn("SPELLCROSS_RELEASE_LABEL", IDENTITY)
+
+    def test_release_label_variants(self):
+        for label in ("1.0.0", "1.0.0.0", "1.0.0-beta1", "1.0.0.0-beta1", "1.0.0-RC2"):
+            with self.subTest(label=label):
+                self.assertTrue(label_matches_version(label, "1.0.0.0"))
+        self.assertTrue(label_matches_version("1.0.0.3-RC1", "1.0.0.3"))
+        self.assertFalse(label_matches_version("1.0.0-beta1", "1.0.0.3"))
+        for label in ("1.0.0-beta", "1.0.0-RC01", "1.0.0.2-beta1", "1.0.0-dev1"):
+            with self.subTest(label=label):
+                self.assertFalse(label_matches_version(label, "1.0.0.0"))
 
     def test_packaging_uses_label_but_checks_binary_version(self):
         self.assertIn('$packageVersion', PACKAGER)
